@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import { browseDirs, BrowseError, type BrowseResult } from "../files/browse";
+import { findDirs } from "../files/find-dir";
 import { nativePickerAvailable, pickFolderNative, type NativePickerDeps } from "../files/native-picker";
 
 export type { BrowseResult };
@@ -42,6 +43,23 @@ export function fsRoutes(options: FsRoutesOptions = {}): Elysia {
       }
     },
   )
+    .get(
+      "/api/fs/find",
+      async ({ query }) => {
+        if (!enabled) {
+          return jsonResponse(503, { error: DISABLED });
+        }
+        try {
+          const findOptions = options.home === undefined ? {} : { home: options.home };
+          return await findDirs(query.name, query.root, findOptions);
+        } catch (error) {
+          if (error instanceof BrowseError) {
+            return jsonResponse(error.status, { error: error.message });
+          }
+          return jsonResponse(400, { error: "Permintaan tidak valid." });
+        }
+      },
+    )
     .get("/api/fs/native", () => {
       return { available: enabled && nativePickerAvailable(options.picker?.platform) };
     })

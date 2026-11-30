@@ -3,11 +3,15 @@ import {
   MAX_ATTACHMENTS,
   appendAttachments,
   attachmentUrl,
+  fileUriToPath,
+  folderUris,
   formatSize,
   pastedName,
   rejectReason,
   splitAttachments,
+  splitTransfer,
   type Attachment,
+  type TransferLike,
 } from "../src/client/lib/attachments";
 
 const att = (name: string, id = "0123456789ab"): Attachment => ({
@@ -70,5 +74,89 @@ describe("util lampiran", () => {
     expect(rejectReason({ name: "a", size: 5 }, MAX_ATTACHMENTS)).toContain("Maksimal");
     expect(rejectReason({ name: "a", size: 0 }, 0)).toContain("kosong");
     expect(rejectReason({ name: "a", size: 9 * 1024 * 1024 }, 0)).toContain("terlalu besar");
+  });
+});
+
+describe("fileUriToPath", () => {
+  test("URI file jadi jalur absolut", () => {
+    expect(fileUriToPath("file:///Users/boy/Proyek")).toBe("/Users/boy/Proyek");
+    expect(fileUriToPath("file://localhost/Users/boy")).toBe("/Users/boy");
+  });
+  test("spasi di-decode", () => {
+    expect(fileUriToPath("file:///Users/boy/Catatan%20Saya")).toBe("/Users/boy/Catatan Saya");
+  });
+  test("path Windows", () => {
+    expect(fileUriToPath("file:///C:/Kerja/Proyek")).toBe("C:/Kerja/Proyek");
+  });
+  test("bukan URI file", () => {
+    expect(fileUriToPath("https://contoh.test/a")).toBeUndefined();
+    expect(fileUriToPath(" /Users/boy")).toBeUndefined();
+    expect(fileUriToPath("file://")).toBeUndefined();
+  });
+});
+
+describe("folderUris", () => {
+  test("hanya baris file:// tanpa duplikat", () => {
+    const transfer = {
+      getData: (type: string): string =>
+        type === "text/uri-list"
+          ? "file:///a/Proyek\r\nhttps://x.test\r\nfile:///a/Proyek"
+          : "",
+    };
+    expect(folderUris(transfer)).toEqual(["file:///a/Proyek"]);
+    expect(folderUris(null)).toEqual([]);
+  });
+});
+
+describe("splitTransfer", () => {
+  const transfer = (options: {
+    files?: File[];
+    folders?: string[];
+    uris?: string[];
+  }): TransferLike => {
+    const files = options.files ?? [];
+    const folders = options.folders ?? [];
+    return {
+      items: [
+        ...folders.map((name) => ({
+          kind: "file",
+          webkitGetAsEntry: () => ({ name, isDirectory: true }),
+          getAsFile: () => null,
+        })),
+        ...files.map((file) => ({
+          kind: "file",
+          webkitGetAsEntry: () => null,
+          getAsFile: () => file,
+        })),
+      ],
+      files,
+      getData: (type: string) =>
+        type === "text/uri-list" ? (options.uris ?? []).join("\r\n") : "",
+    };
+  };
+
+  test("memisahkan berkas dan folder, URI dicocokkan lewat nama", () => {
+    const file = { name: "a.txt" } as File;
+    const result = splitTransfer(
+      transfer({
+        files: [file],
+        folders: ["Proyek"],
+        uris: ["file:///Users/boy/Proyek/"],
+      }),
+    );
+    expect(result.files).toEqual([file]);
+    expect(result.folders).toEqual([
+      { name: "Proyek", uri: "file:///Users/boy/Proyek/" },
+    ]);
+  });
+
+  test("folder tanpa URI yang cocok tetap folder tanpa path", () => {
+    const result = splitTransfer(transfer({ folders: ["Lain"], uris: ["file:///a/Proyek"] }));
+    expect(result.files).toEqual([]);
+    expect(result.folders).toEqual([{ name: "Lain" }]);
+  });
+
+  test("transfer kosong aman", () => {
+    expect(splitTransfer(undefined)).toEqual({ files: [], folders: [] });
   });
 });

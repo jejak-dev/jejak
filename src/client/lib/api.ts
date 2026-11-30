@@ -1028,6 +1028,8 @@ export interface ApiClient {
   removeWorktree(id: string, options?: { force?: boolean }): Promise<void>;
   restoreWorktree(id: string): Promise<void>;
   browseDirs(path?: string): Promise<BrowseResult>;
+  /** Cari folder bernama persis `name` di sekitar root (cwd sesi). */
+  findDirs(name: string, root?: string): Promise<{ matches: string[]; truncated: boolean }>;
   nativePickerAvailable(): Promise<boolean>;
   pickFolderNative(start?: string): Promise<string | undefined>;
   listProviderModels(
@@ -3088,6 +3090,21 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async browseDirs(path) {
       const query = queryString([["path", path]]);
       return (await request("GET", `/api/fs/dirs${query}`)) as BrowseResult;
+    },
+
+    async findDirs(name, root) {
+      const query = queryString([
+        ["name", name],
+        ["root", root],
+      ]);
+      const data = await request("GET", `/api/fs/find${query}`);
+      const matches = field(data, "matches");
+      return {
+        matches: Array.isArray(matches)
+          ? matches.filter((value): value is string => typeof value === "string")
+          : [],
+        truncated: field(data, "truncated") === true,
+      };
     },
 
     async nativePickerAvailable() {

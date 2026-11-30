@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { fileMention, mergeMention } from "../src/client/lib/file-mention";
+import { fileMention, folderMention, mergeMention } from "../src/client/lib/file-mention";
 
 describe("fileMention", () => {
   test("jalur relatif jadi @jalur", () => {
@@ -13,6 +13,23 @@ describe("fileMention", () => {
   });
   test("spasi dikutip", () => {
     expect(fileMention("catatan saya.md")).toBe('@"catatan saya.md"');
+  });
+});
+
+describe("folderMention", () => {
+  test("relatif diberi satu garis miring penutup", () => {
+    expect(folderMention("sub/folder")).toBe("@sub/folder/");
+    expect(folderMention("sub/folder/")).toBe("@sub/folder/");
+    expect(folderMention("sub/folder//")).toBe("@sub/folder/");
+  });
+  test("jalur absolut mempertahankan garis miring depan", () => {
+    expect(folderMention("/Users/boy/Proyek")).toBe("@/Users/boy/Proyek/");
+  });
+  test("spasi dikutip", () => {
+    expect(folderMention("catatan saya")).toBe('@"catatan saya/"');
+  });
+  test("garis miring ganda di tengah dibiarkan", () => {
+    expect(folderMention("a//b")).toBe("@a//b/");
   });
 });
 

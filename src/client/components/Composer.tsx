@@ -19,6 +19,7 @@ import { secretWarning } from "../lib/secret-warning";
 import { caretOf } from "../lib/slash";
 import { FolderPicker } from "./FolderPicker";
 import { appendAttachments } from "../lib/attachments";
+import { folderMention, mergeMention } from "../lib/file-mention";
 import { AttachButton, AttachmentTray, DropHint } from "./AttachmentParts";
 import { DictationButton } from "./DictationButton";
 import { Dropdown } from "./Dropdown";
@@ -92,6 +93,16 @@ function autosize(element: HTMLTextAreaElement): void {
   element.style.height = `${Math.min(element.scrollHeight, MAX_TEXTAREA_PX)}px`;
 }
 
+/** Jalur di dalam root jadi relatif; jalur lain dibiarkan absolut. */
+function relativeToRoot(root: string, full: string): string {
+  if (root === "") return full;
+  const base = root.replace(/\\/g, "/").replace(/\/+$/, "");
+  const normalized = full.replace(/\\/g, "/");
+  if (normalized === base) return full;
+  if (normalized.startsWith(`${base}/`)) return normalized.slice(base.length + 1);
+  return full;
+}
+
 function readStoredMode(): PermissionMode {
   return storedModeFrom(readStorage(STORAGE_MODE));
 }
@@ -142,7 +153,50 @@ export function Composer({
   const restoredIdRef = useRef<string | undefined>(undefined);
   /** Id preset folder terakhir yang dipasang; klik ulang di folder sama tetap berlaku. */
   const presetIdRef = useRef<number | undefined>(undefined);
-  const att = useAttachments(api);
+
+  /**
+   * Folder yang diseret: pakai jalur dari URI (tingkat 1), atau cari lewat
+   * nama di server; hasilnya masuk kolom pesan sebagai mention.
+   */
+  const insertFolders = (folders: { name: string; path?: string }[]): void => {
+    void (async () => {
+      const root = cwd.trim();
+      const mentions: string[] = [];
+      let failure: string | undefined;
+      for (const folder of folders) {
+        let resolved: string;
+        if (folder.path !== undefined) {
+          resolved = folder.path;
+        } else {
+          try {
+            const found = await api.findDirs(folder.name, root === "" ? undefined : root);
+            if (found.matches.length === 1) {
+              resolved = found.matches[0] ?? "";
+            } else if (found.matches.length === 0) {
+              failure = `Folder "${folder.name}" tidak ditemukan di sekitar proyek; ketik jalurnya.`;
+              continue;
+            } else {
+              failure = `Folder "${folder.name}" ada di ${found.matches.length} lokasi (${found.matches.slice(0, 3).join(", ")}); ketik jalurnya.`;
+              continue;
+            }
+          } catch {
+            failure = `Gagal mencari folder "${folder.name}".`;
+            continue;
+          }
+        }
+        if (resolved !== "") mentions.push(folderMention(relativeToRoot(root, resolved)));
+      }
+      att.setError(failure);
+      if (mentions.length === 0) return;
+      let next = promptRef.current?.value ?? prompt;
+      for (const mention of mentions) next = mergeMention(next, mention);
+      setPrompt(next);
+      caretRef.current = next.length;
+      promptRef.current?.focus();
+    })();
+  };
+
+  const att = useAttachments(api, insertFolders);
   const cwdRef = useRef<HTMLInputElement | null>(null);
   const dict = useDictation({ draft: prompt, setDraft: setPrompt, disabled: busy });
 

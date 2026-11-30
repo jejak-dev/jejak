@@ -90,3 +90,101 @@ export function filesFromTransfer(
 export function hasFiles(transfer: Pick<DataTransfer, "types"> | null | undefined): boolean {
   return transfer !== null && transfer !== undefined && Array.from(transfer.types ?? []).includes("Files");
 }
+
+/** Bentuk minimal DataTransfer yang dipakai pemisah seretan (mudah diuji). */
+export interface TransferLike {
+  items?: ArrayLike<TransferItemLike> | null;
+  files?: ArrayLike<File> | null;
+  getData?: (format: string) => string;
+}
+
+export interface TransferItemLike {
+  kind: string;
+  getAsFile?: () => File | null;
+  webkitGetAsEntry?: () => { name: string; isDirectory: boolean } | null;
+}
+
+/** Folder yang diseret; `uri` diisi bila tingkat 1 (URI file) berhasil. */
+export interface TransferFolder {
+  name: string;
+  uri?: string;
+}
+
+/** URI `file://` -> jalur absolut; `undefined` bila bukan URI file. */
+export function fileUriToPath(uri: string): string | undefined {
+  const trimmed = uri.trim();
+  if (!/^file:\/\//i.test(trimmed)) return undefined;
+  let rest = trimmed.slice("file://".length);
+  // Host kosong atau localhost: file://localhost/Users/a
+  if (/^localhost\//i.test(rest)) rest = rest.slice("localhost".length);
+  // Windows: file:///C:/x -> /C:/x -> C:/x
+  if (/^\/[A-Za-z]:[\\/]/.test(rest)) rest = rest.slice(1);
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rest);
+  } catch {
+    return undefined;
+  }
+  return decoded === "" ? undefined : decoded;
+}
+
+/** Baris `file://` dari `text/uri-list` (lalu `text/plain`), tanpa duplikat. */
+export function folderUris(
+  transfer: { getData?: (format: string) => string } | null | undefined,
+): string[] {
+  if (transfer === null || transfer === undefined) return [];
+  const found: string[] = [];
+  for (const type of ["text/uri-list", "text/plain"]) {
+    let raw = "";
+    try {
+      raw = transfer.getData?.(type) ?? "";
+    } catch {
+      raw = "";
+    }
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!/^file:\/\//i.test(trimmed) || found.includes(trimmed)) continue;
+      found.push(trimmed);
+    }
+  }
+  return found;
+}
+
+function lastSegment(uri: string): string {
+  const path = fileUriToPath(uri);
+  if (path === undefined) return "";
+  const parts = path.split(/[\\/]/).filter((part) => part !== "");
+  return parts[parts.length - 1] ?? "";
+}
+
+/**
+ * Pisahkan seretan menjadi berkas biasa dan folder.
+ *
+ * Folder dikenali dari `webkitGetAsEntry().isDirectory`; isinya tidak dibaca.
+ * `uri` folder dicocokkan lewat nama entri terhadap URI file di transfer.
+ */
+export function splitTransfer(
+  transfer: TransferLike | null | undefined,
+): { files: File[]; folders: TransferFolder[] } {
+  if (transfer === null || transfer === undefined) return { files: [], folders: [] };
+  const files: File[] = [];
+  const folders: TransferFolder[] = [];
+  const uris = folderUris(transfer);
+  for (const item of Array.from(transfer.items ?? [])) {
+    if (item.kind !== "file") continue;
+    const entry = item.webkitGetAsEntry?.() ?? null;
+    if (entry !== null && entry.isDirectory) {
+      const folder: TransferFolder = { name: entry.name };
+      const uri = uris.find((candidate) => lastSegment(candidate) === entry.name);
+      if (uri !== undefined) folder.uri = uri;
+      folders.push(folder);
+      continue;
+    }
+    const file = item.getAsFile?.() ?? null;
+    if (file !== null) files.push(file);
+  }
+  if (files.length === 0 && folders.length === 0) {
+    files.push(...Array.from(transfer.files ?? []));
+  }
+  return { files, folders };
+}

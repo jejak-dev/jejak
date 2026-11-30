@@ -17,7 +17,7 @@ import { AttachButton, AttachmentTray, DropHint } from "./AttachmentParts";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DictationButton } from "./DictationButton";
 import { Dropdown, type DropdownSection } from "./Dropdown";
-import { mergeMention } from "../lib/file-mention";
+import { mergeMention, folderMention } from "../lib/file-mention";
 import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
 import { QueueList } from "./QueueList";
@@ -71,6 +71,16 @@ interface AsideState {
 function autosize(element: HTMLTextAreaElement): void {
   element.style.height = "auto";
   element.style.height = `${Math.min(element.scrollHeight, MAX_TEXTAREA_PX)}px`;
+}
+
+/** Jalur di dalam root jadi relatif; jalur lain dibiarkan absolut. */
+function relativeToRoot(root: string, full: string): string {
+  if (root === "") return full;
+  const base = root.replace(/\\/g, "/").replace(/\/+$/, "");
+  const normalized = full.replace(/\\/g, "/");
+  if (normalized === base) return full;
+  if (normalized.startsWith(`${base}/`)) return normalized.slice(base.length + 1);
+  return full;
 }
 
 /** Tombol stop hanya tampil saat giliran sedang berjalan. */
@@ -159,7 +169,48 @@ export function ReplyBar({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   /** Kursor yang mau dipasang setelah render berikutnya. */
   const caretRef = useRef<number | undefined>(undefined);
-  const att = useAttachments(api);
+  /**
+   * Folder yang diseret: pakai jalur dari URI (tingkat 1), atau cari lewat
+   * nama di sekitar cwd sesi; hasilnya masuk kolom pesan sebagai mention.
+   */
+  const insertFolders = (folders: { name: string; path?: string }[]): void => {
+    void (async () => {
+      const root = session.cwd.trim();
+      const mentions: string[] = [];
+      let failure: string | undefined;
+      for (const folder of folders) {
+        let resolved: string;
+        if (folder.path !== undefined) {
+          resolved = folder.path;
+        } else {
+          try {
+            const found = await api.findDirs(folder.name, root === "" ? undefined : root);
+            if (found.matches.length === 1) {
+              resolved = found.matches[0] ?? "";
+            } else if (found.matches.length === 0) {
+              failure = `Folder "${folder.name}" tidak ditemukan di sekitar proyek; ketik jalurnya.`;
+              continue;
+            } else {
+              failure = `Folder "${folder.name}" ada di ${found.matches.length} lokasi (${found.matches.slice(0, 3).join(", ")}); ketik jalurnya.`;
+              continue;
+            }
+          } catch {
+            failure = `Gagal mencari folder "${folder.name}".`;
+            continue;
+          }
+        }
+        if (resolved !== "") mentions.push(folderMention(relativeToRoot(root, resolved)));
+      }
+      att.setError(failure);
+      if (mentions.length === 0) return;
+      let next = textareaRef.current?.value ?? text;
+      for (const mention of mentions) next = mergeMention(next, mention);
+      setText(next);
+      caretRef.current = next.length;
+      textareaRef.current?.focus();
+    })();
+  };
+  const att = useAttachments(api, insertFolders);
   const ctxRef = useRef<HTMLDetailsElement | null>(null);
 
   const sessionId = session.id;

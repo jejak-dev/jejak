@@ -13,6 +13,17 @@ export function fileMention(path: string, repo?: string): string {
 }
 
 /**
+ * Jalur folder -> token mention dengan satu `/` penutup.
+ *
+ * Berbeda dari `fileMention`, garis miring depan jalur absolut dipertahankan.
+ */
+export function folderMention(path: string): string {
+  const trimmed = path.replace(/\/+$/, "");
+  const full = `${trimmed}/`;
+  return /\s/.test(full) ? `@"${full}"` : `@${full}`;
+}
+
+/**
  * Menambahkan mention ke teks kolom pesan tanpa menggandakan.
  *
  * Mention yang sudah ada sebagai token utuh dibiarkan; selain itu ditaruh di

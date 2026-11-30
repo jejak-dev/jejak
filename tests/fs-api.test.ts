@@ -152,3 +152,48 @@ test("entri tidak memuat isi berkas", async () => {
   expect(body.entries).toEqual([{ name: "folder", path: join(await realpath(root), "folder"), git: false }]);
   expect((await readdir(root)).sort()).toEqual(["folder", "providers.json", "rahasia.txt"]);
 });
+
+describe("GET /api/fs/find", () => {
+  test("mencari folder di bawah root", async () => {
+    const project = join(root, "proyek");
+    await mkdir(join(project, "album"), { recursive: true });
+    const server = makeApp({ fsHome: root });
+
+    const res = await req(
+      server,
+      `/api/fs/find?name=album&root=${encodeURIComponent(project)}`,
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      matches: [join(project, "album")],
+      truncated: false,
+    });
+  });
+
+  test("root kosong memakai home yang dikonfigurasi", async () => {
+    await mkdir(join(root, "album"));
+    const server = makeApp({ fsHome: root });
+
+    const res = await req(server, "/api/fs/find?name=album");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ matches: [join(root, "album")], truncated: false });
+  });
+
+  test("nama tidak valid 400", async () => {
+    const server = makeApp({ fsHome: root });
+    const res = await req(server, "/api/fs/find?name=a%2Fb");
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Nama folder tidak valid." });
+  });
+
+  test("JEJAK_FS_BROWSE=0 menjawab 503", async () => {
+    const server = createApp({
+      providersPath: providersFile,
+      env: { MOCK: "true", JEJAK_HOME: root, JEJAK_FS_BROWSE: "0" },
+      runner: createMockRunner(),
+    });
+    const res = await req(server, "/api/fs/find?name=album");
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "Penelusur folder dimatikan." });
+  });
+});

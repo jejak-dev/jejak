@@ -1,12 +1,20 @@
 import { useRef, useState } from "preact/hooks";
 import type { ApiClient } from "../lib/api";
 import {
+  fileUriToPath,
   filesFromTransfer,
   hasFiles,
   pastedName,
   rejectReason,
+  splitTransfer,
   type Attachment,
 } from "../lib/attachments";
+
+/** Folder yang diseret; `path` terisi bila jalur absolut dapat diketahui. */
+export interface DroppedFolder {
+  name: string;
+  path?: string;
+}
 
 function readBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -21,7 +29,10 @@ function readBase64(file: File): Promise<string> {
 }
 
 /** Lampiran pesan: tambah (paste, drop, pilih berkas), hapus, dan status seret. */
-export function useAttachments(api: ApiClient) {
+export function useAttachments(
+  api: ApiClient,
+  onFolders?: (folders: DroppedFolder[]) => void,
+) {
   const [items, setItems] = useState<Attachment[]>([]);
   const [pending, setPending] = useState(0);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -95,9 +106,18 @@ export function useAttachments(api: ApiClient) {
       event.preventDefault();
       depthRef.current = 0;
       setDragging(false);
-      void add(filesFromTransfer(event.dataTransfer));
+      const { files, folders } = splitTransfer(event.dataTransfer);
+      void add(files);
+      if (folders.length > 0) {
+        onFolders?.(
+          folders.map((folder) => {
+            const path = folder.uri === undefined ? undefined : fileUriToPath(folder.uri);
+            return path === undefined ? { name: folder.name } : { name: folder.name, path };
+          }),
+        );
+      }
     },
   };
 
-  return { items, pending, error, dragging, add, remove, clear, onPaste, dropProps };
+  return { items, pending, error, dragging, add, remove, clear, onPaste, dropProps, setError };
 }
