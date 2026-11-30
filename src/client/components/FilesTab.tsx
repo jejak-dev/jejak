@@ -26,6 +26,7 @@ import { CodeEditor } from "./CodeEditor";
 import { CodeView } from "./CodeView";
 import { FileTree } from "./FileTree";
 import { AddContextButton } from "./AddContextButton";
+import { fileContextItems, useContextMenu } from "./ContextMenu";
 import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
 
@@ -88,6 +89,7 @@ export function FilesTab({
   onAddContext,
 }: FilesTabProps) {
   const addContext = onAddContext === undefined ? undefined : (path: string): void => onAddContext(path, repo);
+  const context = useContextMenu();
   const [dir, setDir] = useState("");
   const [listing, setListing] = useState<Listing | undefined>(undefined);
   const [file, setFile] = useState<FileContent | undefined>(undefined);
@@ -810,7 +812,12 @@ export function FilesTab({
                   ) : (
                     groupByFile(searchResult.matches).map((group) => (
                       <div class="jk-search-group" key={group.path}>
-                        <div class="jk-search-file">
+                        <div
+                          class="jk-search-file"
+                          onContextMenu={(event) =>
+                            context.open(event, fileContextItems(group.path, false, addContext))
+                          }
+                        >
                           <span class="jk-search-path">{group.path}</span>
                           <span class="jk-search-count">{group.items.length}</span>
                           {addContext !== undefined && (
@@ -866,7 +873,16 @@ export function FilesTab({
                   const isDir = entry.type === "dir";
                   const entryPath = joinPath(dir, entry.name);
                   return (
-                    <div class="jk-panel-entry-row" key={entry.name}>
+                    <div
+                      class="jk-panel-entry-row"
+                      key={entry.name}
+                      onContextMenu={
+                        isLink
+                          ? undefined
+                          : (event) =>
+                              context.open(event, fileContextItems(entryPath, isDir, addContext))
+                      }
+                    >
                     <button
                       type="button"
                       class="jk-panel-entry"
@@ -898,6 +914,7 @@ export function FilesTab({
           )}
         </>
       )}
+      {context.menu}
     </div>
   );
 }

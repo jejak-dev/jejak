@@ -9426,6 +9426,72 @@ h2.jk-md-heading {
   color: var(--danger, #b3261e);
 }
 
+/* Menu konteks klik kanan: posisi tetap di kursor, submenu membuka ke kanan. */
+
+.jk-ctx-menu {
+  position: fixed;
+  z-index: 200;
+  min-width: 200px;
+  max-width: 280px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  text-align: left;
+}
+
+.jk-ctx-entry {
+  position: relative;
+}
+
+.jk-ctx-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--t1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.jk-ctx-item:hover,
+.jk-ctx-item:focus-visible,
+.jk-ctx-item[aria-expanded="true"] {
+  background: var(--hover);
+  outline: none;
+}
+
+.jk-ctx-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jk-ctx-arrow {
+  display: inline-grid;
+  color: var(--t3);
+}
+
+.jk-ctx-sep {
+  margin: 4px 6px;
+  border-top: 1px solid var(--line);
+}
+
+.jk-ctx-submenu {
+  position: absolute;
+  top: -6px;
+  left: 100%;
+}
+
 /* Menu perintah slash: daftar ringan tepat di atas kolom input. */
 
 .jk-slash-menu {

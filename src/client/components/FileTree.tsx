@@ -1,6 +1,7 @@
 import type { DirEntry } from "../lib/api";
 import { filterRows, flattenTree } from "../lib/file-tree";
 import { AddContextButton } from "./AddContextButton";
+import { fileContextItems, useContextMenu } from "./ContextMenu";
 import { Icon } from "./Icon";
 
 export interface FileTreeProps {
@@ -29,6 +30,7 @@ export function FileTree({
   onAddContext,
 }: FileTreeProps) {
   const rows = filterRows(flattenTree(listings, expanded), filter);
+  const context = useContextMenu();
   return (
     <div class="jk-file-tree">
       <input
@@ -41,7 +43,13 @@ export function FileTree({
       />
       <div class="jk-file-tree-rows" role="tree" aria-label="Pohon berkas">
         {rows.map((row) => (
-          <div class="jk-file-tree-item" key={row.path}>
+          <div
+            class="jk-file-tree-item"
+            key={row.path}
+            onContextMenu={(event) =>
+              context.open(event, fileContextItems(row.path, row.isDir, onAddContext))
+            }
+          >
           <button
             type="button"
             role="treeitem"
@@ -66,6 +74,7 @@ export function FileTree({
           </div>
         ))}
       </div>
+      {context.menu}
     </div>
   );
 }

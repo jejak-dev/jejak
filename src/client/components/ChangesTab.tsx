@@ -20,6 +20,7 @@ import {
 import { formatCount } from "../lib/format";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { AddContextButton } from "./AddContextButton";
+import { fileContextItems, useContextMenu } from "./ContextMenu";
 import { Icon } from "./Icon";
 
 export interface ChangesTabProps {
@@ -112,15 +113,23 @@ function FileRow({
   const fileKey = file.path;
   const fileTarget: RejectTarget = { path: file.path, scope: "file" };
   const fileFailure = failures[fileKey];
+  const context = useContextMenu();
 
   return (
+    <>
     <details
       class="jk-panel-file"
       data-path={file.path}
       open={open}
       onToggle={(event) => onToggleOpen(file.path, event.currentTarget.open)}
     >
-      <summary>
+      <summary
+        onContextMenu={
+          file.status === "D"
+            ? undefined
+            : (event) => context.open(event, fileContextItems(file.path, false, onAddContext))
+        }
+      >
         <span class="jk-chev">
           <Icon name="chevron" />
         </span>
@@ -204,6 +213,8 @@ function FileRow({
         )}
       </div>
     </details>
+    {context.menu}
+    </>
   );
 }
 
