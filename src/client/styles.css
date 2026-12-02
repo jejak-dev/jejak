@@ -4490,6 +4490,41 @@ h2.jk-md-heading {
   font-size: 12px;
   color: var(--warn);
 }
+/* Garis panduan vertikal tipis, satu per level kedalaman. */
+.jk-file-tree-guides {
+  display: flex;
+  align-self: stretch;
+  flex: none;
+  /* Menutup jarak gap baris agar garis panduan tak putus antarbaris. */
+  margin: 0 -6px 0 0;
+  padding-left: 6px;
+}
+
+.jk-file-tree-guide {
+  width: 14px;
+  border-left: 1px solid var(--line-2);
+}
+
+.jk-file-tree-row.jk-file-tree-ignored {
+  color: var(--t3);
+  opacity: 0.7;
+}
+
+/* Mode pohon penuh saat belum ada berkas terbuka. */
+.jk-panel-tree-full {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.jk-panel-tree-full .jk-file-tree {
+  border-left: 0;
+  padding-left: 0;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+}
+
 
 .jk-saved-mark {
   color: var(--ok);

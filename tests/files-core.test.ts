@@ -144,6 +144,33 @@ describe("listDirectory", () => {
     expect(listing.entries.filter((entry) => entry.type === "dir")).toHaveLength(3);
     expect(listing.entries.find((entry) => entry.name === "A.txt")?.size).toBe(1);
     expect(listing.entries.some((entry) => entry.name === ".git")).toBe(false);
+    // Folder biasa (bukan repo git): tidak ada penanda ignored.
+    expect(listing.entries.every((entry) => entry.ignored === undefined)).toBe(true);
+  });
+
+  test("menandai entri yang cocok .gitignore hanya di repo git", async () => {
+    const init = Bun.spawnSync(["git", "init", "-q", dir]);
+    expect(init.exitCode).toBe(0);
+    await writeFile(join(dir, ".gitignore"), "node_modules/\n*.log\n");
+    await mkdir(join(dir, "node_modules"));
+    await writeFile(join(dir, "debug.log"), "");
+    await writeFile(join(dir, "keep.txt"), "");
+
+    const listing = await listDirectory(dir, "");
+    const byName = new Map(listing.entries.map((entry) => [entry.name, entry]));
+    expect(byName.get("node_modules")?.ignored).toBe(true);
+    expect(byName.get("debug.log")?.ignored).toBe(true);
+    expect(byName.get(".gitignore")?.ignored).toBeUndefined();
+    expect(byName.get("keep.txt")?.ignored).toBeUndefined();
+  });
+
+  test("tanpa .gitignore di repo git tidak ada penanda ignored", async () => {
+    const init = Bun.spawnSync(["git", "init", "-q", dir]);
+    expect(init.exitCode).toBe(0);
+    await writeFile(join(dir, "a.txt"), "isi");
+
+    const listing = await listDirectory(dir, "");
+    expect(listing.entries.every((entry) => entry.ignored === undefined)).toBe(true);
   });
 
   test("symlink dilaporkan link tanpa size, termasuk tautan ke direktori", async () => {

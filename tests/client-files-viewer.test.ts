@@ -171,20 +171,20 @@ async function renderTab(file: FileContent) {
   await flushEffects();
   const segments = file.path.split("/");
   const name = segments.pop() ?? "";
-  for (const dirName of segments) {
-    const dirEntry = find(
+  const row = (label: string) =>
+    find(
       root,
-      (node) => node.className.split(/\s+/).includes("jk-panel-entry") && node.textContent.includes(dirName),
+      (node) =>
+        node.getAttribute("role") === "treeitem" && node.textContent.trim() === label,
     );
+  for (const dirName of segments) {
+    const dirEntry = row(dirName);
     if (dirEntry !== undefined) {
       fire(dirEntry, "click");
       await flushEffects();
     }
   }
-  const entry = find(
-    root,
-    (node) => node.className.split(/\s+/).includes("jk-panel-entry") && node.textContent.includes(name),
-  );
+  const entry = row(name);
   if (entry !== undefined) {
     fire(entry, "click");
     await flushEffects();

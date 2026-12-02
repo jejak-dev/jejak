@@ -6,6 +6,8 @@ export interface DirEntry {
   name: string;
   type: "dir" | "file" | "link";
   size?: number;
+  /** Entri cocok dengan aturan .gitignore; hanya diisi bila true. */
+  ignored?: true;
 }
 
 export interface DirectoryListing {
@@ -15,6 +17,28 @@ export interface DirectoryListing {
 }
 
 const MAX_ENTRIES = 2000;
+const IGNORE_TIMEOUT_MS = 2000;
+
+/**
+ * Nama entri yang di-ignore git, lewat satu panggilan `git check-ignore`.
+ * Kegagalan apa pun (bukan repo, git tak ada, timeout) berarti tanpa penanda.
+ */
+async function ignoredNames(target: string, names: string[]): Promise<Set<string>> {
+  if (names.length === 0) return new Set();
+  try {
+    const proc = Bun.spawn(["git", "-C", target, "check-ignore", "--stdin", "-z"], {
+      stdin: new TextEncoder().encode(`${names.join("\0")}\0`),
+      stdout: "pipe",
+      stderr: "ignore",
+      signal: AbortSignal.timeout(IGNORE_TIMEOUT_MS),
+    });
+    const output = await new Response(proc.stdout).text();
+    await proc.exited;
+    return new Set(output.split("\0").filter((name) => name !== ""));
+  } catch {
+    return new Set();
+  }
+}
 
 function compareEntries(a: DirEntry, b: DirEntry): number {
   const aRank = a.type === "dir" ? 0 : 1;
@@ -64,6 +88,14 @@ export async function listDirectory(cwd: string, rel: unknown): Promise<Director
       }
     }
     entries.push(entry);
+  }
+
+  const ignored = await ignoredNames(
+    resolved.target,
+    entries.map((entry) => entry.name),
+  );
+  for (const entry of entries) {
+    if (ignored.has(entry.name)) entry.ignored = true;
   }
 
   entries.sort(compareEntries);

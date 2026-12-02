@@ -6,7 +6,7 @@ import {
   type FileContent,
   type SearchResult,
 } from "../lib/api";
-import { breadcrumbs, formatSize, joinPath, parentPath } from "../lib/files";
+import { formatSize, joinPath, parentPath } from "../lib/files";
 import {
   ancestorDirs,
   isMarkdownPath,
@@ -41,12 +41,6 @@ export interface FilesTabProps {
   sessionRunning?: boolean;
   /** Tambah referensi berkas ke kolom pesan (jalur relatif repo + repo). */
   onAddContext?: (path: string, repo?: string) => void;
-}
-
-interface Listing {
-  path: string;
-  entries: DirEntry[];
-  truncated: boolean;
 }
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -90,8 +84,6 @@ export function FilesTab({
 }: FilesTabProps) {
   const addContext = onAddContext === undefined ? undefined : (path: string): void => onAddContext(path, repo);
   const context = useContextMenu();
-  const [dir, setDir] = useState("");
-  const [listing, setListing] = useState<Listing | undefined>(undefined);
   const [file, setFile] = useState<FileContent | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
@@ -125,6 +117,7 @@ export function FilesTab({
   const [treeFilter, setTreeFilter] = useState("");
 
   const requestRef = useRef(0);
+  const lastPathRef = useRef<string | undefined>(undefined);
   const searchRef = useRef(0);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const tokenRef = useRef(0);
@@ -134,7 +127,6 @@ export function FilesTab({
   const pendingActionRef = useRef<(() => void) | undefined>(undefined);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const backRef = useRef<HTMLButtonElement | null>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
   const codeRef = useRef<HTMLDivElement | null>(null);
 
   const original = file?.content ?? "";
@@ -142,24 +134,18 @@ export function FilesTab({
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
 
-  const run = async (path: string, kind: "list" | "file", line?: number): Promise<void> => {
+  const run = async (path: string, line?: number): Promise<void> => {
     requestRef.current += 1;
+    lastPathRef.current = path;
     const ticket = requestRef.current;
     setLoading(true);
     setError(undefined);
     try {
-      if (kind === "list") {
-        const payload = await api.getFiles(sessionId, path === "" ? undefined : path, repo);
-        if (ticket !== requestRef.current) return;
-        setListing(payload);
-        setFile(undefined);
-      } else {
-        openedRepoRef.current = repo;
-        const payload = await api.getFile(sessionId, path, repo);
-        if (ticket !== requestRef.current) return;
-        setFile(payload);
-        setHighlightLine(line);
-      }
+      openedRepoRef.current = repo;
+      const payload = await api.getFile(sessionId, path, repo);
+      if (ticket !== requestRef.current) return;
+      setFile(payload);
+      setHighlightLine(line);
     } catch (caught) {
       if (ticket !== requestRef.current) return;
       setError(errorMessage(caught));
@@ -241,10 +227,7 @@ export function FilesTab({
       tokenRef.current = refreshToken;
       if (repoChanged) {
         pendingActionRef.current = () => {
-          setDir("");
           setFile(undefined);
-          setListing(undefined);
-          void run("", "list");
         };
         setConfirmDiscard(true);
       }
@@ -253,20 +236,18 @@ export function FilesTab({
     loadedRef.current = true;
     tokenRef.current = refreshToken;
     if (repoChanged) {
-      setDir("");
       setFile(undefined);
-      setListing(undefined);
-      void run("", "list");
       return;
     }
-    void run(file === undefined ? dir : file.path, file === undefined ? "list" : "file");
+    if (file !== undefined) void run(file.path);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, sessionId, refreshToken, repo]);
 
   // Pencarian teks: debounce 300 ms; respons lama diabaikan lewat penghitung.
   useEffect(() => {
     if (!open) return;
-    const query = searchInput.trim();
+    const trimmed = searchInput.trim();
+    const query = trimmed.startsWith("?") ? trimmed.slice(1).trim() : "";
     if (query === "") {
       clearSearch();
       return;
@@ -309,10 +290,9 @@ export function FilesTab({
     }
   };
 
-  // Kembali dari penampil: fokus ke daftar; saat membuka berkas: fokus ke "Kembali".
+  // Saat membuka berkas: fokus ke tombol "Kembali".
   useEffect(() => {
     if (file !== undefined) backRef.current?.focus();
-    else listRef.current?.focus();
   }, [file]);
 
   // Gulir ke baris hasil pencarian setelah berkas termuat.
@@ -333,26 +313,19 @@ export function FilesTab({
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
 
-  const enterDir = (entry: DirEntry): void => {
-    if (entry.type !== "dir") return;
-    setDir(joinPath(dir, entry.name));
-    void run(joinPath(dir, entry.name), "list");
-  };
-
   const openFile = (path: string, line?: number): void => {
     leave(() => {
       resetEditor();
       setCodeMode(false);
-      setDir(parentPath(path));
-      void run(path, "file", line);
+      void run(path, line);
     });
   };
 
   const goBack = (): void => {
     leave(() => {
       resetEditor();
-      setDir(dir);
-      void run(dir, "list");
+      setFile(undefined);
+      setError(undefined);
     });
   };
 
@@ -506,9 +479,11 @@ export function FilesTab({
     }
   };
 
-  const crumbs = breadcrumbs(dir);
-  const query = searchInput.trim();
-  const showResults = query !== "";
+  const trimmedInput = searchInput.trim();
+  const searchMode = trimmedInput.startsWith("?");
+  const searchQuery = searchMode ? trimmedInput.slice(1).trim() : "";
+  const treeFilterFull = searchMode ? "" : searchInput;
+  const showResults = searchMode && searchQuery !== "";
   const isMarkdown = file !== undefined && isMarkdownPath(file.path);
   const showPreview = isMarkdown && !codeMode;
   const showTree = !treeHidden;
@@ -516,31 +491,13 @@ export function FilesTab({
     () => prepareMarkdownPreview(file?.content ?? ""),
     [file?.content],
   );
+  const retry = (): void => {
+    if (file !== undefined) void run(file.path);
+    else if (lastPathRef.current !== undefined) void run(lastPathRef.current);
+  };
 
   return (
     <div class="jk-panel-body">
-      <nav class="jk-panel-crumbs" aria-label="Lokasi folder">
-        {crumbs.map((crumb, index) => (
-          <span key={crumb.path} class="jk-panel-crumb">
-            {index > 0 && <span class="jk-panel-sep" aria-hidden="true">/</span>}
-            <button
-              type="button"
-              class="jk-link-btn"
-              aria-current={index === crumbs.length - 1 ? "location" : undefined}
-              onClick={() => {
-                leave(() => {
-                  resetEditor();
-                  setDir(crumb.path);
-                  void run(crumb.path, "list");
-                });
-              }}
-            >
-              {crumb.label}
-            </button>
-          </span>
-        ))}
-      </nav>
-
       {error !== undefined && (
         <div class="jk-panel-error">
           <p class="jk-error-line" role="alert">
@@ -549,7 +506,7 @@ export function FilesTab({
           <button
             type="button"
             class="jk-link-btn"
-            onClick={() => void run(file === undefined ? dir : file.path, file === undefined ? "list" : "file")}
+            onClick={retry}
           >
             Coba lagi
           </button>
@@ -729,72 +686,76 @@ export function FilesTab({
             <input
               type="search"
               class="jk-input jk-search-input"
-              placeholder="Cari teks di repo…"
-              aria-label="Cari teks di repo"
+              placeholder="Filter, atau ? untuk mencari"
+              aria-label="Saring berkas atau cari teks"
               maxLength={200}
               value={searchInput}
               onInput={(event) => setSearchInput((event.currentTarget as HTMLInputElement).value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  if (searchTimerRef.current !== undefined) {
-                    clearTimeout(searchTimerRef.current);
-                    searchTimerRef.current = undefined;
-                  }
-                  const text = searchInput.trim();
-                  if (text !== "") void runSearch(text);
+                if (event.key !== "Enter" || !searchMode) return;
+                event.preventDefault();
+                if (searchTimerRef.current !== undefined) {
+                  clearTimeout(searchTimerRef.current);
+                  searchTimerRef.current = undefined;
                 }
+                if (searchQuery !== "") void runSearch(searchQuery);
               }}
             />
-            <button
-              type="button"
-              class={`jk-search-case${searchCase ? " jk-search-case-on" : ""}`}
-              aria-pressed={searchCase}
-              aria-label="Peka huruf besar-kecil"
-              title="Peka huruf besar-kecil"
-              onClick={() => setSearchCase((value) => !value)}
-            >
-              Aa
-            </button>
-            <button
-              type="button"
-              class={`jk-search-case${searchWord ? " jk-search-case-on" : ""}`}
-              aria-pressed={searchWord}
-              aria-label="Kata utuh"
-              title="Kata utuh"
-              onClick={() => setSearchWord((value) => !value)}
-            >
-              ab
-            </button>
-            <button
-              type="button"
-              class={`jk-search-case${searchRegex ? " jk-search-case-on" : ""}`}
-              aria-pressed={searchRegex}
-              aria-label="Regex"
-              title="Regex (PCRE)"
-              onClick={() => setSearchRegex((value) => !value)}
-            >
-              .*
-            </button>
+            {searchMode && (
+              <>
+                <button
+                  type="button"
+                  class={`jk-search-case${searchCase ? " jk-search-case-on" : ""}`}
+                  aria-pressed={searchCase}
+                  aria-label="Peka huruf besar-kecil"
+                  title="Peka huruf besar-kecil"
+                  onClick={() => setSearchCase((value) => !value)}
+                >
+                  Aa
+                </button>
+                <button
+                  type="button"
+                  class={`jk-search-case${searchWord ? " jk-search-case-on" : ""}`}
+                  aria-pressed={searchWord}
+                  aria-label="Kata utuh"
+                  title="Kata utuh"
+                  onClick={() => setSearchWord((value) => !value)}
+                >
+                  ab
+                </button>
+                <button
+                  type="button"
+                  class={`jk-search-case${searchRegex ? " jk-search-case-on" : ""}`}
+                  aria-pressed={searchRegex}
+                  aria-label="Regex"
+                  title="Regex (PCRE)"
+                  onClick={() => setSearchRegex((value) => !value)}
+                >
+                  .*
+                </button>
+              </>
+            )}
           </div>
-          <div class="jk-search-globs">
-            <input
-              type="text"
-              class="jk-input"
-              placeholder="Sertakan: *.ts, src/**"
-              aria-label="Sertakan berkas (glob, pisah koma)"
-              value={searchInclude}
-              onInput={(event) => setSearchInclude((event.currentTarget as HTMLInputElement).value)}
-            />
-            <input
-              type="text"
-              class="jk-input"
-              placeholder="Kecualikan: tests/**"
-              aria-label="Kecualikan berkas (glob, pisah koma)"
-              value={searchExclude}
-              onInput={(event) => setSearchExclude((event.currentTarget as HTMLInputElement).value)}
-            />
-          </div>
+          {searchMode && (
+            <div class="jk-search-globs">
+              <input
+                type="text"
+                class="jk-input"
+                placeholder="Sertakan: *.ts, src/**"
+                aria-label="Sertakan berkas (glob, pisah koma)"
+                value={searchInclude}
+                onInput={(event) => setSearchInclude((event.currentTarget as HTMLInputElement).value)}
+              />
+              <input
+                type="text"
+                class="jk-input"
+                placeholder="Kecualikan: tests/**"
+                aria-label="Kecualikan berkas (glob, pisah koma)"
+                value={searchExclude}
+                onInput={(event) => setSearchExclude((event.currentTarget as HTMLInputElement).value)}
+              />
+            </div>
+          )}
 
           {searchError !== undefined && (
             <p class="jk-error-line" role="alert">
@@ -865,52 +826,18 @@ export function FilesTab({
               )}
             </div>
           ) : (
-            listing !== undefined && (
-              <div ref={listRef} class="jk-panel-list" tabIndex={-1}>
-                {listing.entries.length === 0 && <p class="jk-panel-note">Folder kosong.</p>}
-                {listing.entries.map((entry) => {
-                  const isLink = entry.type === "link";
-                  const isDir = entry.type === "dir";
-                  const entryPath = joinPath(dir, entry.name);
-                  return (
-                    <div
-                      class="jk-panel-entry-row"
-                      key={entry.name}
-                      onContextMenu={
-                        isLink
-                          ? undefined
-                          : (event) =>
-                              context.open(event, fileContextItems(entryPath, isDir, addContext))
-                      }
-                    >
-                    <button
-                      type="button"
-                      class="jk-panel-entry"
-                      disabled={isLink}
-                      onClick={() => {
-                        if (isDir) enterDir(entry);
-                        else openFile(joinPath(dir, entry.name));
-                      }}
-                    >
-                      <Icon name={isDir ? "folder" : "file"} />
-                      <span class="jk-panel-entry-name">{entry.name}</span>
-                      {isLink ? (
-                        <span class="jk-panel-size">tautan simbolik</span>
-                      ) : (
-                        <span class="jk-panel-size">{isDir ? "" : formatSize(entry.size)}</span>
-                      )}
-                    </button>
-                    {addContext !== undefined && !isDir && !isLink && (
-                      <AddContextButton path={entryPath} onAdd={addContext} subtle />
-                    )}
-                    </div>
-                  );
-                })}
-                {listing.truncated && (
-                  <p class="jk-panel-note">Daftar dipotong; hanya {formatCount(listing.entries.length)} entri yang ditampilkan.</p>
-                )}
-              </div>
-            )
+            <div class="jk-panel-tree-full">
+              <FileTree
+                listings={treeListings}
+                expanded={treeExpanded}
+                filter={treeFilterFull}
+                onFilterChange={() => {}}
+                onToggle={toggleTreeDir}
+                onOpen={openFile}
+                onAddContext={addContext}
+                showFilter={false}
+              />
+            </div>
           )}
         </>
       )}

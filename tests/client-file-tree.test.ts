@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { DirEntry } from "../src/client/lib/api";
 import {
   ancestorDirs,
+  fileIconName,
   filterRows,
   flattenTree,
   isMarkdownPath,
@@ -102,6 +103,28 @@ describe("filterRows", () => {
     const before = [...rows];
     filterRows(rows, "a");
     expect(rows).toEqual(before);
+  });
+});
+
+describe("fileIconName", () => {
+  test("kode memakai ikon code, html globe, sisanya file", () => {
+    expect(fileIconName("a.ts")).toBe("code");
+    expect(fileIconName("A.TSX")).toBe("code");
+    expect(fileIconName("index.html")).toBe("globe");
+    expect(fileIconName("README.md")).toBe("file");
+    expect(fileIconName("Makefile")).toBe("file");
+    expect(fileIconName(".gitignore")).toBe("file");
+  });
+});
+
+describe("filterRows pada pohon", () => {
+  test("menyertakan anak folder yang terbuka", () => {
+    const listings: Record<string, DirEntry[]> = {
+      "": [dir("src"), file("README.md")],
+      src: [file("app.ts"), file("util.ts")],
+    };
+    const rows = filterRows(flattenTree(listings, new Set(["src"])), "app");
+    expect(rows.map((row) => row.path)).toEqual(["src/app.ts"]);
   });
 });
 

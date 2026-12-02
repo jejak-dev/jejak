@@ -29,6 +29,47 @@ export interface TreeRow {
   depth: number;
   isDir: boolean;
   expanded: boolean;
+  /** Entri di-ignore git: tampil redup. */
+  ignored?: boolean;
+}
+
+const CODE_EXTENSIONS = new Set([
+  "ts",
+  "tsx",
+  "js",
+  "jsx",
+  "mjs",
+  "rs",
+  "py",
+  "go",
+  "java",
+  "kt",
+  "swift",
+  "sh",
+  "zsh",
+  "css",
+  "scss",
+  "json",
+  "yml",
+  "yaml",
+  "toml",
+  "html",
+  "c",
+  "cpp",
+  "h",
+  "rb",
+  "php",
+  "sql",
+  "xml",
+]);
+
+/** Nama ikon untuk sebuah berkas: html = globe, kode = code, selain itu file. */
+export function fileIconName(name: string): "code" | "globe" | "file" {
+  const dot = name.lastIndexOf(".");
+  if (dot < 0 || dot === name.length - 1) return "file";
+  const ext = name.slice(dot + 1).toLowerCase();
+  if (ext === "html") return "globe";
+  return CODE_EXTENSIONS.has(ext) ? "code" : "file";
 }
 
 function compareEntries(a: DirEntry, b: DirEntry): number {
@@ -54,7 +95,14 @@ function walk(
     const path = joinPath(dir, entry.name);
     const isDir = entry.type === "dir";
     const isExpanded = isDir && expanded.has(path);
-    rows.push({ path, name: entry.name, depth, isDir, expanded: isExpanded });
+    rows.push({
+      path,
+      name: entry.name,
+      depth,
+      isDir,
+      expanded: isExpanded,
+      ...(entry.ignored === true ? { ignored: true } : {}),
+    });
     if (isExpanded) walk(listings, expanded, path, depth + 1, rows);
   }
 }
