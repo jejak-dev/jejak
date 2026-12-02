@@ -118,8 +118,12 @@ function shrinkToBudget(sizes: number[], budget: number): number[] {
   return shares;
 }
 
-/** Tata letak bawaan: satu jendela dengan satu tab. */
-export function defaultLayout(tab: PanelTab = "changes"): PaneLayout {
+/**
+ * Tata letak bawaan: tanpa argumen menghasilkan tata letak kosong (peluncur),
+ * dengan argumen menghasilkan satu jendela berisi satu tab.
+ */
+export function defaultLayout(tab?: PanelTab): PaneLayout {
+  if (tab === undefined) return { panes: [], sizes: [] };
   return { panes: [{ id: "p1", tabs: [tab], active: tab }], sizes: [1] };
 }
 
@@ -127,7 +131,8 @@ export function defaultLayout(tab: PanelTab = "changes"): PaneLayout {
  * Ubah data tak tepercaya menjadi tata letak yang sah: tab tak dikenal dan
  * duplikat dibuang, jendela kosong dibuang, jumlah dibatasi, tab aktif
  * diperbaiki, ukuran dihitung ulang bila rusak, dan `maximized` tak valid
- * dibuang.
+ * dibuang. Masukan tak valid atau tanpa jendela sah menghasilkan tata letak
+ * kosong; `panes: []` yang eksplisit juga sah dan tetap kosong.
  */
 export function normalizeLayout(value: unknown): PaneLayout {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return defaultLayout();
@@ -201,14 +206,12 @@ export function openTool(layout: PaneLayout, tab: PanelTab, focusId?: string): P
 
 /**
  * Tutup sebuah tab. Bila jendelanya jadi kosong, jendela itu dihapus dan
- * ukurannya dibagi ke tetangga. Tab terakhir pada satu-satunya jendela tidak
- * bisa ditutup.
+ * ukurannya dibagi ke tetangga. Menutup tab terakhir menghasilkan tata letak
+ * kosong sehingga peluncur kembali tampil.
  */
 export function closeTab(layout: PaneLayout, tab: PanelTab): PaneLayout {
   const index = layout.panes.findIndex((pane) => pane.tabs.includes(tab));
   if (index < 0) return layout;
-  const pane = layout.panes[index]!;
-  if (layout.panes.length === 1 && pane.tabs.length === 1) return layout;
 
   const next = cloneLayout(layout);
   const target = next.panes[index]!;

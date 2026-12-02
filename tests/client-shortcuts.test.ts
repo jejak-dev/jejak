@@ -3,6 +3,7 @@ import {
   SHORTCUT_LIST,
   adjacentSession,
   matchShortcut,
+  panelTabShortcut,
   targetKindOf,
   type KeyEventLike,
   type TargetKind,
@@ -55,6 +56,26 @@ describe("matchShortcut di luar input", () => {
     expect(matchShortcut(key("ArrowUp"))).toBe(undefined);
     expect(matchShortcut(key("k"))).toBe(undefined);
   });
+
+  test("pintasan alat panel membuka tab masing-masing", () => {
+    expect(matchShortcut(key("d", { ctrlKey: true, shiftKey: true }))).toBe("panel-changes");
+    expect(matchShortcut(key("D", { metaKey: true, shiftKey: true }))).toBe("panel-changes");
+    expect(matchShortcut(key("f", { ctrlKey: true, shiftKey: true }))).toBe("panel-files");
+    expect(matchShortcut(key("F", { metaKey: true, shiftKey: true }))).toBe("panel-files");
+    expect(matchShortcut(key("b", { ctrlKey: true, shiftKey: true }))).toBe("panel-browser");
+    expect(matchShortcut(key("B", { metaKey: true, shiftKey: true }))).toBe("panel-browser");
+    expect(matchShortcut(key("j", { ctrlKey: true }))).toBe("panel-terminal");
+    expect(matchShortcut(key("J", { metaKey: true }))).toBe("panel-terminal");
+  });
+
+  test("pintasan alat panel menolak modifier yang salah", () => {
+    expect(matchShortcut(key("d", { ctrlKey: true }))).toBe(undefined);
+    expect(matchShortcut(key("d", { metaKey: true }))).toBe(undefined);
+    expect(matchShortcut(key("d", { shiftKey: true }))).toBe(undefined);
+    expect(matchShortcut(key("d", { ctrlKey: true, shiftKey: true, altKey: true }))).toBe(undefined);
+    expect(matchShortcut(key("j", { ctrlKey: true, shiftKey: true }))).toBe(undefined);
+    expect(matchShortcut(key("j", { metaKey: true, altKey: true }))).toBe(undefined);
+  });
 });
 
 describe("matchShortcut saat fokus di input", () => {
@@ -64,6 +85,19 @@ describe("matchShortcut saat fokus di input", () => {
     expect(matchShortcut(key("k", { ctrlKey: true, targetKind: input }))).toBe("palette");
     expect(matchShortcut(key("k", { metaKey: true, targetKind: input }))).toBe("palette");
     expect(matchShortcut(key("b", { ctrlKey: true, targetKind: input }))).toBe("toggle-sidebar");
+  });
+
+  test("pintasan alat panel tetap berlaku di input", () => {
+    expect(
+      matchShortcut(key("d", { metaKey: true, shiftKey: true, targetKind: input })),
+    ).toBe("panel-changes");
+    expect(
+      matchShortcut(key("f", { ctrlKey: true, shiftKey: true, targetKind: input })),
+    ).toBe("panel-files");
+    expect(
+      matchShortcut(key("b", { metaKey: true, shiftKey: true, targetKind: input })),
+    ).toBe("panel-browser");
+    expect(matchShortcut(key("j", { ctrlKey: true, targetKind: input }))).toBe("panel-terminal");
   });
 
   test("Alt+panah tetap memindah sesi", () => {
@@ -97,7 +131,8 @@ describe("modifier tak terduga dan isComposing", () => {
   });
 
   test("Ctrl+tombol lain diabaikan", () => {
-    expect(matchShortcut(key("j", { ctrlKey: true }))).toBe(undefined);
+    expect(matchShortcut(key("m", { ctrlKey: true }))).toBe(undefined);
+    expect(matchShortcut(key("y", { metaKey: true }))).toBe(undefined);
   });
 
   test("Ctrl/Cmd+B mengalihkan sidebar", () => {
@@ -112,6 +147,20 @@ describe("modifier tak terduga dan isComposing", () => {
   test("isComposing mengabaikan semua pintasan", () => {
     expect(matchShortcut(key("k", { ctrlKey: true, isComposing: true }))).toBe(undefined);
     expect(matchShortcut(key("?", { isComposing: true }))).toBe(undefined);
+  });
+});
+
+describe("panelTabShortcut", () => {
+  test("teks mengikuti platform", () => {
+    expect(panelTabShortcut("changes", true)).toBe("⇧⌘D");
+    expect(panelTabShortcut("changes", false)).toBe("Ctrl+Shift+D");
+    expect(panelTabShortcut("terminal", true)).toBe("⌘J");
+    expect(panelTabShortcut("terminal", false)).toBe("Ctrl+J");
+  });
+
+  test("alat tanpa pintasan mengembalikan undefined", () => {
+    expect(panelTabShortcut("git", true)).toBeUndefined();
+    expect(panelTabShortcut("wiki", false)).toBeUndefined();
   });
 });
 
@@ -163,6 +212,14 @@ describe("SHORTCUT_LIST", () => {
   test("memuat label dan tombol yang ditampilkan bantuan", () => {
     expect(SHORTCUT_LIST.length).toBeGreaterThanOrEqual(7);
     expect(SHORTCUT_LIST.every((item) => item.label !== "" && item.keys !== "")).toBe(true);
+  });
+
+  test("memuat pintasan alat panel", () => {
+    const labels = SHORTCUT_LIST.map((item) => item.label);
+    expect(labels).toContain("Buka panel: Perubahan");
+    expect(labels).toContain("Buka panel: Berkas");
+    expect(labels).toContain("Buka panel: Browser");
+    expect(labels).toContain("Buka panel: Terminal");
   });
 
   test("memuat pintasan kanvas desain", () => {

@@ -31,6 +31,8 @@ import {
   TABS_WITH_REPO,
   nextPanelTabIndex,
 } from "../lib/panel-rail";
+import { launcherItems } from "../lib/panel-launcher";
+import { isMacPlatform } from "../lib/shortcuts";
 import type { TimelineItem } from "../lib/timeline";
 import type { RewindEvent } from "../lib/rewind";
 import { computeTelemetry, type Telemetry } from "../lib/telemetry";
@@ -50,6 +52,8 @@ import { ContextTab } from "./ContextTab";
 import { DesignTab } from "./DesignTab";
 import { FilesTab } from "./FilesTab";
 import { GitTab } from "./GitTab";
+import { Icon } from "./Icon";
+import { PanelLauncher } from "./PanelLauncher";
 import { PanelRail } from "./PanelRail";
 import { PaneDivider } from "./PaneDivider";
 import { PaneWindow } from "./PaneWindow";
@@ -594,6 +598,12 @@ export function Panel({
     bukaTool("terminal");
   };
 
+  // Baris peluncur hanya dipakai saat belum ada tab sama sekali.
+  const launcherTools =
+    renderLayout.panes.length === 0
+      ? launcherItems(railGroups, countFor, isMacPlatform())
+      : [];
+
   const onRailKeyDown = (event: KeyboardEvent, index: number): void => {
     if (!RAIL_KEYS.has(event.key)) return;
     event.preventDefault();
@@ -612,6 +622,24 @@ export function Panel({
       style={sempit || width === undefined ? undefined : { width: `${width}px` }}
       aria-label={PANEL_LABEL}>
       <div class="jk-pane-stack">
+        {renderLayout.panes.length === 0 && (
+          <section class="jk-pane jk-pane-launcher" aria-label="Panel alat">
+            <div class="jk-pane-head">
+              <span class="jk-launcher-title">Panel</span>
+              <button
+                ref={closeRef}
+                type="button"
+                class="jk-icon-btn jk-panel-close"
+                aria-label="Tutup panel"
+                title="Tutup panel"
+                onClick={() => onOpenChange(false)}
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+            <PanelLauncher tools={launcherTools} onOpen={(id) => bukaTool(id)} />
+          </section>
+        )}
         {renderLayout.panes.map((pane, index) => {
           const refsTab = tabRefs.current[pane.id] ?? (tabRefs.current[pane.id] = {});
           return (

@@ -188,9 +188,16 @@ describe("jendela bertumpuk: strip tab", () => {
 /* ---------- Tombol tutup tab ---------- */
 
 describe("jendela bertumpuk: tombol tutup tab", () => {
-  test("tidak ada pada satu-satunya tab di satu-satunya jendela", () => {
-    const node = render({ pane: { id: "p1", tabs: ["changes"], active: "changes" } });
-    expect(byAriaLabel(node, "Tutup tab Perubahan")).toHaveLength(0);
+  test("tetap ada pada satu-satunya tab di satu-satunya jendela", () => {
+    const ditutup: PanelTab[] = [];
+    const node = render({
+      pane: { id: "p1", tabs: ["changes"], active: "changes" },
+      onCloseTab: (tab) => ditutup.push(tab),
+    });
+    const tutup = byAriaLabel(node, "Tutup tab Perubahan");
+    expect(tutup).toHaveLength(1);
+    (propsOf(tutup[0])["onClick"] as () => void)();
+    expect(ditutup).toEqual(["changes"]);
   });
 
   test("ada pada tab lain walau jendela tunggal", () => {

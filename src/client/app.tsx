@@ -690,6 +690,37 @@ export function App() {
         return;
       }
 
+      // Pintasan alat panel: buka panel bila tertutup lalu pilih tab itu.
+      if (
+        action === "panel-changes" ||
+        action === "panel-files" ||
+        action === "panel-browser" ||
+        action === "panel-terminal"
+      ) {
+        if (selected === undefined) return;
+        // Ctrl+J di dalam terminal adalah line feed milik shell; biarkan lewat.
+        if (
+          action === "panel-terminal" &&
+          event.target instanceof Element &&
+          event.target.closest(".jk-terminal") !== null
+        ) {
+          return;
+        }
+        event.preventDefault();
+        const tab: PanelTab =
+          action === "panel-changes"
+            ? "changes"
+            : action === "panel-files"
+              ? "files"
+              : action === "panel-browser"
+                ? "browser"
+                : "terminal";
+        setPanelOpen(true);
+        writePanelPrefs({ open: true, tab });
+        setPanelTabRequest((current) => ({ tab, nonce: (current?.nonce ?? 0) + 1 }));
+        return;
+      }
+
       if (action === "toggle-sidebar") {
         // Di ponsel sidebar berupa laci; pintasan ini hanya untuk desktop.
         if (mobile) return;

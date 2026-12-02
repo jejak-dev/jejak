@@ -45,8 +45,12 @@ function buatStorage(isi: Record<string, string> = {}) {
 
 /** Periksa seluruh invarian tata letak. */
 function cekInvarian(layout: PaneLayout): void {
-  expect(layout.panes.length).toBeGreaterThanOrEqual(1);
   expect(layout.panes.length).toBeLessThanOrEqual(MAX_PANES);
+  if (layout.panes.length === 0) {
+    expect(layout.sizes).toEqual([]);
+    expect(layout.maximized).toBeUndefined();
+    return;
+  }
   const semuaTab = layout.panes.flatMap((pane) => pane.tabs);
   expect(new Set(semuaTab).size).toBe(semuaTab.length);
   for (const pane of layout.panes) {
@@ -79,8 +83,15 @@ function buatPRNG(seed: number): () => number {
 }
 
 describe("tata letak jendela: bawaan", () => {
-  test("satu jendela dengan satu tab dan ukuran penuh", () => {
+  test("tanpa argumen menghasilkan tata letak kosong untuk peluncur", () => {
     const layout = defaultLayout();
+    expect(layout).toEqual({ panes: [], sizes: [] });
+    expect(layout.maximized).toBeUndefined();
+    cekInvarian(layout);
+  });
+
+  test("satu jendela dengan satu tab dan ukuran penuh", () => {
+    const layout = defaultLayout("changes");
     expect(layout.panes).toEqual([{ id: "p1", tabs: ["changes"], active: "changes" }]);
     expect(layout.sizes).toEqual([1]);
     expect(layout.maximized).toBeUndefined();
@@ -96,12 +107,24 @@ describe("tata letak jendela: bawaan", () => {
 });
 
 describe("tata letak jendela: normalisasi", () => {
-  test("sampah total jatuh ke tata letak bawaan", () => {
+  test("sampah total jatuh ke tata letak kosong", () => {
     for (const value of [null, undefined, 42, "teks", [], true]) {
       const layout = normalizeLayout(value);
-      expect(layout.panes).toHaveLength(1);
-      expect(layout.panes[0]?.tabs).toEqual(["changes"]);
-      expect(layout.sizes).toEqual([1]);
+      expect(layout).toEqual({ panes: [], sizes: [] });
+      cekInvarian(layout);
+    }
+  });
+
+  test("panes kosong eksplisit tetap kosong", () => {
+    const nilai: unknown[] = [
+      { panes: [] },
+      { panes: [], sizes: [] },
+      { panes: [], sizes: [0.5] },
+      { panes: [{ id: "p1", tabs: [] }] },
+    ];
+    for (const value of nilai) {
+      const layout = normalizeLayout(value);
+      expect(layout).toEqual({ panes: [], sizes: [] });
       cekInvarian(layout);
     }
   });
@@ -232,6 +255,13 @@ describe("tata letak jendela: normalisasi", () => {
 });
 
 describe("tata letak jendela: openTool", () => {
+  test("membuka tab dari tata letak kosong membuat jendela p1 aktif", () => {
+    const hasil = openTool(defaultLayout(), "git");
+    expect(hasil.panes).toEqual([{ id: "p1", tabs: ["git"], active: "git" }]);
+    expect(hasil.sizes).toEqual([1]);
+    cekInvarian(hasil);
+  });
+
   test("tab baru ditambahkan ke jendela terakhir dan menjadi aktif", () => {
     const layout = openTool(defaultLayout("changes"), "git");
     expect(layout.panes).toHaveLength(1);
@@ -349,11 +379,10 @@ describe("tata letak jendela: closeTab", () => {
     cekInvarian(hasil);
   });
 
-  test("tab terakhir pada satu-satunya jendela tidak bisa ditutup", () => {
+  test("tab terakhir dapat ditutup dan menghasilkan tata letak kosong", () => {
     const layout = defaultLayout("changes");
     const hasil = closeTab(layout, "changes");
-    expect(hasil.panes).toHaveLength(1);
-    expect(hasil.panes[0]?.tabs).toEqual(["changes"]);
+    expect(hasil).toEqual({ panes: [], sizes: [] });
     cekInvarian(hasil);
   });
 
@@ -756,7 +785,14 @@ describe("penyimpanan tata letak jendela", () => {
     globalThis.localStorage = asli as Storage;
   });
 
-  test("penyimpanan kosong memakai tab terakhir preferensi panel lama", () => {
+  test("tanpa tata letak dan tanpa preferensi menghasilkan tata letak kosong", () => {
+    globalThis.localStorage = buatStorage() as unknown as Storage;
+    const hasil = readPaneLayout(buatStorage());
+    expect(hasil).toEqual({ panes: [], sizes: [] });
+    cekInvarian(hasil);
+  });
+
+  test("preferensi panel lama dipakai bila belum ada tata letak", () => {
     globalThis.localStorage = buatStorage({ "jejak.panel": JSON.stringify({ open: true, tab: "git" }) }) as unknown as Storage;
     const hasil = readPaneLayout(buatStorage());
     expect(hasil.panes).toHaveLength(1);
@@ -764,10 +800,10 @@ describe("penyimpanan tata letak jendela", () => {
     cekInvarian(hasil);
   });
 
-  test("JSON rusak memakai tab terakhir preferensi panel lama", () => {
+  test("JSON rusak menjadi tata letak kosong", () => {
     globalThis.localStorage = buatStorage({ "jejak.panel": JSON.stringify({ open: true, tab: "wiki" }) }) as unknown as Storage;
     const hasil = readPaneLayout(buatStorage({ "jejak.panes": "{bukan json" }));
-    expect(hasil.panes[0]?.tabs).toEqual(["wiki"]);
+    expect(hasil).toEqual({ panes: [], sizes: [] });
     cekInvarian(hasil);
   });
 
@@ -779,14 +815,14 @@ describe("penyimpanan tata letak jendela", () => {
       },
     };
     const hasil = readPaneLayout(storage);
-    expect(hasil.panes[0]?.tabs).toEqual(["todos"]);
+    expect(hasil).toEqual({ panes: [], sizes: [] });
     cekInvarian(hasil);
   });
 
-  test("data tak dikenal memakai tab terakhir preferensi panel lama", () => {
+  test("panes kosong yang tersimpan tetap kosong", () => {
     globalThis.localStorage = buatStorage({ "jejak.panel": JSON.stringify({ open: true, tab: "files" }) }) as unknown as Storage;
     const hasil = readPaneLayout(buatStorage({ "jejak.panes": JSON.stringify({ panes: [] }) }));
-    expect(hasil.panes[0]?.tabs).toEqual(["files"]);
+    expect(hasil).toEqual({ panes: [], sizes: [] });
     cekInvarian(hasil);
   });
 
@@ -807,6 +843,15 @@ describe("penyimpanan tata letak jendela", () => {
     cekInvarian(hasil);
   });
 
+  test("tata letak kosong dapat ditulis dan dibaca kembali", () => {
+    globalThis.localStorage = buatStorage() as unknown as Storage;
+    const storage = buatStorage();
+    writePaneLayout(defaultLayout(), storage);
+    const hasil = readPaneLayout(storage);
+    expect(hasil).toEqual({ panes: [], sizes: [] });
+    cekInvarian(hasil);
+  });
+
   test("penyimpanan yang melempar saat menulis tidak menggagalkan", () => {
     globalThis.localStorage = buatStorage() as unknown as Storage;
     const storage = {
@@ -824,6 +869,37 @@ describe("penyimpanan tata letak jendela", () => {
     const hasil = readPaneLayout();
     expect(hasil.panes[0]?.tabs).toEqual(["git"]);
     cekInvarian(hasil);
+  });
+});
+
+describe("tata letak jendela: kosong", () => {
+  test("operasi lain tidak melempar dan tidak mengubah isi", () => {
+    const operasi: ((layout: PaneLayout) => PaneLayout)[] = [
+      (layout) => closeTab(layout, "changes"),
+      (layout) => closePane(layout, "p1"),
+      (layout) => setActive(layout, "p1", "changes"),
+      (layout) => moveTab(layout, "changes", "atas"),
+      (layout) => moveTab(layout, "changes", "bawah"),
+      (layout) => resizeBoundary(layout, 0, 0.1),
+      (layout) => resizeBoundaryByKey(layout, 0, "Home") ?? layout,
+      (layout) => evenBoundary(layout, 0),
+      (layout) => toggleMaximize(layout, "p1"),
+      (layout) => visibleLayout(layout),
+      (layout) => flattenForNarrow(layout),
+    ];
+    for (const op of operasi) {
+      const kosong = defaultLayout();
+      expect(() => op(kosong)).not.toThrow();
+      expect(op(kosong)).toEqual({ panes: [], sizes: [] });
+    }
+  });
+
+  test("query pada tata letak kosong aman", () => {
+    const kosong = defaultLayout();
+    expect(paneOfTool(kosong, "changes")).toBeUndefined();
+    expect(openTools(kosong)).toEqual([]);
+    expect(focusTarget(kosong)).toBeUndefined();
+    expect(canMoveTab(kosong, "changes", "atas")).toBe(false);
   });
 });
 

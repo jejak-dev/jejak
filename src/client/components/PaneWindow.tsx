@@ -139,8 +139,6 @@ export function PaneWindowView(props: PaneWindowViewProps) {
   } = props;
 
   const active = pane.active;
-  // Tab terakhir pada satu-satunya jendela tidak bisa ditutup.
-  const canCloseTab = !(paneCount === 1 && pane.tabs.length === 1);
   // Layar sempit hanya satu jendela: pindah dan perbesar tidak relevan.
   const controlsHidden = narrow === true;
 
@@ -182,17 +180,15 @@ export function PaneWindowView(props: PaneWindowViewProps) {
                     <span class="jk-pane-count">{formatCount(count)}</span>
                   )}
                 </button>
-                {canCloseTab && (
-                  <button
-                    type="button"
-                    class="jk-pane-tab-close"
-                    aria-label={`Tutup tab ${label}`}
-                    title={`Tutup tab ${label}`}
-                    onClick={() => onCloseTab(tab)}
-                  >
-                    <Icon name="close" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  class="jk-pane-tab-close"
+                  aria-label={`Tutup tab ${label}`}
+                  title={`Tutup tab ${label}`}
+                  onClick={() => onCloseTab(tab)}
+                >
+                  <Icon name="close" />
+                </button>
               </span>
             );
           })}

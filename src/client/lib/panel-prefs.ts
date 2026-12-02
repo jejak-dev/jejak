@@ -70,10 +70,37 @@ export function readPanelPrefs(): PanelPrefs {
   }
 }
 
+/**
+ * Tab yang benar-benar pernah dipilih pengguna, atau `undefined` bila belum
+ * pernah ada preferensi. Berbeda dari {@link readPanelPrefs} yang jatuh ke tab
+ * bawaan: pemanggil bisa membedakan "belum ada pilihan" dari "memakai tab
+ * bawaan", sehingga pembukaan pertama panel menampilkan peluncur.
+ */
+export function readPanelTabPreference(): PanelTab | undefined {
+  try {
+    const raw = globalThis.localStorage.getItem(STORAGE_KEY);
+    if (raw === null || raw === "") return undefined;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return undefined;
+    const tab = (parsed as Record<string, unknown>).tab;
+    return isTab(tab) ? tab : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function writePanelPrefs(patch: Partial<PanelPrefs>): void {
   try {
-    const merged = { ...readPanelPrefs(), ...patch };
-    globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    // Gabung dengan isi tersimpan, bukan dengan bawaan: menulis `open` saja tidak
+    // boleh menyisipkan tab bawaan, kalau tidak "belum ada pilihan" hilang.
+    let stored: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY) ?? "null");
+      if (typeof parsed === "object" && parsed !== null) stored = parsed as Record<string, unknown>;
+    } catch {
+      stored = {};
+    }
+    globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...stored, ...patch }));
   } catch {
     // Penyimpanan tidak tersedia (mode privat); panel tetap berfungsi tanpa memori.
   }

@@ -3297,6 +3297,78 @@ h2.jk-md-heading {
   overflow: hidden;
 }
 
+/* Peluncur alat panel saat belum ada tab sama sekali. */
+.jk-pane-launcher {
+  flex: 1 1 0;
+}
+
+.jk-launcher-title {
+  margin-right: auto;
+  font-size: var(--fs-small);
+  color: var(--t2);
+}
+
+.jk-launcher {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.jk-launcher-list {
+  display: flex;
+  flex-direction: column;
+  width: min(280px, 100%);
+}
+
+.jk-launcher-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--t2);
+  font-size: 13px;
+  text-align: left;
+}
+
+.jk-launcher-item:hover {
+  background: var(--hover);
+  color: var(--t1);
+}
+
+.jk-launcher-item:focus-visible {
+  outline: 2px solid var(--t2);
+  outline-offset: -1px;
+}
+
+.jk-launcher-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jk-launcher-count {
+  color: var(--t3);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.jk-launcher-keys {
+  color: var(--t3);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Garis pemisah tipis antara jendela yang bersebelahan. */
 /* Pembatas tinggi antar jendela; seret, panah, atau klik dua kali. */
 .jk-pane-divider {
@@ -4418,6 +4490,41 @@ h2.jk-md-heading {
   color: var(--t3);
 }
 
+/* Garis panduan vertikal tipis, satu per level kedalaman. */
+.jk-file-tree-guides {
+  display: flex;
+  align-self: stretch;
+  flex: none;
+  /* Menutup jarak gap baris agar garis panduan tak putus antarbaris. */
+  margin: 0 -6px 0 0;
+  padding-left: 6px;
+}
+
+.jk-file-tree-guide {
+  width: 14px;
+  border-left: 1px solid var(--line-2);
+}
+
+.jk-file-tree-row.jk-file-tree-ignored {
+  color: var(--t3);
+  opacity: 0.7;
+}
+
+/* Mode pohon penuh saat belum ada berkas terbuka. */
+.jk-panel-tree-full {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.jk-panel-tree-full .jk-file-tree {
+  border-left: 0;
+  padding-left: 0;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+}
+
 .jk-file-tree-chev .jk-icon {
   width: 12px;
   height: 12px;
@@ -4490,41 +4597,6 @@ h2.jk-md-heading {
   font-size: 12px;
   color: var(--warn);
 }
-/* Garis panduan vertikal tipis, satu per level kedalaman. */
-.jk-file-tree-guides {
-  display: flex;
-  align-self: stretch;
-  flex: none;
-  /* Menutup jarak gap baris agar garis panduan tak putus antarbaris. */
-  margin: 0 -6px 0 0;
-  padding-left: 6px;
-}
-
-.jk-file-tree-guide {
-  width: 14px;
-  border-left: 1px solid var(--line-2);
-}
-
-.jk-file-tree-row.jk-file-tree-ignored {
-  color: var(--t3);
-  opacity: 0.7;
-}
-
-/* Mode pohon penuh saat belum ada berkas terbuka. */
-.jk-panel-tree-full {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.jk-panel-tree-full .jk-file-tree {
-  border-left: 0;
-  padding-left: 0;
-  height: auto;
-  max-height: none;
-  overflow: visible;
-}
-
 
 .jk-saved-mark {
   color: var(--ok);
