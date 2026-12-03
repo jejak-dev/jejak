@@ -6,6 +6,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Diperbaiki
+
+- Galat "Claude Code terlalu lama" dari SDK Agent kini dijelaskan dalam Bahasa Indonesia beserta saran perbaikan, dan Pengaturan bagian SDK memperingatkan CLI `claude` yang lebih lama dari syarat SDK terpasang.
+
 ## [0.1.0-beta.26] - 2026-12-03
 
 ### Diperbaiki

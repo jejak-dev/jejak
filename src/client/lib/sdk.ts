@@ -109,6 +109,30 @@ export function claudeStatusFacts(claude: SdkClaude): string[] {
 export const CLAUDE_MISSING_HINT =
   "Pasang Claude Code resmi dari terminal, isi jalur CLI di bawah bila sudah terpasang di tempat lain, atau pasang CLI bawaan SDK.";
 
+/**
+ * Peringatan bila CLI `claude` terlalu lama untuk SDK terpasang.
+ *
+ * `undefined` bila CLI masih cukup baru; saran perbaikan menyesuaikan sumber
+ * jalur yang dipakai sesi.
+ */
+export function claudeOutdatedWarning(claude: SdkClaude): string | undefined {
+  if (!claude.outdated) return undefined;
+  // `--version` berbentuk "2.1.294 (Claude Code)"; cukup angkanya supaya nama tak terulang.
+  const version =
+    claude.version?.match(/\d+\.\d+\.\d+/)?.[0] ?? claude.version ?? "versi tidak diketahui";
+  const minimum = claude.minimumVersion ?? "versi yang lebih baru";
+  const head = `Claude Code ${version} terlalu lama untuk SDK terpasang (butuh ${minimum} atau lebih baru), sehingga sesi bisa gagal.`;
+  let advice: string;
+  if (claude.source === "managed") {
+    advice = "Pasang ulang CLI bawaan SDK dari Pengaturan.";
+  } else if (claude.source === "env" || claude.source === "setting") {
+    advice = "Perbarui CLI di jalur itu atau hapus pengaturan jalur.";
+  } else {
+    advice = "Jalankan `claude update` atau pasang CLI bawaan SDK.";
+  }
+  return `${head} ${advice} Bila perlu, kembalikan versi SDK sebelumnya.`;
+}
+
 /* ------------------------------------------------------------ CLI bawaan */
 
 /** Ketentuan Anthropic yang dirujuk sebelum memasang CLI bawaan. */

@@ -683,6 +683,10 @@ export interface SdkClaude {
   source: SdkClaudeSource | null;
   /** Jalur yang tersimpan di pengaturan Jejak; null bila belum diatur. */
   configuredPath: string | null;
+  /** Versi CLI minimum yang dibutuhkan SDK aktif; null bila tak terbaca. */
+  minimumVersion: string | null;
+  /** True bila CLI yang diteruskan ke SDK lebih lama dari minimum. */
+  outdated: boolean;
 }
 
 /** CLI bawaan SDK yang sudah terpasang. */
@@ -1549,7 +1553,15 @@ function sdkInstalledFrom(payload: unknown): SdkInstalled | null {
 /** Bentuk aman untuk status CLI `claude`; sumber di luar daftar diabaikan. */
 function sdkClaudeFrom(payload: unknown): SdkClaude {
   if (!isRecord(payload)) {
-    return { found: false, path: null, version: null, source: null, configuredPath: null };
+    return {
+      found: false,
+      path: null,
+      version: null,
+      source: null,
+      configuredPath: null,
+      minimumVersion: null,
+      outdated: false,
+    };
   }
   const source = payload.source;
   const known: SdkClaudeSource[] = ["env", "setting", "managed", "path", "common"];
@@ -1563,6 +1575,10 @@ function sdkClaudeFrom(payload: unknown): SdkClaude {
         : null,
     configuredPath:
       typeof payload.configuredPath === "string" ? payload.configuredPath : null,
+    // Server lama belum mengirim kedua field ini.
+    minimumVersion:
+      typeof payload.minimumVersion === "string" ? payload.minimumVersion : null,
+    outdated: payload.outdated === true,
   };
 }
 

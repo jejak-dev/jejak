@@ -1,5 +1,6 @@
 import { agentsMdNote } from "../claude-config/agents-md";
 import { toSdkEnv, type ResolvedProvider } from "../provider";
+import { explainCliTooOld } from "../sdk/cli-requirement";
 import {
   cachedClaude,
   locateClaude as defaultLocateClaude,
@@ -520,6 +521,8 @@ function applyClaudeOptions(
  * (env, pengaturan Jejak, atau CLI bawaan SDK yang terkelola) atau Jejak
  * berjalan sebagai binary terkompilasi. Di mode dev dengan auto-deteksi,
  * perilaku SDK dibiarkan.
+ *
+ * Hasilnya lokasi yang benar-benar diteruskan, atau `null` bila tak ada.
  */
 async function applyClaudeExecutable(
   sdkOptions: Record<string, unknown>,
@@ -527,7 +530,7 @@ async function applyClaudeExecutable(
   now: () => number,
   cacheKey: string,
   isCompiled: () => boolean,
-): Promise<void> {
+): Promise<ClaudeLocation | null> {
   let location: ClaudeLocation | null = null;
   try {
     location = await cachedClaude(cacheKey, locate, now);
@@ -542,7 +545,9 @@ async function applyClaudeExecutable(
       isCompiled())
   ) {
     sdkOptions.pathToClaudeCodeExecutable = location.path;
+    return location;
   }
+  return null;
 }
 
 /**
@@ -830,7 +835,13 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
       // (env, pengaturan Jejak, atau CLI bawaan SDK yang terkelola) atau
       // Jejak berjalan sebagai binary terkompilasi. Di mode dev dengan
       // auto-deteksi, perilaku SDK dibiarkan.
-      await applyClaudeExecutable(sdkOptions, locate, now, cacheKey, isCompiled);
+      const appliedClaude = await applyClaudeExecutable(
+        sdkOptions,
+        locate,
+        now,
+        cacheKey,
+        isCompiled,
+      );
 
       let query: SdkQuery | undefined;
       let sawResult = false;
@@ -940,6 +951,15 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
               // Jangkar hanya diisi bila runner memberi uuid (pesan assistant terakhir).
               if (anchorUuid !== undefined) event.anchorUuid = anchorUuid;
             }
+            if (
+              event.type === "result" &&
+              event.ok === false &&
+              typeof event.error === "string"
+            ) {
+              // Galat "CLI terlalu lama" yang datang sebagai pesan hasil SDK.
+              const explanation = explainCliTooOld(event.error, appliedClaude);
+              if (explanation !== null) event.error = explanation;
+            }
             yield event;
           }
           if (callContext !== undefined) {
@@ -970,8 +990,11 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
           if (!sawResult) yield { type: "result", ok: false, error: "dibatalkan" };
           return;
         }
+        const rawMessage = errorMessage(error);
+        // Galat "CLI terlalu lama" diterjemahkan ke Bahasa Indonesia; sanitasi tetap berlaku.
+        const explanation = explainCliTooOld(rawMessage, appliedClaude);
         let message = sanitize(
-          errorMessage(error),
+          explanation ?? rawMessage,
           input.provider.apiKey,
           mcpSecretValues(input.mcpServers),
         );

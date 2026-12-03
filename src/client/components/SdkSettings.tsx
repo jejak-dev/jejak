@@ -10,6 +10,7 @@ import {
   cliConsentFacts,
   cliProgressText,
   cliStatusLine,
+  claudeOutdatedWarning,
   claudeStatusFacts,
   claudeStatusLine,
   confirmationFacts,
@@ -104,6 +105,8 @@ export function SdkSettings({ api }: SdkSettingsProps) {
   const statusFacts = status === undefined ? [] : sdkStatusFacts(status);
   const facts = candidate === undefined ? [] : confirmationFacts(candidate);
   const claudeFacts = status === undefined ? [] : claudeStatusFacts(status.claude);
+  const claudeWarning =
+    status === undefined ? undefined : claudeOutdatedWarning(status.claude);
   const cliBusy = cliInstalling || cliRemoving;
   const cliFacts = cliCandidate === undefined ? [] : cliConsentFacts(cliCandidate);
 
@@ -406,6 +409,11 @@ export function SdkSettings({ api }: SdkSettingsProps) {
           <div class="jk-sdk-claude">
             <p class="jk-label">Claude Code (CLI)</p>
             <p class="jk-note">{claudeStatusLine(status.claude)}</p>
+            {claudeWarning !== undefined && (
+              <p class="jk-secret-warning" role="alert">
+                {claudeWarning}
+              </p>
+            )}
             {!status.claude.found && <p class="jk-help">{CLAUDE_MISSING_HINT}</p>}
             {claudeFacts.length > 0 && (
               <ul class="jk-sdk-facts">

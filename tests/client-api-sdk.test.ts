@@ -36,6 +36,8 @@ const STATUS: SdkStatus = {
     version: "2.1.0",
     source: "setting",
     configuredPath: "/usr/local/bin/claude",
+    minimumVersion: "2.1.326",
+    outdated: false,
   },
   cli: {
     platform: "darwin-arm64",
@@ -79,6 +81,8 @@ describe("getSdk", () => {
         version: null,
         source: null,
         configuredPath: null,
+        minimumVersion: null,
+        outdated: false,
       },
       cli: {
         platform: null,

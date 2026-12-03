@@ -149,3 +149,65 @@ test("sumber managed meneruskan pathToClaudeCodeExecutable", async () => {
   const options = await jalankan({ source: "managed" });
   expect(options?.pathToClaudeCodeExecutable).toBe("/bin/claude");
 });
+
+const TOO_OLD =
+  "This Claude Code (version 2.1.294) is too old to read MCP servers over stdin, " +
+  "so the MCP server delivery strategy currently selected is not supported. " +
+  "Update the Claude Code you start through pathToClaudeCodeExecutable to " +
+  "2.1.326 or newer, or set mcpServersDelivery: 'argv'.";
+
+/** Kumpulkan event satu giliran dengan modul SDK pengganti. */
+async function eventsOf(module: SdkModule): Promise<AgentEvent[]> {
+  const events: AgentEvent[] = [];
+  for await (const event of createSdkRunner({
+    load: async () => module,
+    baseEnv: {},
+    locateClaude: async () => ({ path: "/bin/claude", version: "2.1.294", source: "setting" }),
+    isCompiled: () => false,
+    now: () => 1_000,
+  }).run(baseInput())) {
+    events.push(event);
+  }
+  return events;
+}
+
+test("galat CLI terlalu lama yang dilempar diterjemahkan ke Bahasa Indonesia", async () => {
+  const module: SdkModule = {
+    query() {
+      throw new Error(TOO_OLD);
+    },
+  };
+  const events = await eventsOf(module);
+  const error = events.find((event) => event.type === "error");
+  expect(error !== undefined && "message" in error ? error.message : "").toContain(
+    "terlalu lama untuk SDK terpasang",
+  );
+  const result = events.find((event) => event.type === "result");
+  expect(result !== undefined && result.type === "result" ? result.error : "").toContain(
+    "butuh 2.1.326 atau lebih baru",
+  );
+});
+
+test("galat CLI terlalu lama yang datang sebagai pesan hasil ikut diterjemahkan", async () => {
+  const module: SdkModule = {
+    query() {
+      const query: SdkQuery = {
+        async *[Symbol.asyncIterator]() {
+          yield {
+            type: "result",
+            subtype: "error_during_execution",
+            is_error: true,
+            errors: [TOO_OLD],
+            num_turns: 1,
+          };
+        },
+      };
+      return query;
+    },
+  };
+  const events = await eventsOf(module);
+  const result = events.find((event) => event.type === "result");
+  expect(result !== undefined && result.type === "result" ? result.error : "").toContain(
+    "Claude Code 2.1.294 di /bin/claude terlalu lama",
+  );
+});

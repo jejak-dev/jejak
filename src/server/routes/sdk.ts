@@ -21,6 +21,8 @@ import {
   installCli,
 } from "../sdk/cli-install";
 import { cliPlatform, readCliStatus, removeCli, type CliPlatform } from "../sdk/cli-store";
+import { isOlderCli, readSdkMinimumCli } from "../sdk/cli-requirement";
+import { detectCompiled } from "../sdk/sdk-loader";
 import {
   downloadTarball,
   fetchPackument,
@@ -60,6 +62,8 @@ export interface SdkRoutesOptions {
   now?: () => string;
   /** Opsi pencarian CLI `claude`; untuk pengujian agar tak menjalankan claude sungguhan. */
   locate?: LocateOptions;
+  /** Deteksi binary terkompilasi; bawaan `detectCompiled`. */
+  isCompiled?: () => boolean;
 }
 
 interface LastCheck {
@@ -75,6 +79,10 @@ export interface SdkClaudeStatus {
   version: string | null;
   source: ClaudeSource | null;
   configuredPath: string | null;
+  /** Versi CLI minimum yang dibutuhkan SDK aktif; null bila tak terbaca. */
+  minimumVersion: string | null;
+  /** True bila CLI yang diteruskan ke SDK lebih lama dari minimum. */
+  outdated: boolean;
 }
 
 /** Status CLI bawaan SDK yang dilaporkan ke klien. */
@@ -325,6 +333,7 @@ export function sdkRoutes(options: SdkRoutesOptions = {}): Elysia {
   const runVersionImpl = locateOptions.runVersion ?? defaultRunVersion;
   const timeoutMs = locateOptions.timeoutMs ?? 5000;
   const claudeCacheKey = nextClaudeCacheKey("route");
+  const isCompiled = options.isCompiled ?? detectCompiled;
 
   /** Status CLI `claude`; sumber dan jalur hasil pencarian. */
   const claudeStatus = async (): Promise<SdkClaudeStatus> => {
@@ -333,12 +342,27 @@ export function sdkRoutes(options: SdkRoutesOptions = {}): Elysia {
       () => locateClaude(locateOptions),
     );
     const configured = await readClaudeSetting(locateOptions.env ?? env);
+    const minimumVersion = await readSdkMinimumCli(root);
+    // Hanya CLI yang memang diteruskan ke SDK yang bisa memicu galat ini.
+    const forwarded =
+      location !== null &&
+      (location.source === "env" ||
+        location.source === "setting" ||
+        location.source === "managed" ||
+        isCompiled());
     return {
       found: location !== null,
       path: location?.path ?? null,
       version: location?.version ?? null,
       source: location?.source ?? null,
       configuredPath: configured,
+      minimumVersion,
+      outdated:
+        forwarded &&
+        minimumVersion !== null &&
+        location !== null &&
+        location.version !== null &&
+        isOlderCli(location.version, minimumVersion),
     };
   };
 

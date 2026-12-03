@@ -12,6 +12,7 @@ import {
   cliConsentFacts,
   cliProgressText,
   cliStatusLine,
+  claudeOutdatedWarning,
   claudeSourceLabel,
   claudeStatusFacts,
   claudeStatusLine,
@@ -32,6 +33,8 @@ function claude(overrides: Partial<SdkClaude> = {}): SdkClaude {
     version: null,
     source: null,
     configuredPath: null,
+    minimumVersion: null,
+    outdated: false,
     ...overrides,
   };
 }
@@ -172,6 +175,55 @@ describe("claudeStatusFacts", () => {
 
   test("tanpa lokasi tidak ada fakta", () => {
     expect(claudeStatusFacts(claude())).toEqual([]);
+  });
+});
+
+describe("claudeOutdatedWarning", () => {
+  test("tidak ada peringatan bila CLI tidak ditandai lama", () => {
+    expect(claudeOutdatedWarning(claude())).toBeUndefined();
+  });
+
+  test("menyebut versi, syarat minimum, dan saran sesuai sumber", () => {
+    const warning = claudeOutdatedWarning(
+      claude({
+        found: true,
+        path: "/usr/local/bin/claude",
+        version: "2.1.294",
+        source: "path",
+        minimumVersion: "2.1.326",
+        outdated: true,
+      }),
+    );
+    expect(warning).toBeDefined();
+    expect(warning).toContain("Claude Code 2.1.294 terlalu lama");
+    expect(warning).toContain("butuh 2.1.326 atau lebih baru");
+    expect(warning).toContain("`claude update`");
+  });
+
+  test("sumber managed menyarankan memasang ulang CLI bawaan", () => {
+    const warning = claudeOutdatedWarning(
+      claude({
+        found: true,
+        version: "2.1.294",
+        source: "managed",
+        minimumVersion: "2.1.326",
+        outdated: true,
+      }),
+    );
+    expect(warning).toContain("Pasang ulang CLI bawaan SDK");
+  });
+
+  test("sumber pengaturan menyarankan memperbarui atau menghapus pengaturan jalur", () => {
+    const warning = claudeOutdatedWarning(
+      claude({
+        found: true,
+        version: "2.1.294",
+        source: "setting",
+        minimumVersion: "2.1.326",
+        outdated: true,
+      }),
+    );
+    expect(warning).toContain("Perbarui CLI di jalur itu atau hapus pengaturan jalur");
   });
 });
 

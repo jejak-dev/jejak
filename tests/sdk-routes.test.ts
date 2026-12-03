@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp, type CreateAppOptions } from "../src/server";
@@ -126,6 +126,22 @@ function metadataCli(versi: string): string {
   });
 }
 
+/** Menulis SDK palsu terpasang (active.json + sdk.mjs) di akar penyimpanan. */
+async function pasangSdkPalsu(akar: string, versi: string, isiSdk: string): Promise<void> {
+  const pkg = join(akar, versi, "package");
+  await mkdir(pkg, { recursive: true });
+  await writeFile(join(pkg, "sdk.mjs"), isiSdk, "utf8");
+  await writeFile(
+    join(akar, "active.json"),
+    JSON.stringify({
+      version: versi,
+      installedAt: "2026-12-03T00:00:00.000Z",
+      integrity: "sha512-abc",
+    }),
+    "utf8",
+  );
+}
+
 /** Aplikasi dengan `fetch` palsu; handler bawaan melayani packument dan tarball. */
 function makeApp(
   options: {
@@ -133,6 +149,7 @@ function makeApp(
     auth?: boolean;
     tanpaRoot?: boolean;
     locate?: Partial<LocateOptions>;
+    isCompiled?: () => boolean;
   } = {},
 ): Harness {
   const calls: FetchCall[] = [];
@@ -180,7 +197,13 @@ function makeApp(
     audit,
     ...(options.tanpaRoot === true
       ? { sdk: { locate } }
-      : { sdk: { root, locate } }),
+      : {
+          sdk: {
+            root,
+            locate,
+            ...(options.isCompiled === undefined ? {} : { isCompiled: options.isCompiled }),
+          },
+        }),
     ...(options.auth === true ? { auth: { password: SANDI, port: 3000 } } : {}),
   };
   return { app: createApp(base), calls };
@@ -247,12 +270,16 @@ describe("GET /api/sdk", () => {
       version: string | null;
       source: string | null;
       configuredPath: string | null;
+      minimumVersion: string | null;
+      outdated: boolean;
     };
     expect(claude.found).toBe(false);
     expect(claude.path).toBeNull();
     expect(claude.version).toBeNull();
     expect(claude.source).toBeNull();
     expect(claude.configuredPath).toBeNull();
+    expect(claude.minimumVersion).toBeNull();
+    expect(claude.outdated).toBe(false);
   });
 
   test("melaporkan CLI claude yang ditemukan beserta sumbernya", async () => {
@@ -264,6 +291,43 @@ describe("GET /api/sdk", () => {
     expect(claude.found).toBe(true);
     expect(claude.path).toBe("/which/claude");
     expect(claude.source).toBe("path");
+  });
+
+  test("melaporkan versi minimum SDK tetapi tidak menandai jalur PATH di mode dev", async () => {
+    await pasangSdkPalsu(root, "0.3.335", "const x = 'needs Claude Code 2.1.326 or newer';");
+    const { app } = makeApp({
+      locate: {
+        which: () => "/which/claude",
+        exists: async () => true,
+        runVersion: async () => "2.1.294 (Claude Code)",
+      },
+    });
+    const body = await isi(await get(app, "/api/sdk"));
+    const claude = body.claude as {
+      source: string | null;
+      minimumVersion: string | null;
+      outdated: boolean;
+    };
+    expect(claude.source).toBe("path");
+    expect(claude.minimumVersion).toBe("2.1.326");
+    // Mode dev: jalur dari PATH tidak diteruskan ke SDK, jadi tak bisa memicu galat.
+    expect(claude.outdated).toBe(false);
+  });
+
+  test("menandai CLI lama yang diteruskan saat binary terkompilasi", async () => {
+    await pasangSdkPalsu(root, "0.3.335", "const x = 'needs Claude Code 2.1.326 or newer';");
+    const { app } = makeApp({
+      locate: {
+        which: () => "/which/claude",
+        exists: async () => true,
+        runVersion: async () => "2.1.294",
+      },
+      isCompiled: () => true,
+    });
+    const body = await isi(await get(app, "/api/sdk"));
+    const claude = body.claude as { minimumVersion: string | null; outdated: boolean };
+    expect(claude.minimumVersion).toBe("2.1.326");
+    expect(claude.outdated).toBe(true);
   });
 
   test("folder penyimpanan mengikuti JEJAK_HOME bila root tidak diberi", async () => {
@@ -493,6 +557,23 @@ describe("POST /api/sdk/claude-path", () => {
     expect(claude.source).toBe("setting");
     expect(claude.configuredPath).toBe("/opt/claude");
     expect(existsSync(claudeSettingPath({ JEJAK_HOME: home }))).toBe(true);
+  });
+
+  test("respons menyertakan versi minimum dan tanda outdated", async () => {
+    await pasangSdkPalsu(root, "0.3.335", "const x = 'needs Claude Code 2.1.326 or newer';");
+    const { app } = makeApp({
+      locate: { exists: async () => true, runVersion: async () => "2.1.294" },
+    });
+    const res = await post(app, "/api/sdk/claude-path", { path: "/opt/claude" });
+    expect(res.status).toBe(200);
+    const claude = (await isi(res)) as {
+      source: string | null;
+      minimumVersion: string | null;
+      outdated: boolean;
+    };
+    expect(claude.source).toBe("setting");
+    expect(claude.minimumVersion).toBe("2.1.326");
+    expect(claude.outdated).toBe(true);
   });
 
   test("null menghapus pengaturan", async () => {

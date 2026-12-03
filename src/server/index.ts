@@ -290,7 +290,7 @@ export interface CreateAppOptions {
   /** Host yang diizinkan pada penjaga Host/Origin; default hanya loopback. */
   allowedHosts?: string[];
   /** Pengaturan SDK terpasang; `root` menimpa folder penyimpanan bawaan. */
-  sdk?: { root?: string; locate?: LocateOptions };
+  sdk?: { root?: string; locate?: LocateOptions; isCompiled?: () => boolean };
   /** Autentikasi opsional; bila diisi, guard dan rute auth dipasang. */
   auth?: AuthOptions;
   /** Penyimpanan sandi milik pengguna; default berkas `auth.json` di JEJAK_HOME. */
@@ -891,6 +891,7 @@ export function createApp(options: CreateAppOptions = {}) {
       sdkRoutes({
         ...(options.sdk?.root === undefined ? {} : { root: options.sdk.root }),
         ...(options.sdk?.locate === undefined ? {} : { locate: options.sdk.locate }),
+        ...(options.sdk?.isCompiled === undefined ? {} : { isCompiled: options.sdk.isCompiled }),
         env: options.env,
         fetch: options.fetch,
         audit: options.audit,
