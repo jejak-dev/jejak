@@ -1,18 +1,40 @@
 import { describe, expect, test } from "bun:test";
 import { launcherItems } from "../src/client/lib/panel-launcher";
+import type { PanelTab } from "../src/client/lib/panel-prefs";
 import { PANEL_RAIL_GROUPS } from "../src/client/lib/panel-rail";
 
+const inti: PanelTab[] = ["changes", "browser", "files", "terminal", "tasks"];
+
 describe("launcherItems", () => {
-  test("urutan mengikuti kelompok rel ikon", () => {
+  test("lima alat inti di depan, sisanya mengikuti kelompok rel ikon", () => {
     const tools = launcherItems(PANEL_RAIL_GROUPS, undefined, true);
-    const urutan = PANEL_RAIL_GROUPS.flatMap((group) => group.tabs.map((tab) => tab.id));
-    expect(tools.map((tool) => tool.id)).toEqual(urutan);
+    const rel = PANEL_RAIL_GROUPS.flatMap((group) => group.tabs.map((tab) => tab.id));
+    expect(tools.map((tool) => tool.id)).toEqual([
+      ...inti,
+      ...rel.filter((id) => !inti.includes(id)),
+    ]);
+    expect(tools).toHaveLength(rel.length);
     expect(tools[0]).toEqual({
       id: "changes",
       label: "Perubahan",
       icon: "diff",
       keys: "⇧⌘D",
     });
+  });
+
+  test("alat yang tidak ada di groups tidak dimunculkan", () => {
+    const groups = PANEL_RAIL_GROUPS.map((group) => ({
+      ...group,
+      tabs: group.tabs.filter((tab) => tab.id !== "browser"),
+    }));
+    const tools = launcherItems(groups, undefined, true);
+    expect(tools.map((tool) => tool.id)).not.toContain("browser");
+    expect(tools.slice(0, 4).map((tool) => tool.id)).toEqual([
+      "changes",
+      "files",
+      "terminal",
+      "tasks",
+    ]);
   });
 
   test("hitungan hanya tampil bila lebih dari nol", () => {
