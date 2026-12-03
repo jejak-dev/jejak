@@ -48,7 +48,7 @@ async function buatSesiDi(page: Page, cwd: string, prompt: string): Promise<void
 /** Siapkan satu halaman desain lalu buka kanvas lebar. */
 async function bukaKanvas(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Perubahan dan berkas" }).click();
-  await page.getByRole("button", { name: "Desain", exact: true }).click();
+  await page.getByRole("toolbar", { name: "Alat panel" }).getByRole("button", { name: "Desain", exact: true }).click();
   await page.getByRole("button", { name: "Mulai desain" }).click();
 
   const manifestPath = join(dir, "design", "design.json");

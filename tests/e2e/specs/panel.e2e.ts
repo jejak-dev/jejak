@@ -9,7 +9,7 @@ test("tab Konteks di panel kanan menampilkan blok Pemakaian dan Alat", async ({ 
   await page.getByRole("button", { name: "Perubahan dan berkas" }).click();
 
   // Rel ikon panel: tombol berlabel "Konteks".
-  await page.getByRole("button", { name: "Konteks", exact: true }).click();
+  await page.getByRole("toolbar", { name: "Alat panel" }).getByRole("button", { name: "Konteks", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "Pemakaian" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Alat" })).toBeVisible();

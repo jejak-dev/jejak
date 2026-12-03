@@ -93,7 +93,7 @@ test("ekspor Figma: frame, tombol, dan teks dibaca balik dari berkas .fig", asyn
   await expect(page.locator('.jk-state[aria-label="Selesai"]')).toBeVisible();
 
   await page.getByRole("button", { name: "Perubahan dan berkas" }).click();
-  await page.getByRole("button", { name: "Desain", exact: true }).click();
+  await page.getByRole("toolbar", { name: "Alat panel" }).getByRole("button", { name: "Desain", exact: true }).click();
   await page.getByRole("button", { name: "Mulai desain" }).click();
 
   const manifestPath = join(dir, "design", "design.json");

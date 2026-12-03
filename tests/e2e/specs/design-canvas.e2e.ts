@@ -88,7 +88,7 @@ test("kanvas desain: dua frame, muat ulang, pilih, sisip, Esc, jaringan terbloki
 
   // Panel kanan lalu tab Desain lewat rel ikon.
   await page.getByRole("button", { name: "Perubahan dan berkas" }).click();
-  await page.getByRole("button", { name: "Desain", exact: true }).click();
+  await page.getByRole("toolbar", { name: "Alat panel" }).getByRole("button", { name: "Desain", exact: true }).click();
 
   const mulai = page.getByRole("button", { name: "Mulai desain" });
   await expect(mulai).toBeVisible();
