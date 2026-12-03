@@ -517,6 +517,15 @@ pub async fn updater_check(app: AppHandle) -> Result<Status, String> {
   Ok(periksa(&app).await)
 }
 
+/// Tandai pemeriksaan dimulai; `false` bila tahap sekarang tak mengizinkannya.
+///
+/// Kunci status dilepas sebelum fungsi kembali. `std::sync::Mutex` tak reentrant:
+/// memanggil `snapshot` selagi kunci masih dipegang membuat utas menunggu dirinya
+/// sendiri, lalu `updater_status` membekukan utas utama aplikasi.
+fn mulai_periksa(state: &UpdaterState, waktu: u64) -> bool {
+  terapkan(&mut kunci(&state.status), &Peristiwa::MulaiPeriksa { waktu })
+}
+
 /// Jalankan pemeriksaan pembaruan; hanya satu pemeriksaan pada satu waktu.
 async fn periksa(app: &AppHandle) -> Status {
   let state = app.state::<UpdaterState>();
@@ -524,13 +533,9 @@ async fn periksa(app: &AppHandle) -> Status {
     // Pemeriksaan lain sedang berjalan.
     return snapshot(&state);
   }
-  let waktu = epoch_sekarang();
-  {
-    let mut status = kunci(&state.status);
-    if !terapkan(&mut status, &Peristiwa::MulaiPeriksa { waktu }) {
-      state.sibuk.store(false, Ordering::SeqCst);
-      return snapshot(&state);
-    }
+  if !mulai_periksa(&state, epoch_sekarang()) {
+    state.sibuk.store(false, Ordering::SeqCst);
+    return snapshot(&state);
   }
   let hasil = jalankan_pemeriksaan(app).await;
   let mut status = kunci(&state.status);
@@ -711,6 +716,17 @@ mod tests {
 
   fn pengaturan_bawaan() -> Pengaturan {
     Pengaturan::default()
+  }
+
+  #[test]
+  fn pemeriksaan_yang_ditolak_tidak_menyisakan_kunci() {
+    let state = UpdaterState::baru(PathBuf::from("/tidak-ada/desktop.json"));
+    ke_tersedia(&mut kunci(&state.status));
+
+    assert!(!mulai_periksa(&state, 1));
+
+    assert!(state.status.try_lock().is_ok());
+    assert_eq!(snapshot(&state).state, Tahap::Available);
   }
 
   /// Bawa status ke tahap "ada pembaruan yang tersedia".
