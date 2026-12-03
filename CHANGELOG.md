@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.1.0-beta.25] - 2026-12-03
+
 ### Ditambahkan
 
 - Menu klik kanan pada daftar berkas dan tab Perubahan: "Lampirkan sebagai konteks" dan "Salin" (path relatif atau nama).
