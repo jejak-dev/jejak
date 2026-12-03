@@ -6,6 +6,16 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- Menu klik kanan pada daftar berkas dan tab Perubahan: "Lampirkan sebagai konteks" dan "Salin" (path relatif atau nama).
+- Menyeret folder ke komposer memasukkan jalurnya sebagai mention.
+- Panel kanan tanpa tab menampilkan peluncur alat, lengkap dengan pintasan untuk Perubahan, Browser, Berkas, dan Terminal. Tab terakhir kini boleh ditutup.
+
+### Diubah
+
+- Tab Berkas berupa pohon dengan satu kotak filter (awalan `?` mencari isi repo), ikon per jenis berkas, dan berkas yang diabaikan git tampil redup. Filter ikut menampilkan folder induk.
+
 ## [0.1.0-beta.24] - 2026-11-27
 
 ### Ditambahkan
