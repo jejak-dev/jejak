@@ -6,6 +6,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Diperbaiki
+
+- Aplikasi desktop tak lagi membeku (tidak bisa diklik) saat pembaruan sudah tersedia tetapi belum dipasang dan pemeriksaan berkala berjalan lagi. Bila versi lama sudah terlanjur macet, tutup paksa, buka lagi, lalu pasang pembaruan ini.
+
 ## [0.1.0-beta.25] - 2026-12-03
 
 ### Ditambahkan
