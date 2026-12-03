@@ -118,13 +118,32 @@ describe("fileIconName", () => {
 });
 
 describe("filterRows pada pohon", () => {
-  test("menyertakan anak folder yang terbuka", () => {
+  test("menyertakan induk folder dari berkas yang cocok", () => {
     const listings: Record<string, DirEntry[]> = {
       "": [dir("src"), file("README.md")],
       src: [file("app.ts"), file("util.ts")],
     };
     const rows = filterRows(flattenTree(listings, new Set(["src"])), "app");
-    expect(rows.map((row) => row.path)).toEqual(["src/app.ts"]);
+    expect(rows.map((row) => row.path)).toEqual(["src", "src/app.ts"]);
+  });
+
+  test("induk bertingkat ikut, saudara tidak", () => {
+    const listings: Record<string, DirEntry[]> = {
+      "": [dir("a"), file("z.ts")],
+      a: [dir("b"), file("x.ts")],
+      "a/b": [file("c.ts"), file("d.ts")],
+    };
+    const rows = filterRows(flattenTree(listings, new Set(["a", "a/b"])), "c");
+    expect(rows.map((row) => row.path)).toEqual(["a", "a/b", "a/b/c.ts"]);
+  });
+
+  test("dua cocokan dalam folder sama tidak menduplikat induk", () => {
+    const listings: Record<string, DirEntry[]> = {
+      "": [dir("src")],
+      src: [file("a1.ts"), file("b1.ts")],
+    };
+    const rows = filterRows(flattenTree(listings, new Set(["src"])), "1");
+    expect(rows.map((row) => row.path)).toEqual(["src", "src/a1.ts", "src/b1.ts"]);
   });
 });
 

@@ -121,11 +121,23 @@ export function flattenTree(
   return rows;
 }
 
-/** Saring baris yang namanya memuat query (tanpa peduli kapital); kosong -> semua. */
+/**
+ * Saring baris yang namanya memuat query (tanpa peduli kapital); kosong ->
+ * semua. Baris yang cocok ikut beserta folder leluhurnya yang ada di `rows`,
+ * dengan urutan asli terjaga; anak dan saudara yang tidak cocok tidak ikut.
+ */
 export function filterRows(rows: readonly TreeRow[], query: string): TreeRow[] {
   const needle = query.trim().toLowerCase();
   if (needle === "") return [...rows];
-  return rows.filter((row) => row.name.toLowerCase().includes(needle));
+  const keep = new Set<string>();
+  for (const row of rows) {
+    if (!row.name.toLowerCase().includes(needle)) continue;
+    keep.add(row.path);
+    for (const dir of ancestorDirs(row.path)) {
+      if (dir !== "") keep.add(dir);
+    }
+  }
+  return rows.filter((row) => keep.has(row.path));
 }
 
 /** Set baru dengan path ditambah/dihapus dari daftar folder terbuka. */

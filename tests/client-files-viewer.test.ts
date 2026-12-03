@@ -111,7 +111,7 @@ describe("FileTree", () => {
       }),
     );
     const rows = findAll(root, (node) => node.getAttribute("role") === "treeitem");
-    expect(rows.map((row) => row.textContent)).toEqual(["app.ts"]);
+    expect(rows.map((row) => row.textContent)).toEqual(["src", "app.ts"]);
   });
 });
 
