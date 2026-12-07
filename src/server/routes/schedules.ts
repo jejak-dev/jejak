@@ -5,7 +5,7 @@ import {
   SessionError,
   type CreateSessionInput,
 } from "../sessions/session-manager";
-import { parseCreateBody, parseJsonBody } from "./sessions";
+import { parseCreateBody, parseEffort, parseJsonBody } from "./sessions";
 
 export interface ScheduleRoutesOptions {
   service: ScheduledTaskService;
@@ -102,6 +102,9 @@ function parsePatchInput(record: Record<string, unknown>): Partial<CreateSession
     }
     input.sandbox = record.sandbox;
   }
+
+  const effort = parseEffort(record.effort);
+  if (effort !== undefined && effort !== "") input.effort = effort;
 
   const selection: ProviderSelection = {};
   for (const key of ["profileId", "model", "lightModel"] as const) {

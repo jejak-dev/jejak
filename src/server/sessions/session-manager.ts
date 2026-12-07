@@ -87,6 +87,7 @@ import type {
   TeamChildReport,
   TeamChildView,
 } from "../team/team-tools";
+import { EFFORT_INVALID_MESSAGE, isEffortLevel, type EffortLevel } from "../agent/effort";
 import type { SessionStore, StoredSession } from "./session-store";
 
 export type SessionStatus = "berjalan" | "selesai" | "gagal" | "dibatalkan";
@@ -105,6 +106,8 @@ export interface SessionInfo {
    * untuk sesi Claude biasa. Hanya jalur internal tim yang bisa mengisinya.
    */
   harness?: string;
+  /** Tingkat upaya pilihan pengguna; tak ada berarti bawaan model. */
+  effort?: EffortLevel;
   permissionMode: SessionPermissionMode;
   status: SessionStatus;
   createdAt: string;
@@ -176,6 +179,8 @@ export interface CreateSessionInput {
   cwd?: string;
   title?: string;
   selection?: ProviderSelection;
+  /** Tingkat upaya model; diabaikan untuk sesi ber-harness. */
+  effort?: EffortLevel;
   permissionMode?: string;
   /** Wajib `true` untuk `permissionMode: "bypassPermissions"`; tidak disimpan di info. */
   confirmBypass?: boolean;
@@ -1620,6 +1625,8 @@ export class SessionManager {
       }
       if (harness !== undefined) {
         info.harness = harness;
+      } else if (validated.effort !== undefined) {
+        info.effort = validated.effort;
       }
       if (validated.workspaceId !== undefined) {
         info.workspaceId = validated.workspaceId;
@@ -1847,6 +1854,8 @@ export class SessionManager {
       };
       if (input.title !== undefined) createInput.title = input.title;
       if (input.selection !== undefined) createInput.selection = input.selection;
+      // Anak mewarisi upaya induk (diabaikan bila anaknya ber-harness).
+      if (parentRecord.info.effort !== undefined) createInput.effort = parentRecord.info.effort;
       // Workspace hanya diwarisi untuk sesi non-worktree; worktree belum
       // didukung untuk sesi workspace (lihat `validate`).
       if (parentRecord.info.workspaceId !== undefined && !worktree) {
@@ -2121,6 +2130,23 @@ export class SessionManager {
     record.info.profileId = resolved.profileId;
     if (resolved.model === undefined) delete record.info.model;
     else record.info.model = resolved.model;
+    this.persistSession(record);
+    this.notify(record);
+    return this.viewInfo(record);
+  }
+
+  /**
+   * Ganti tingkat upaya model; string kosong berarti kembali ke bawaan model.
+   * Berlaku mulai giliran berikutnya.
+   */
+  setEffort(id: string, effort: unknown): SessionInfo {
+    const record = this.requireRecord(id);
+    this.assertSdkSession(record);
+    if (effort !== "" && !isEffortLevel(effort)) {
+      throw new SessionError(EFFORT_INVALID_MESSAGE, "tidak-valid");
+    }
+    if (effort === "") delete record.info.effort;
+    else record.info.effort = effort;
     this.persistSession(record);
     this.notify(record);
     return this.viewInfo(record);
@@ -2938,6 +2964,7 @@ export class SessionManager {
         cwd: record.info.cwd,
         provider,
         permissionMode: "plan",
+        ...(record.info.effort === undefined ? {} : { effort: record.info.effort }),
         resumeSessionId: record.sdkSessionId,
         fork: true,
         noTools: true,
@@ -3021,6 +3048,7 @@ export class SessionManager {
     workspaceName?: string;
     worktree?: boolean;
     sandbox?: SandboxMode;
+    effort?: EffortLevel;
   }> {
     if (typeof input.prompt !== "string") {
       throw new SessionError("Prompt harus berupa teks.", "tidak-valid");
@@ -3069,6 +3097,10 @@ export class SessionManager {
         // (lencana "Tanpa sandbox" tampil; tak ada yang bisa disandbox di sana).
         if (sandbox === "standar" && process.platform === "win32") sandbox = "mati";
       }
+    }
+
+    if (input.effort !== undefined && !isEffortLevel(input.effort)) {
+      throw new SessionError(EFFORT_INVALID_MESSAGE, "tidak-valid");
     }
 
     const workspace = await this.resolveWorkspaceForCreate(input.workspaceId);
@@ -3147,7 +3179,9 @@ export class SessionManager {
       workspaceName?: string;
       worktree?: boolean;
       sandbox?: SandboxMode;
+      effort?: EffortLevel;
     } = { prompt, cwd, title, permissionMode };
+    if (input.effort !== undefined) result.effort = input.effort;
     if (workspace !== undefined) {
       result.workspaceId = workspace.view.id;
       result.workspaceName = workspace.view.name;
@@ -3441,6 +3475,8 @@ export class SessionManager {
     permissionMode: SessionPermissionMode,
     resumeSessionId: string | undefined,
   ): Promise<void> {
+    // Ditangkap di awal: ganti upaya di tengah giliran berlaku giliran berikutnya.
+    const effort = record.info.effort;
     await this.ensureTurnCheckpoint(record);
     const input: Parameters<AgentRunner["run"]>[0] = {
       prompt,
@@ -3461,6 +3497,9 @@ export class SessionManager {
         record.stopTask = stop;
       },
     };
+    if (effort !== undefined) {
+      input.effort = effort;
+    }
     if (resumeSessionId !== undefined) {
       input.resumeSessionId = resumeSessionId;
     }

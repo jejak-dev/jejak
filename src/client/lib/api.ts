@@ -1,3 +1,4 @@
+import type { EffortLevel } from "../../server/agent/effort";
 import type { AuditEntry, AuditSummary } from "../../server/audit/audit-store";
 import type { AuthStatus } from "./auth";
 import type { PasswordStatus } from "./password-form";
@@ -760,6 +761,8 @@ export interface SessionCreateInput {
   profileId?: string;
   model?: string;
   lightModel?: string;
+  /** Tingkat upaya model; tak dikirim berarti bawaan model. */
+  effort?: EffortLevel;
   permissionMode?: "default" | "acceptEdits" | "plan" | "bypassPermissions";
   /** Dikirim hanya bersama mode bypass; UI mengirim `true` setelah pengguna menyetujui. */
   confirmBypass?: boolean;
@@ -873,6 +876,8 @@ export interface ApiClient {
   ): Promise<SessionInfo>;
   setSessionProvider(id: string, selection: { profileId?: string; model?: string }): Promise<SessionInfo>;
   setSessionSandbox(id: string, mode: SandboxMode): Promise<SessionInfo>;
+  /** `""` mengembalikan upaya ke bawaan model. */
+  setSessionEffort(id: string, effort: EffortLevel | ""): Promise<SessionInfo>;
   deleteSession(id: string): Promise<void>;
   createSession(input: SessionCreateInput): Promise<SessionInfo>;
   /** Semua prompt tertahan yang tersimpan di server. */
@@ -2457,6 +2462,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async setSessionSandbox(id, mode) {
       return sessionFrom(
         await request("PATCH", `/api/sessions/${encodeURIComponent(id)}`, { sandbox: mode }),
+      );
+    },
+    async setSessionEffort(id, effort) {
+      return sessionFrom(
+        await request("PATCH", `/api/sessions/${encodeURIComponent(id)}`, { effort }),
       );
     },
 

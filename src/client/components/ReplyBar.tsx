@@ -17,6 +17,7 @@ import { AttachButton, AttachmentTray, DropHint } from "./AttachmentParts";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DictationButton } from "./DictationButton";
 import { Dropdown, type DropdownSection } from "./Dropdown";
+import { effortChoice, effortSubmenu, modelChipDetail, type EffortChoice } from "../lib/effort";
 import { mergeMention, folderMention } from "../lib/file-mention";
 import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
@@ -476,6 +477,23 @@ export function ReplyBar({
     }
   };
 
+  const changeEffort = async (effort: EffortChoice): Promise<void> => {
+    setError(undefined);
+    try {
+      await api.setSessionEffort(sessionId, effort);
+      void refresh();
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "gagal mengganti upaya");
+    }
+  };
+
+  // Agent eksternal tak mengenal opsi upaya.
+  const effort = effortChoice(session.effort);
+  const effortMenu =
+    session.harness === undefined
+      ? effortSubmenu(effort, (next) => void changeEffort(next))
+      : undefined;
+
   const [sandboxState, setSandboxState] = useState<SandboxState | undefined>(undefined);
 
   // Status sandbox hanya untuk menampilkan pilihan; galat/503 berarti pilihan disembunyikan.
@@ -766,10 +784,14 @@ export function ReplyBar({
         </div>
 
         <div class="jk-comp-meta jk-meta-end">
-          {modelSections.length > 0 ? (
+          {modelSections.length > 0 || effortMenu !== undefined ? (
             <Dropdown
               label={modelLabel}
-              detail={profiles.length > 1 ? (currentProfile?.name ?? session.profileId) : undefined}
+              detail={modelChipDetail(
+                profiles.length > 1 ? (currentProfile?.name ?? session.profileId) : undefined,
+                effort,
+              )}
+              submenu={effortMenu}
               ariaLabel="Model dan provider sesi"
               title="Model dan provider sesi; berlaku mulai balasan berikutnya"
               sections={modelSections}

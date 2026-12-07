@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "./Icon";
 
 export interface DropdownOption {
@@ -7,15 +7,26 @@ export interface DropdownOption {
   label: string;
   /** Keterangan kecil di kanan (mis. nama provider). */
   hint?: string;
+  /** Lencana kecil tepat setelah label (mis. "Direkomendasikan"). */
+  badge?: string;
   danger?: boolean;
 }
 
 export interface DropdownSection {
   title?: string;
+  /** Keterangan singkat di atas pilihan. */
+  description?: string;
   options: DropdownOption[];
   /** Nilai terpilih bagian ini; diberi centang. */
   value?: string;
   onSelect: (value: string) => void;
+}
+
+/** Satu baris di dasar menu yang membuka panel pilihan di sampingnya. */
+export interface DropdownSubmenu extends DropdownSection {
+  label: string;
+  /** Pilihan aktif, ditulis pudar di baris submenu. */
+  valueLabel: string;
 }
 
 export interface DropdownProps {
@@ -26,6 +37,7 @@ export interface DropdownProps {
   title?: string;
   ariaLabel: string;
   sections: DropdownSection[];
+  submenu?: DropdownSubmenu;
   disabled?: boolean;
   /** Ikon kecil di depan label chip. */
   icon?: ComponentChildren;
@@ -37,6 +49,66 @@ export interface DropdownProps {
   chevron?: boolean;
 }
 
+type SubSide = "right" | "left" | "inline";
+
+/** Jarak panel submenu dari tepi jendela dan dari menu induk. */
+const SUB_GAP = 8;
+
+/**
+ * Letak panel submenu: samping kanan bila muat, lalu kiri, selain itu di dalam
+ * menu. `top` relatif terhadap baris pemicu; dasar panel sejajar dasar baris,
+ * lalu digeser agar tak keluar jendela.
+ */
+export function submenuPlacement(
+  menu: { left: number; right: number },
+  row: { top: number; bottom: number },
+  panel: { width: number; height: number },
+  viewport: { width: number; height: number },
+): { side: SubSide; top: number } {
+  const need = panel.width + SUB_GAP * 2;
+  const side: SubSide =
+    viewport.width - menu.right >= need ? "right" : menu.left >= need ? "left" : "inline";
+  if (side === "inline") return { side, top: 0 };
+  const lowest = viewport.height - panel.height - SUB_GAP;
+  const top = Math.max(SUB_GAP, Math.min(row.bottom - panel.height, lowest));
+  return { side, top: top - row.top };
+}
+
+/** Pilihan satu bagian menu; dipakai menu utama dan panel submenu. */
+export function DropdownItems({
+  section,
+  onPick,
+}: {
+  section: DropdownSection;
+  onPick: (value: string) => void;
+}) {
+  return (
+    <>
+      {section.title !== undefined && <div class="jk-dd-title">{section.title}</div>}
+      {section.description !== undefined && <p class="jk-dd-desc">{section.description}</p>}
+      {section.options.map((option) => (
+        <button
+          type="button"
+          role="menuitemradio"
+          aria-checked={option.value === section.value}
+          class={`jk-dd-item${option.danger === true ? " jk-dd-danger" : ""}`}
+          key={option.value}
+          onClick={() => onPick(option.value)}
+        >
+          <span class="jk-dd-label">
+            {option.label}
+            {option.badge !== undefined && <span class="jk-dd-badge">{option.badge}</span>}
+          </span>
+          {option.hint !== undefined && <span class="jk-dd-hint">{option.hint}</span>}
+          <span class="jk-dd-check">
+            {option.value === section.value && <Icon name="check" />}
+          </span>
+        </button>
+      ))}
+    </>
+  );
+}
+
 /** Menu pilihan ala Claude: chip yang membuka daftar dengan centang; tutup saat klik di luar atau Esc. */
 export function Dropdown({
   label,
@@ -44,6 +116,7 @@ export function Dropdown({
   title,
   ariaLabel,
   sections,
+  submenu,
   disabled,
   icon,
   placement = "up",
@@ -52,6 +125,43 @@ export function Dropdown({
 }: DropdownProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const [subOpen, setSubOpen] = useState(false);
+  const [subPlace, setSubPlace] = useState<{ side: SubSide; top: number } | undefined>(undefined);
+  const subRowRef = useRef<HTMLButtonElement | null>(null);
+  const subPanelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) setSubOpen(false);
+  }, [open]);
+
+  // Panel diukur dulu (masih tersembunyi), baru ditentukan sisinya.
+  useLayoutEffect(() => {
+    if (!subOpen) {
+      setSubPlace(undefined);
+      return;
+    }
+    const row = subRowRef.current;
+    const panel = subPanelRef.current;
+    const menu = row?.closest(".jk-dd-menu");
+    if (row === null || panel === null || menu === null || menu === undefined) return;
+    setSubPlace(
+      submenuPlacement(
+        menu.getBoundingClientRect(),
+        row.getBoundingClientRect(),
+        { width: panel.offsetWidth, height: panel.offsetHeight },
+        { width: window.innerWidth, height: window.innerHeight },
+      ),
+    );
+  }, [subOpen]);
+
+  const pick = (section: DropdownSection, value: string): void => {
+    setOpen(false);
+    if (value !== section.value) section.onSelect(value);
+  };
+  // Kursor pindah ke pilihan lain menutup panel samping (bukan yang di dalam menu).
+  const leaveSubmenu = (event: PointerEvent): void => {
+    if (event.pointerType === "mouse" && subPlace?.side !== "inline") setSubOpen(false);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -98,31 +208,49 @@ export function Dropdown({
         )}
       </button>
       {open && (
-        <div class={`jk-dd-menu jk-dd-${placement} jk-dd-${align}`} role="menu" aria-label={ariaLabel}>
+        <div
+          class={`jk-dd-menu jk-dd-${placement} jk-dd-${align}${subPlace?.side === "inline" ? " jk-dd-menu-scroll" : ""}`}
+          role="menu"
+          aria-label={ariaLabel}
+        >
           {sections.map((section, index) => (
-            <div class="jk-dd-section" key={section.title ?? index}>
-              {section.title !== undefined && <div class="jk-dd-title">{section.title}</div>}
-              {section.options.map((option) => (
-                <button
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={option.value === section.value}
-                  class={`jk-dd-item${option.danger === true ? " jk-dd-danger" : ""}`}
-                  key={option.value}
-                  onClick={() => {
-                    setOpen(false);
-                    if (option.value !== section.value) section.onSelect(option.value);
-                  }}
-                >
-                  <span class="jk-dd-label">{option.label}</span>
-                  {option.hint !== undefined && <span class="jk-dd-hint">{option.hint}</span>}
-                  <span class="jk-dd-check">
-                    {option.value === section.value && <Icon name="check" />}
-                  </span>
-                </button>
-              ))}
+            <div class="jk-dd-section" key={section.title ?? index} onPointerEnter={leaveSubmenu}>
+              <DropdownItems section={section} onPick={(value) => pick(section, value)} />
             </div>
           ))}
+          {submenu !== undefined && (
+            <div class="jk-dd-section jk-dd-sub">
+              <button
+                type="button"
+                role="menuitem"
+                ref={subRowRef}
+                class={`jk-dd-item${subOpen ? " jk-dd-item-active" : ""}`}
+                aria-haspopup="menu"
+                aria-expanded={subOpen}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === "mouse") setSubOpen(true);
+                }}
+                onClick={() => setSubOpen((current) => subPlace?.side !== "inline" || !current)}
+              >
+                <span class="jk-dd-label">{submenu.label}</span>
+                <span class="jk-dd-hint">{submenu.valueLabel}</span>
+                <span class="jk-dd-sub-arrow">
+                  <Icon name="chevron-down" />
+                </span>
+              </button>
+              {subOpen && (
+                <div
+                  ref={subPanelRef}
+                  class={`jk-dd-menu jk-dd-subpanel${subPlace === undefined ? " jk-dd-measuring" : ` jk-dd-sub-${subPlace.side}`}`}
+                  style={subPlace === undefined || subPlace.side === "inline" ? undefined : { top: `${subPlace.top}px` }}
+                  role="menu"
+                  aria-label={submenu.label}
+                >
+                  <DropdownItems section={submenu} onPick={(value) => pick(submenu, value)} />
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

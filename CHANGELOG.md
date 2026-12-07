@@ -6,6 +6,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- Pilihan "Upaya" (reasoning effort) di menu model: Rendah, Sedang, Tinggi, Ekstra, Maks, atau Bawaan. Berlaku untuk sesi baru dan sesi berjalan (mulai giliran berikutnya). Bawaan tidak mengirim apa pun ke provider.
+
 ## [0.1.0-beta.27] - 2026-12-03
 
 ### Diperbaiki

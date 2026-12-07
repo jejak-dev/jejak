@@ -22,6 +22,14 @@ import { appendAttachments } from "../lib/attachments";
 import { folderMention, mergeMention } from "../lib/file-mention";
 import { AttachButton, AttachmentTray, DropHint } from "./AttachmentParts";
 import { DictationButton } from "./DictationButton";
+import {
+  effortChoice,
+  effortLabel,
+  effortSection,
+  effortSubmenu,
+  modelChipDetail,
+  type EffortChoice,
+} from "../lib/effort";
 import { Dropdown } from "./Dropdown";
 import { Icon } from "./Icon";
 import { useAttachments } from "./useAttachments";
@@ -63,6 +71,7 @@ const STORAGE_PROVIDER = "jejak.provider";
 const STORAGE_MODE = "jejak.mode";
 const STORAGE_WORKSPACE = "jejak.workspace";
 const STORAGE_WORKTREE = "jejak.worktree";
+const STORAGE_EFFORT = "jejak.effort";
 
 const WORKTREE_NOTE =
   "Sesi bekerja di cabang baru jejak/… dalam folder terpisah; repo asli tidak tersentuh. " +
@@ -126,6 +135,7 @@ export function Composer({
   const [repoPath, setRepoPath] = useState("");
   const [profileId, setProfileId] = useState("");
   const [model, setModel] = useState("");
+  const [effort, setEffort] = useState<EffortChoice>(() => effortChoice(readStorage(STORAGE_EFFORT)));
   const [permissionMode, setPermissionMode] = useState<PermissionMode>(readStoredMode);
   const [briefMode, setBriefMode] = useState(false);
   const [bypassAcknowledged, setBypassAcknowledged] = useState(false);
@@ -459,6 +469,7 @@ export function Composer({
       }
       if (profileId !== "") input.profileId = profileId;
       if (model !== "") input.model = model;
+      if (effort !== "") input.effort = effort;
       if (effectiveMode === "bypassPermissions") input.confirmBypass = true;
       if (!usingWorkspace && useWorktree) input.worktree = true;
       if (noSandbox && sandboxState?.config.mode === "standar") input.sandbox = "mati";
@@ -527,6 +538,11 @@ export function Composer({
       ? "Model bawaan"
       : (modelEntry?.label ?? model)
     : undefined;
+  /** Disimpan saat dipilih supaya bertahan setelah muat ulang. */
+  const changeEffort = (next: EffortChoice): void => {
+    setEffort(next);
+    writeStorage(STORAGE_EFFORT, next);
+  };
   const modeLabel =
     PERMISSION_OPTIONS.find((option) => option.value === (briefMode ? "plan" : permissionMode))?.label ?? "";
   const bypassSelected = !briefMode && permissionMode === "bypassPermissions";
@@ -742,6 +758,8 @@ export function Composer({
           {hasModelList ? (
             <Dropdown
               label={modelLabel ?? "Model bawaan"}
+              detail={modelChipDetail(undefined, effort)}
+              submenu={effortSubmenu(effort, changeEffort)}
               ariaLabel="Model"
               placement="down"
               align="start"
@@ -771,6 +789,18 @@ export function Composer({
                 disabled={busy}
               />
             </label>
+          )}
+
+          {!hasModelList && (
+            <Dropdown
+              label="Upaya"
+              detail={effortLabel(effort)}
+              ariaLabel="Upaya model"
+              placement="down"
+              align="start"
+              disabled={busy}
+              sections={[effortSection(effort, changeEffort)]}
+            />
           )}
 
           <Dropdown

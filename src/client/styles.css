@@ -9533,6 +9533,66 @@ h2.jk-md-heading {
   color: var(--danger, #b3261e);
 }
 
+.jk-dd-desc {
+  margin: 0;
+  padding: 4px 10px 6px;
+  color: var(--t3);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.jk-dd-badge {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--t3);
+  font-size: 12px;
+}
+
+/* Submenu (mis. "Upaya"): baris di dasar menu dengan panel di sampingnya. */
+.jk-dd-sub {
+  position: relative;
+}
+
+.jk-dd-sub-arrow {
+  display: inline-grid;
+  width: 16px;
+  color: var(--t3);
+  transform: rotate(-90deg);
+}
+
+.jk-dd-subpanel {
+  width: 280px;
+}
+
+.jk-dd-measuring {
+  visibility: hidden;
+}
+
+.jk-dd-sub-right {
+  left: calc(100% + 12px);
+}
+
+.jk-dd-sub-left {
+  right: calc(100% + 12px);
+}
+
+/* Layar sempit: pilihan tampil di dalam menu, di bawah barisnya. */
+.jk-dd-menu.jk-dd-sub-inline {
+  position: static;
+  width: auto;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.jk-dd-menu-scroll {
+  max-height: 65vh;
+  overflow-y: auto;
+}
+
 /* Menu konteks klik kanan: posisi tetap di kursor, submenu membuka ke kanan. */
 
 .jk-ctx-menu {

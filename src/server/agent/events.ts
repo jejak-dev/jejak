@@ -1,3 +1,4 @@
+import type { EffortLevel } from "./effort";
 import type { ResolvedProvider } from "../provider";
 
 export type PermissionMode = "default" | "acceptEdits" | "plan" | "bypassPermissions";
@@ -146,6 +147,8 @@ export interface RunInput {
   cwd: string;
   provider: ResolvedProvider;
   permissionMode?: PermissionMode;
+  /** Tingkat upaya model; tanpa field ini opsi `effort` SDK tidak dikirim. */
+  effort?: EffortLevel;
   signal?: AbortSignal;
   requestPermission?: PermissionHandler;
   resumeSessionId?: string;

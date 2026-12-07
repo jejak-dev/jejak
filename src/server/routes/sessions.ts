@@ -1,3 +1,4 @@
+import { EFFORT_INVALID_MESSAGE, isEffortLevel, type EffortLevel } from "../agent/effort";
 import { Elysia } from "elysia";
 import { realpath } from "node:fs/promises";
 import type { ProviderSelection } from "../provider";
@@ -53,6 +54,13 @@ export function parseJsonBody(body: unknown): unknown {
   }
 }
 
+/** `""` berarti bawaan model; `undefined` berarti field tak dikirim. */
+export function parseEffort(value: unknown): EffortLevel | "" | undefined {
+  if (value === undefined) return undefined;
+  if (value === "" || isEffortLevel(value)) return value;
+  throw invalid(EFFORT_INVALID_MESSAGE);
+}
+
 export function parseCreateBody(body: unknown): CreateSessionInput {
   const parsed = parseJsonBody(body);
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
@@ -79,6 +87,8 @@ export function parseCreateBody(body: unknown): CreateSessionInput {
   if (typeof record.title === "string") {
     input.title = record.title;
   }
+  const effort = parseEffort(record.effort);
+  if (effort !== undefined && effort !== "") input.effort = effort;
   if (record.permissionMode !== undefined) {
     if (typeof record.permissionMode !== "string") {
       throw invalid("Field permissionMode harus berupa string.");
@@ -141,6 +151,7 @@ function parseUpdateBody(body: unknown): {
   confirmBypass?: boolean;
   profileId?: string;
   model?: string;
+  effort?: EffortLevel | "";
   sandbox?: "standar" | "mati";
 } {
   const parsed = parseJsonBody(body);
@@ -156,6 +167,7 @@ function parseUpdateBody(body: unknown): {
       key !== "confirmBypass" &&
       key !== "profileId" &&
       key !== "model" &&
+      key !== "effort" &&
       key !== "sandbox"
     ) {
       throw invalid(`Field ${key} tidak dikenal.`);
@@ -168,6 +180,7 @@ function parseUpdateBody(body: unknown): {
     confirmBypass?: boolean;
     profileId?: string;
     model?: string;
+    effort?: EffortLevel | "";
     sandbox?: "standar" | "mati";
   } = {};
   for (const key of ["profileId", "model"] as const) {
@@ -208,7 +221,10 @@ function parseUpdateBody(body: unknown): {
     }
     update.sandbox = record.sandbox;
   }
+  const effort = parseEffort(record.effort);
+  if (effort !== undefined) update.effort = effort;
   if (
+    update.effort === undefined &&
     update.title === undefined &&
     update.archived === undefined &&
     update.permissionMode === undefined &&
@@ -217,7 +233,7 @@ function parseUpdateBody(body: unknown): {
     update.sandbox === undefined
   ) {
     throw invalid(
-      "Minimal satu field (title, archived, permissionMode, profileId, model, atau sandbox) harus diisi.",
+      "Minimal satu field (title, archived, permissionMode, profileId, model, effort, atau sandbox) harus diisi.",
     );
   }
   return update;
@@ -391,6 +407,15 @@ export function sessionRoutes(options: SessionRoutesOptions): Elysia {
               sessionId: params.id,
               summary: "Provider/model sesi diganti",
               meta: { aksi: "ganti-provider", profil: session.profileId, model: session.model ?? "" },
+            });
+          }
+          if (update.effort !== undefined) {
+            session = manager.setEffort(params.id, update.effort);
+            recordAudit(audit, {
+              kind: "pengaturan",
+              sessionId: params.id,
+              summary: "Upaya model sesi diganti",
+              meta: { aksi: "ganti-upaya", upaya: update.effort === "" ? "bawaan" : update.effort },
             });
           }
           if (update.sandbox !== undefined) {

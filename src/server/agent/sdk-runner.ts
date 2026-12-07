@@ -753,6 +753,11 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
       if (input.provider.model !== undefined) {
         sdkOptions.model = input.provider.model;
       }
+      if (input.effort !== undefined) {
+        sdkOptions.effort = input.effort;
+        // Env ini mengalahkan opsi; pilihan pengguna di Jejak harus berlaku.
+        delete (sdkOptions.env as Record<string, string | undefined>).CLAUDE_CODE_EFFORT_LEVEL;
+      }
       if (input.resumeSessionId !== undefined) {
         sdkOptions.resume = input.resumeSessionId;
       }
