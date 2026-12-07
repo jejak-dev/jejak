@@ -19,6 +19,8 @@ import { DictationButton } from "./DictationButton";
 import { Dropdown, type DropdownSection } from "./Dropdown";
 import { effortChoice, effortSubmenu, modelChipDetail, type EffortChoice } from "../lib/effort";
 import { mergeMention, folderMention } from "../lib/file-mention";
+import { asideDraft, quoteMarkdown, withQuote } from "../lib/selection";
+import type { SelectionAction } from "./SelectionToolbar";
 import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
 import { QueueList } from "./QueueList";
@@ -34,7 +36,14 @@ export interface ReplyBarProps {
   /** Profil provider untuk pemilih provider/model; tanpa ini pemilih tidak tampil. */
   registry?: RegistryView;
   /** Teks yang ditaruh di kolom input (mis. pesan yang dibuang saat mundur). */
-  draft?: { text: string; nonce: number; append?: boolean; mention?: boolean };
+  draft?: {
+    text: string;
+    nonce: number;
+    append?: boolean;
+    mention?: boolean;
+    /** `text` adalah teks yang diblok di percakapan. */
+    selection?: SelectionAction;
+  };
   /** Saran prompt berikutnya; chipnya tampil di atas komposer. */
   suggestion?: Suggestion;
   /**
@@ -168,6 +177,8 @@ export function ReplyBar({
   /** Saran yang sudah dipakai atau ditutup; nomornya jadi penanda chip mati. */
   const [dismissedSeq, setDismissedSeq] = useState<number | undefined>(undefined);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  /** Dikte diminta lewat bilah teks terblok; dimulai setelah draf terpasang. */
+  const dictateRef = useRef(false);
   /** Kursor yang mau dipasang setelah render berikutnya. */
   const caretRef = useRef<number | undefined>(undefined);
   /**
@@ -252,7 +263,18 @@ export function ReplyBar({
   useEffect(() => {
     if (draft === undefined) return;
     const value = draft.text;
-    if (draft.mention === true) {
+    const selection = draft.selection;
+    if (selection !== undefined) {
+      const quote = quoteMarkdown(value);
+      if (quote === "") return;
+      setText((current) => {
+        const next =
+          selection === "sampingan" ? asideDraft(current, quote) : withQuote(current, quote);
+        caretRef.current = next.length;
+        return next;
+      });
+      if (selection === "dikte") dictateRef.current = true;
+    } else if (draft.mention === true) {
       setText((current) => mergeMention(current, value));
     } else if (draft.append === true) {
       setText((current) => (current.trim() === "" ? value : `${current}\n${value}`));
@@ -311,6 +333,14 @@ export function ReplyBar({
     disabled: !usable.allowed || busy,
   });
   const abortDictation = dict.abort;
+
+  // "Kutip lalu dikte": mulai merekam setelah kutipan tampil di kolom. Dipasang
+  // setelah hook dikte supaya draf acuannya sudah yang baru.
+  useEffect(() => {
+    if (!dictateRef.current) return;
+    dictateRef.current = false;
+    if (!dict.active) dict.toggle(text.length);
+  }, [text]);
 
   // Chip saran: tampil hanya saat sesi diam dan kolom balasan kosong.
   // Sinyal aliran event lebih cepat daripada polling; bila tak andal pakai status sesi.

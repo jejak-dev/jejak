@@ -20,6 +20,7 @@ import { BudgetSettings } from "./components/BudgetSettings";
 import { SandboxSettings } from "./components/SandboxSettings";
 import { SdkSettings } from "./components/SdkSettings";
 import { SettingsNav } from "./components/SettingsNav";
+import { SelectionToolbar, type SelectionAction } from "./components/SelectionToolbar";
 import { ReplyBar } from "./components/ReplyBar";
 import { GoalBar } from "./components/GoalBar";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -323,7 +324,15 @@ export function App() {
   const [promptFocusTick, setPromptFocusTick] = useState(0);
   // Teks yang ditaruh di kolom input (pesan yang dibuang saat mundur percakapan).
   const [draft, setDraft] = useState<
-    { sessionId: string; text: string; nonce: number; append?: boolean; mention?: boolean } | undefined
+    | {
+        sessionId: string;
+        text: string;
+        nonce: number;
+        append?: boolean;
+        mention?: boolean;
+        selection?: SelectionAction;
+      }
+    | undefined
   >(undefined);
   const draftNonceRef = useRef(0);
   // Draf yang dipulihkan dari tahanan prompt yang dibatalkan.
@@ -513,6 +522,15 @@ export function App() {
         nonce: draftNonceRef.current,
         append: true,
       });
+    },
+    [selected],
+  );
+  // Teks yang diblok di percakapan: masuk kolom balasan, tidak dikirim otomatis.
+  const onSelectionAction = useCallback(
+    (selection: SelectionAction, text: string): void => {
+      if (selected === undefined) return;
+      draftNonceRef.current += 1;
+      setDraft({ sessionId: selected.id, text, nonce: draftNonceRef.current, selection });
     },
     [selected],
   );
@@ -1403,6 +1421,12 @@ export function App() {
                     )}
                   </div>
                 )}
+                <SelectionToolbar
+                  key={`blok-${selected.id}`}
+                  within=".jk-timeline-scroll"
+                  aside={selected.harness === undefined}
+                  onAction={onSelectionAction}
+                />
                 <ReplyBar
                   key={selected.id}
                   api={api}

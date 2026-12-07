@@ -9,6 +9,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 ### Ditambahkan
 
 - Pilihan "Upaya" (reasoning effort) di menu model: Rendah, Sedang, Tinggi, Ekstra, Maks, atau Bawaan. Berlaku untuk sesi baru dan sesi berjalan (mulai giliran berikutnya). Bawaan tidak mengirim apa pun ke provider.
+- Blok teks di percakapan memunculkan bilah "Tanyakan di chat sampingan", "Kutip", dan mikrofon. Hasilnya masuk kolom balasan; tidak ada yang terkirim otomatis.
 
 ## [0.1.0-beta.27] - 2026-12-03
 

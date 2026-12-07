@@ -1590,8 +1590,11 @@ code {
 }
 
 .jk-btw-question {
+  max-height: 96px;
+  overflow-y: auto;
   color: var(--t3);
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .jk-btw-waiting {
@@ -9591,6 +9594,45 @@ h2.jk-md-heading {
 .jk-dd-menu-scroll {
   max-height: 65vh;
   overflow-y: auto;
+}
+
+/* Bilah aksi di dekat teks yang diblok. */
+.jk-selbar {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  user-select: none;
+}
+
+.jk-selbar-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--t1);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.jk-selbar-btn + .jk-selbar-btn {
+  border-left: 1px solid var(--line);
+  border-radius: 0 8px 8px 0;
+}
+
+.jk-selbar-btn:hover,
+.jk-selbar-btn:focus-visible {
+  background: var(--hover);
+  outline: none;
 }
 
 /* Menu konteks klik kanan: posisi tetap di kursor, submenu membuka ke kanan. */
