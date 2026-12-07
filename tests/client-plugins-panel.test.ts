@@ -122,6 +122,18 @@ describe("panel plugin", () => {
     expect(find(baris!, (item) => (item.getAttribute("class") ?? "").includes("jk-plugin-switch"))).toBeDefined();
   });
 
+  test("daftar tetap tampil walau event loop sempat tertahan", async () => {
+    const { api } = apiPalsu([plugin()]);
+    const node = mount(h(PluginsPanel, { api }));
+    const menunggu = flushEffects();
+    // Meniru runner CI yang sibuk melewati kedua timer sekaligus.
+    const sampai = Date.now() + 120;
+    while (Date.now() < sampai) {}
+    await menunggu;
+
+    expect(find(node, (item) => item.getAttribute("class") === "jk-plugin-row")).toBeDefined();
+  });
+
   test("galat memuat menampilkan pesan dan tombol coba lagi", async () => {
     const { api } = apiPalsu([], { galatMuat: new ApiError("jaringan mati", 0) });
     const node = mount(h(PluginsPanel, { api }));

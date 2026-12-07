@@ -369,6 +369,10 @@ export function fireDocument(type: string, init: FakeEventInit = {}): Record<str
  */
 export async function flushEffects(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 60));
+  // Saat mesin sibuk, timer di atas dan timer efek Preact bisa kedaluwarsa
+  // bersamaan dan dijalankan sebelum render ulangnya. Satu giliran event loop
+  // lagi menunggu microtask render itu selesai.
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 /** Set ukuran viewport untuk perhitungan penempatan menu. */
