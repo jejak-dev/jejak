@@ -206,13 +206,14 @@ export class McpServerService {
       const name = value(checkName(input.name));
       const transport = value(checkTransport(input.transport));
 
+      const createdAt = this.clock();
       const draft: McpServerConfig = {
         id: crypto.randomUUID(),
         name,
         transport,
         enabled: input.enabled === undefined ? true : value(checkEnabled(input.enabled)),
-        createdAt: this.clock(),
-        updatedAt: this.clock(),
+        createdAt,
+        updatedAt: createdAt,
       };
       const cross = checkTransportFields({
         transport,

@@ -49,6 +49,13 @@ async function createStdio(overrides: Partial<CreateMcpServerInput> = {}) {
 }
 
 describe("create", () => {
+  test("waktu dibuat dan diubah sama walau jam terus maju", async () => {
+    let tick = 0;
+    const clocked = new McpServerService({ path, now: () => new Date(1_800_000_000_000 + tick++) });
+    const view = await clocked.create(stdioInput());
+    expect(view.updatedAt).toBe(view.createdAt);
+  });
+
   test("membuat server stdio dan mengembalikan view tanpa nilai", async () => {
     const view = await createStdio();
     expect(view.name).toBe("github");
