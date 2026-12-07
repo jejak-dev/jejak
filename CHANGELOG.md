@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.1.0-beta.29] - 2026-12-07
+
 ### Diperbaiki
 
 - Server MCP baru kini selalu punya waktu dibuat dan diubah yang sama. Selisih satu milidetik di sini menggagalkan build 0.1.0-beta.28, jadi isi versi itu terbit di versi ini.
