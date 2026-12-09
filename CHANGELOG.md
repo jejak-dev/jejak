@@ -6,6 +6,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Diperbaiki
+
+- Profil provider dengan base URL kustom tetapi tanpa API key (misalnya server lokal tanpa autentikasi) tak lagi jatuh ke login OAuth Claude dan gagal dengan "OAuth session expired". Jejak kini mengirim kunci pengganti ke CLI.
+
 ## [0.1.0-beta.29] - 2026-12-07
 
 ### Diperbaiki
