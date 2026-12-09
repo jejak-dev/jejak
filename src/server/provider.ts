@@ -55,6 +55,8 @@ export function knownContextWindow(model: string): number | undefined {
 const PROFILE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const INVALID_BASE_URL = "(tidak valid)";
+/** Kunci pengganti untuk baseUrl kustom tanpa apiKey; bukan rahasia. */
+const NO_KEY_PLACEHOLDER = "jejak-tanpa-kunci";
 
 function pickEnv(env: Record<string, string | undefined>, keys: readonly string[]): string | undefined {
   for (const key of keys) {
@@ -483,7 +485,13 @@ export function toSdkEnv(resolved: ResolvedProvider): Record<string, string> {
   const env: Record<string, string> = {};
 
   if (resolved.baseUrl !== undefined) env.ANTHROPIC_BASE_URL = resolved.baseUrl;
-  if (resolved.apiKey !== undefined) env.ANTHROPIC_API_KEY = resolved.apiKey;
+  if (resolved.apiKey !== undefined) {
+    env.ANTHROPIC_API_KEY = resolved.apiKey;
+  } else if (resolved.baseUrl !== undefined) {
+    // Server lokal sering tanpa kunci. Tanpa env ini CLI jatuh ke OAuth
+    // langganan Claude dan gagal dengan "OAuth session expired".
+    env.ANTHROPIC_API_KEY = NO_KEY_PLACEHOLDER;
+  }
   if (resolved.model !== undefined) env.ANTHROPIC_MODEL = resolved.model;
   if (resolved.lightModel !== undefined) env.ANTHROPIC_SMALL_FAST_MODEL = resolved.lightModel;
   // Tanpa ini CLI menganggap model non-Claude berjendela 200 rb dan auto compact

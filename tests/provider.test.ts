@@ -310,6 +310,12 @@ test("toSdkEnv hanya memetakan field yang diset", () => {
   expect(toSdkEnv({ profileId: "p" })).toEqual({});
 });
 
+test("toSdkEnv memberi kunci pengganti bila baseUrl kustom tanpa apiKey", () => {
+  const env = toSdkEnv({ profileId: "p", baseUrl: "http://127.0.0.1:8080", model: "m" });
+  expect(env.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:8080");
+  expect(env.ANTHROPIC_API_KEY).toBe("jejak-tanpa-kunci");
+});
+
 test("toSdkEnv meneruskan jendela konteks agar CLI tak compact di 200 rb", () => {
   expect(toSdkEnv({ profileId: "p", model: "deepseek-v4", contextWindow: 1_000_000 })).toEqual({
     ANTHROPIC_MODEL: "deepseek-v4",
