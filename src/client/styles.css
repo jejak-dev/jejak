@@ -4069,6 +4069,7 @@ h2.jk-md-heading {
   flex-direction: column;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 
 .jk-file-split .jk-file-tree {
@@ -4569,8 +4570,15 @@ h2.jk-md-heading {
     min-height: 0;
   }
 
+  /* Tinggi pohon datang dari stretch grid, bukan height:100%: WebKit (cangkang
+     macOS) tak menyelesaikan persen di dalam item flex sehingga pohon tumbuh
+     setinggi isinya, terpotong, dan tak bisa digulir. */
   .jk-file-split .jk-file-tree {
     display: flex;
+    height: auto;
+    max-height: none;
+    min-height: 0;
+    align-self: stretch;
   }
 }
 
