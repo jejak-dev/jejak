@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.1.0-beta.32] - 2026-12-11
+
 ### Ditambahkan
 
 - `team_spawn` dengan `harness` kini boleh memakai `model` untuk memilih model agent eksternal (Antigravity: `gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-pro-orchestrator`, `claude-sonnet-5-5`, dst). Model yang tak dikenal memberi peringatan berisi daftar yang tersedia dan agent memakai bawaannya. Kombinasi dengan `profile` tetap ditolak.
