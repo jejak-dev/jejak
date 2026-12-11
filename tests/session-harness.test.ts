@@ -130,7 +130,7 @@ describe("Sesi ber-harness", () => {
     expect(mgr.list()).toHaveLength(1);
   });
 
-  test("harness + selection ditolak; jalur harness sah tidak memanggil resolveProvider", async () => {
+  test("harness + profil ditolak; jalur harness sah tidak memanggil resolveProvider", async () => {
     const panggilan: ProviderSelection[] = [];
     const mgr = manager(runnerUtama(), {
       resolveProvider: async (selection) => {
@@ -146,7 +146,7 @@ describe("Sesi ber-harness", () => {
         prompt: "tugas",
         worktree: false,
         harness: HARNESS,
-        selection: { model: "m" },
+        selection: { profileId: "lokal" },
       }),
     );
     expect(galat).toBeInstanceOf(SessionError);
@@ -189,6 +189,39 @@ describe("Sesi ber-harness", () => {
       .join("");
     expect(teks).toContain("dipilih:ya-sekali");
     expect(events.some((event) => event.type === "result" && event.ok)).toBe(true);
+  });
+
+  test("model harness sampai ke runner agent dan tersimpan di info; resolveProvider tak dipanggil", async () => {
+    const diterima: (string | undefined)[] = [];
+    const penangkap: AgentRunner = {
+      async *run(input) {
+        diterima.push(input.provider.model);
+        yield { type: "session", sessionId: "acp-1" };
+        yield { type: "text", text: "ok" };
+        yield { type: "result", ok: true };
+      },
+    };
+    const panggilan: ProviderSelection[] = [];
+    const mgr = manager(runnerUtama(), {
+      harnessRunners: { [HARNESS]: penangkap },
+      resolveProvider: async (selection) => {
+        panggilan.push(selection);
+        return { profileId: selection.profileId ?? "lokal", apiKey: "k", model: "m" };
+      },
+    });
+    const induk = await indukSelesai(mgr);
+    const sebelum = panggilan.length;
+    const anak = await mgr.spawnChild(induk, {
+      prompt: "tugas",
+      worktree: false,
+      harness: HARNESS,
+      selection: { model: "gemini-4-neon" },
+    });
+    await tungguSelesai(mgr, anak.id);
+    expect(anak.model).toBe("gemini-4-neon");
+    expect(mgr.get(anak.id)?.model).toBe("gemini-4-neon");
+    expect(diterima).toEqual(["gemini-4-neon"]);
+    expect(panggilan.length).toBe(sebelum);
   });
 
   test("sesi ber-harness diawali peringatan bahwa sandbox dan pelindung rahasia tak berlaku", async () => {

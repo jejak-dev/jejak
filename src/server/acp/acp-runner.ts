@@ -45,6 +45,47 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Nilai opsi bertipe select dari `configOptions` ACP (`id` atau `category` "model"). */
+function opsiModel(configOptions: unknown[]): { id: string; values: string[] } | undefined {
+  for (const item of configOptions) {
+    if (!isRecord(item)) continue;
+    if (item.id !== "model" && item.category !== "model") continue;
+    if (typeof item.id !== "string" || !Array.isArray(item.options)) continue;
+    const values = item.options
+      .map((o) => (isRecord(o) && typeof o.value === "string" ? o.value : undefined))
+      .filter((v): v is string => v !== undefined);
+    return { id: item.id, values };
+  }
+  return undefined;
+}
+
+/**
+ * Pasang model yang diminta pada sesi ACP baru. Mengembalikan catatan peringatan
+ * bila model tak dikenal atau gagal dipasang; giliran tetap jalan dengan bawaan agent.
+ */
+async function pilihModel(
+  client: AcpClient,
+  sessionId: string,
+  configOptions: unknown[],
+  diminta: string | undefined,
+): Promise<string | undefined> {
+  if (diminta === undefined || diminta === "") return undefined;
+  const opsi = opsiModel(configOptions);
+  if (opsi === undefined) {
+    return "Agent ini tidak menyediakan pilihan model; memakai model bawaan agent.";
+  }
+  if (!opsi.values.includes(diminta)) {
+    const daftar = opsi.values.slice(0, 12).join(", ");
+    return `Model "${samarkan(diminta)}" tidak dikenal agent; memakai model bawaan. Tersedia: ${daftar}.`;
+  }
+  try {
+    await client.setConfigOption(sessionId, opsi.id, diminta);
+    return undefined;
+  } catch (error) {
+    return `Gagal memasang model "${samarkan(diminta)}": ${samarkan(pesanGalat(error))}. Memakai model bawaan.`;
+  }
+}
+
 function pesanGalat(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -418,6 +459,7 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
       // 1. Pilih sesi: pakai proses hidup bila resume cocok.
       const resumeId = input.resumeSessionId;
       let notice: string | undefined;
+      let catatanModel: string | undefined;
       if (resumeId !== undefined) {
         const ada = sesiMap.get(resumeId);
         if (ada !== undefined && ada.hidup) {
@@ -434,6 +476,8 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
         const baru = await sesi.client.newSession(input.cwd);
         sid = baru.sessionId;
         sesiMap.set(sid, sesi);
+        const pesanModel = await pilihModel(sesi.client, sid, baru.configOptions, input.provider.model);
+        if (pesanModel !== undefined) catatanModel = pesanModel;
       }
 
       // Giliran baru membatalkan timer idle lama.
@@ -444,6 +488,7 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
 
       push({ type: "session", sessionId: sid });
       if (notice !== undefined) push({ type: "notice", text: notice, level: "warn" });
+      if (catatanModel !== undefined) push({ type: "notice", text: catatanModel, level: "warn" });
       if (input.noTools === true) {
         push({
           type: "notice",

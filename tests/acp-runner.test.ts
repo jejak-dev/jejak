@@ -328,3 +328,61 @@ describe("AcpRunner galat dan batal", () => {
     expect(pesan).toContain("disamarkan");
   });
 });
+
+
+describe("AcpRunner memilih model", () => {
+  const teksDari = (events: AgentEvent[]): string =>
+    hanya(events, "text")
+      .map((e) => e.text)
+      .join("");
+  const noticeDari = (events: AgentEvent[]): string[] =>
+    hanya(events, "notice").map((e) => e.text);
+
+  test("model yang dikenal dipasang lewat session/set_config_option", async () => {
+    const runner = buatRunner(depsUntuk("pilih-model"));
+    const events = await kumpulkan(
+      runner,
+      masukan({ provider: { profileId: "palsu", model: "gemini-x" } }),
+    );
+    expect(teksDari(events)).toContain("model:gemini-x");
+    expect(noticeDari(events)).toEqual([]);
+  });
+
+  test("tanpa model, agent tetap memakai bawaannya", async () => {
+    const runner = buatRunner(depsUntuk("pilih-model"));
+    const events = await kumpulkan(runner, masukan());
+    expect(teksDari(events)).toContain("model:bawaan");
+  });
+
+  test("model tak dikenal memberi peringatan berisi daftar dan memakai bawaan", async () => {
+    const runner = buatRunner(depsUntuk("pilih-model"));
+    const events = await kumpulkan(
+      runner,
+      masukan({ provider: { profileId: "palsu", model: "ngawur" } }),
+    );
+    expect(teksDari(events)).toContain("model:bawaan");
+    const catatan = noticeDari(events).join(" ");
+    expect(catatan).toContain("ngawur");
+    expect(catatan).toContain("gemini-x");
+  });
+
+  test("agent menolak model: peringatan, giliran tetap berjalan", async () => {
+    const runner = buatRunner(depsUntuk("pilih-model-gagal"));
+    const events = await kumpulkan(
+      runner,
+      masukan({ provider: { profileId: "palsu", model: "gemini-x" } }),
+    );
+    expect(teksDari(events)).toContain("model:bawaan");
+    expect(noticeDari(events).join(" ")).toContain("Gagal memasang model");
+    expect(hanya(events, "result")[0]?.ok).toBe(true);
+  });
+
+  test("agent tanpa opsi model memberi peringatan", async () => {
+    const runner = buatRunner(depsUntuk("multi"));
+    const events = await kumpulkan(
+      runner,
+      masukan({ provider: { profileId: "palsu", model: "gemini-x" } }),
+    );
+    expect(noticeDari(events).join(" ")).toContain("tidak menyediakan pilihan model");
+  });
+});

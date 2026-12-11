@@ -1532,7 +1532,7 @@ export class SessionManager {
    */
   async create(
     input: CreateSessionInput,
-    internal?: { team?: TeamInfo; harness?: string },
+    internal?: { team?: TeamInfo; harness?: string; harnessModel?: string },
   ): Promise<SessionInfo> {
     const harness = internal?.harness;
     if (harness !== undefined) {
@@ -1564,7 +1564,10 @@ export class SessionManager {
     let resolved: ResolvedProvider;
     if (harness !== undefined) {
       // Provider tiruan: hanya identitas agent; tanpa model/harga (biaya tak dihitung).
-      resolved = { profileId: harness };
+      resolved =
+        internal?.harnessModel === undefined
+          ? { profileId: harness }
+          : { profileId: harness, model: internal.harnessModel };
     } else {
       try {
         resolved = await this.resolveProvider(input.selection ?? {});
@@ -1781,9 +1784,9 @@ export class SessionManager {
       harness?: string;
     },
   ): Promise<SessionInfo> {
-    if (input.harness !== undefined && input.selection !== undefined) {
+    if (input.harness !== undefined && input.selection?.profileId !== undefined) {
       throw new SessionError(
-        "Sesi agent eksternal tidak boleh memakai profil/model.",
+        "Sesi agent eksternal tidak boleh memakai profil; hanya model agent yang boleh dipilih.",
         "tidak-valid",
       );
     }
@@ -1853,7 +1856,10 @@ export class SessionManager {
         worktree,
       };
       if (input.title !== undefined) createInput.title = input.title;
-      if (input.selection !== undefined) createInput.selection = input.selection;
+      // Anak ber-harness hanya meneruskan model agent; bukan seleksi profil Jejak.
+      if (input.selection !== undefined && input.harness === undefined) {
+        createInput.selection = input.selection;
+      }
       // Anak mewarisi upaya induk (diabaikan bila anaknya ber-harness).
       if (parentRecord.info.effort !== undefined) createInput.effort = parentRecord.info.effort;
       // Workspace hanya diwarisi untuk sesi non-worktree; worktree belum
@@ -1870,7 +1876,13 @@ export class SessionManager {
         createInput,
         input.harness === undefined
           ? { team }
-          : { team, harness: input.harness },
+          : {
+              team,
+              harness: input.harness,
+              ...(input.selection?.model === undefined
+                ? {}
+                : { harnessModel: input.selection.model }),
+            },
       );
       this.audit("pengaturan", "Anak tim dibuat", parentId, {
         aksi: "team-spawn",
@@ -3920,7 +3932,10 @@ export class SessionManager {
           "tidak-valid",
         );
       }
-      record.resolved = { profileId: harness };
+      record.resolved =
+        record.info.model === undefined
+          ? { profileId: harness }
+          : { profileId: harness, model: record.info.model };
       return;
     }
     let resolved: ResolvedProvider;

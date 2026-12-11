@@ -191,7 +191,7 @@ describe("TeamTools skema", () => {
     ]);
   });
 
-  test("harness tak dikenal, prototype, dan gabungan model ditolak", async () => {
+  test("harness tak dikenal, prototype, dan gabungan profile ditolak", async () => {
     const { port, spawned } = fakePort();
     const tools = new TeamTools(port);
     for (const harness of ["tidak-ada", "__proto__", "constructor"]) {
@@ -207,11 +207,32 @@ describe("TeamTools skema", () => {
       title: "riset",
       prompt: "cari",
       harness: "antigravity",
-      model: "kecil",
+      profile: "lokal",
     });
     expect(gabungan.isError).toBe(true);
     expect(gabungan.text).toContain("harness");
     expect(spawned).toEqual([]);
+  });
+
+  test("harness bersama model diteruskan sebagai selection model saja", async () => {
+    const { port, spawned } = fakePort();
+    const tools = new TeamTools(port);
+    const hasil = await tools.call({ sessionId: INDUK }, "team_spawn", {
+      title: "riset",
+      prompt: "cari",
+      harness: "antigravity",
+      model: "gemini-4-neon",
+    });
+    expect(hasil.isError).toBe(false);
+    expect(spawned).toEqual([
+      {
+        title: "riset",
+        prompt: "cari",
+        worktree: "auto",
+        selection: { model: "gemini-4-neon" },
+        harness: "antigravity",
+      },
+    ]);
   });
 
   test("team_list menolak argumen tak dikenal", async () => {

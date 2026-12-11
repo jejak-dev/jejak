@@ -164,13 +164,18 @@ const SPAWN_DEFINITION: McpToolDefinition = {
         description: "true memakai worktree terisolasi; kosong berarti otomatis.",
       },
       profile: { type: "string", maxLength: PROFILE_MAX },
-      model: { type: "string", maxLength: MODEL_MAX },
+      model: {
+        type: "string",
+        maxLength: MODEL_MAX,
+        description:
+          "Model anak. Dengan harness, isi id model agent (Antigravity: gemini-4-neon, gemini-4-carbon, gemini-4-hydrogen, gemini-pro-orchestrator, claude-sonnet-5-5, dst); id tak dikenal diabaikan dengan peringatan.",
+      },
       mode: { type: "string", enum: ["plan", "default", "acceptEdits"] },
       harness: {
         type: "string",
         enum: Object.keys(ACP_AGENTS),
         description:
-          "Jalankan anak dengan agent eksternal (mis. antigravity) alih-alih Claude. Tak boleh dikombinasi dengan profile/model.",
+          "Jalankan anak dengan agent eksternal (mis. antigravity) alih-alih Claude. Tak boleh dikombinasi dengan profile; model boleh diisi dengan id model agent.",
       },
     },
     required: ["title", "prompt"],
@@ -335,8 +340,8 @@ function parseSpawn(args: unknown): SpawnArgs {
     if (id === undefined || getAcpAgent(id) === undefined) {
       throw new ArgumenError("Argumen harness tidak valid.");
     }
-    if (profile !== undefined || model !== undefined) {
-      throw new ArgumenError("Argumen harness tidak boleh digabung dengan profile/model.");
+    if (profile !== undefined) {
+      throw new ArgumenError("Argumen harness tidak boleh digabung dengan profile.");
     }
     harness = id;
   }

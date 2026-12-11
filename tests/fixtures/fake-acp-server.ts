@@ -18,6 +18,8 @@ let idAgent = 100;
 const tertunda = new Map<number, (balasan: Balasan) => void>();
 /** Prompt mode `hang` yang belum dijawab, per sesi. */
 const promptTertunda = new Map<string, number>();
+/** Model yang dipasang lewat session/set_config_option (mode `pilih-model`). */
+let modelDipilih = "bawaan";
 /** Urutan prompt pada proses ini (mode `multi`). */
 let jumlahPrompt = 0;
 
@@ -87,6 +89,12 @@ async function tanganiPrompt(msg: Record<string, unknown>): Promise<void> {
 
   if (mode === "rich") {
     await tanganiPromptRich(id);
+    return;
+  }
+
+  if (mode === "pilih-model" || mode === "pilih-model-gagal") {
+    kirimTeksChunk("agent_message_chunk", `model:${modelDipilih}`);
+    send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
     return;
   }
 
@@ -166,6 +174,26 @@ function tanganiRequest(msg: Record<string, unknown>, method: string): void {
       return;
     }
     if (mode === "slow") return; // tidak pernah menjawab
+    if (mode === "pilih-model" || mode === "pilih-model-gagal") {
+      balas({
+        result: {
+          sessionId: "s1",
+          configOptions: [
+            {
+              id: "model",
+              category: "model",
+              type: "select",
+              currentValue: "bawaan",
+              options: [
+                { value: "bawaan", name: "Bawaan" },
+                { value: "gemini-x", name: "Gemini X" },
+              ],
+            },
+          ],
+        },
+      });
+      return;
+    }
     if (mode === "models") {
       balas({
         result: {
@@ -186,6 +214,17 @@ function tanganiRequest(msg: Record<string, unknown>, method: string): void {
       return;
     }
     balas({ result: { sessionId: "s1", configOptions: [] } });
+    return;
+  }
+
+  if (method === "session/set_config_option") {
+    if (mode === "pilih-model-gagal") {
+      balas({ error: { code: -32000, message: "model ditolak agent" } });
+      return;
+    }
+    const params = msg.params as Record<string, unknown>;
+    modelDipilih = String(params.value);
+    balas({ result: { configOptions: [] } });
     return;
   }
 

@@ -273,6 +273,15 @@ export class AcpClient {
     return { sessionId, configOptions };
   }
 
+  /** Ubah satu opsi sesi (mis. `model`); balasan agent berisi opsi terbaru. */
+  async setConfigOption(sessionId: string, configId: string, value: string): Promise<void> {
+    await this.request(
+      "session/set_config_option",
+      { sessionId, configId, value },
+      this.requestTimeoutMs,
+    );
+  }
+
   /** Giliran agent bisa lama, jadi tanpa timeout. */
   async prompt(sessionId: string, text: string): Promise<{ stopReason: string }> {
     const result = await this.request(

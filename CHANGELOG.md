@@ -6,6 +6,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- `team_spawn` dengan `harness` kini boleh memakai `model` untuk memilih model agent eksternal (Antigravity: `gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-pro-orchestrator`, `claude-sonnet-5-5`, dst). Model yang tak dikenal memberi peringatan berisi daftar yang tersedia dan agent memakai bawaannya. Kombinasi dengan `profile` tetap ditolak.
+
 ### Diperbaiki
 
 - Penampil berkas menampilkan gambar (png, jpg, gif, webp) dan memutar video (mp4, webm, mov), tidak lagi hanya "Berkas biner tidak ditampilkan".
