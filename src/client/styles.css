@@ -6406,7 +6406,8 @@ h2.jk-md-heading {
 /* Sempit: sidebar menjadi laci */
 
 @media (max-width: 760px) {
-  .jk-app {
+  .jk-app,
+  .jk-app.jk-app-side-hidden {
     grid-template-columns: minmax(0, 1fr);
   }
 
