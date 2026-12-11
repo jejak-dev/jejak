@@ -6,6 +6,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- Jendela konteks terdeteksi otomatis dari `/v1/models` provider kustom bila profil belum mengisinya (llama.cpp, vLLM, OpenRouter, dll). Auto compact kini mengikuti jendela model sebenarnya, bukan tebakan 1 juta token. Angka yang diisi di profil tetap didahulukan.
+
 ## [0.1.0-beta.30] - 2026-12-09
 
 ### Diperbaiki

@@ -56,6 +56,7 @@ import { projectKeyFor } from "./memory/memory-tools";
 import { buildSessionSummary } from "./memory/session-summary";
 import type { McpServerService } from "./mcp/mcp-service";
 import { fallbackSelection, resolveProvider as resolveRegistryProvider } from "./provider";
+import { createWindowDetector } from "./window-detect";
 import { jejakHome, loadRegistry, providersPath } from "./provider-store";
 import { loadEnvValuesFromDir } from "./security/env-values";
 import {
@@ -584,19 +585,20 @@ export function createApp(options: CreateAppOptions = {}) {
             return [def.id, runner];
           }),
         ));
+  const detectWindow = createWindowDetector();
   const manager =
     options.sessions ??
     new SessionManager({
       runner: agentRunner,
       harnessRunners,
       resolveProvider: async (selection) =>
-        resolveRegistryProvider(await loadRegistry(path, env), selection),
+        detectWindow(resolveRegistryProvider(await loadRegistry(path, env), selection)),
       fallback: async (profileId) => {
         const registry = await loadRegistry(path, env);
         const selection = fallbackSelection(registry, profileId);
         return selection === undefined
           ? undefined
-          : resolveRegistryProvider(registry, selection);
+          : detectWindow(resolveRegistryProvider(registry, selection));
       },
       store: options.sessionStore,
       memoryBridge: memoryBridge?.bridge,
