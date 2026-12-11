@@ -1,6 +1,7 @@
 import { Elysia } from "elysia";
 import { ACP_AGENTS, getAcpAgent } from "../acp/agent-defs";
 import { probeAgentById, type AcpAgentStatus } from "../acp/agent-probe";
+import { findCommand } from "../acp/command-path";
 import type { AuditStore } from "../audit/audit-store";
 import { recordAudit } from "../audit/record";
 
@@ -33,7 +34,7 @@ function jsonResponse(status: number, payload: unknown): Response {
 
 export function acpAgentsRoutes(options: AcpAgentsRoutesOptions): Elysia {
   const plugin = new Elysia({ name: "jejak-acp-agents-routes" });
-  const which = options.which ?? ((cmd: string) => Bun.which(cmd));
+  const which = options.which ?? ((cmd: string) => findCommand(cmd));
   const probe =
     options.probe ??
     ((id: string): Promise<AcpAgentStatus | undefined> => probeAgentById(id, options.cwd));

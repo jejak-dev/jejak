@@ -10,6 +10,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 - Jendela konteks terdeteksi otomatis dari `/v1/models` provider kustom bila profil belum mengisinya (llama.cpp, vLLM, OpenRouter, dll). Auto compact kini mengikuti jendela model sebenarnya, bukan tebakan 1 juta token. Angka yang diisi di profil tetap didahulukan.
 
+### Diperbaiki
+
+- Agent eksternal ACP (Antigravity) kini ditemukan di aplikasi desktop walau `agy` ada di `~/.local/bin`, `~/.bun/bin`, `~/.cargo/bin`, atau Homebrew. Sebelumnya aplikasi yang dibuka dari Finder hanya memakai PATH sistem sehingga anak tim gagal dengan "Antigravity tidak terpasang".
+
 ## [0.1.0-beta.30] - 2026-12-09
 
 ### Diperbaiki

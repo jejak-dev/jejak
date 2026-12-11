@@ -14,6 +14,7 @@ import {
 } from "./acp-client";
 import type { AcpAgentDef } from "./agent-defs";
 import type { AgentEvent, AgentRunner, RunInput } from "../agent/events";
+import { resolveCommand } from "./command-path";
 
 export interface AcpRunnerDeps {
   spawnTransport?: typeof spawnTransport;
@@ -379,7 +380,7 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
   }
 
   function buatKlien(input: RunInput): Sesi {
-    const transport = spawn(def.command, input.cwd, env);
+    const transport = spawn(deps?.spawnTransport ? def.command : resolveCommand(def.command), input.cwd, env);
     let sesiRef: Sesi | undefined;
     const client = new AcpClient(transport, {
       requestTimeoutMs,

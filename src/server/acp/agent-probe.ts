@@ -5,6 +5,7 @@
  */
 import { AcpClient, AcpError, spawnTransport, type AcpTransport } from "./acp-client";
 import { getAcpAgent, type AcpAgentDef } from "./agent-defs";
+import { findCommand, resolveCommand } from "./command-path";
 
 export type AcpAgentState = "tidak-terpasang" | "belum-login" | "siap" | "galat";
 
@@ -54,7 +55,7 @@ export async function probeAgent(
   cwd: string,
   deps?: ProbeDeps,
 ): Promise<AcpAgentStatus> {
-  const which = deps?.which ?? ((cmd: string) => Bun.which(cmd));
+  const which = deps?.which ?? ((cmd: string) => findCommand(cmd));
   const spawn = deps?.spawnTransport ?? spawnTransport;
   const timeoutMs = deps?.timeoutMs ?? TIMEOUT_BAWAAN_MS;
   const dasar = { id: def.id, label: def.label };
@@ -66,7 +67,7 @@ export async function probeAgent(
 
   let transport: AcpTransport;
   try {
-    transport = spawn(def.command, cwd, deps?.env);
+    transport = spawn(deps?.which ? def.command : resolveCommand(def.command), cwd, deps?.env);
   } catch {
     // Perintah tak bisa dijalankan sama sekali.
     return { ...dasar, state: "tidak-terpasang", hint: def.installHint };
