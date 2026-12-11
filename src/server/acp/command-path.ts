@@ -11,6 +11,8 @@ export interface FindCommandDeps {
   which?: (cmd: string) => string | null;
   exists?: (path: string) => boolean;
   home?: string;
+  /** Platform; bawaan `process.platform`. Di Windows nama dicoba dengan `.exe`/`.cmd`. */
+  platform?: NodeJS.Platform;
 }
 
 /** Folder pemasangan umum di luar PATH aplikasi desktop. */
@@ -32,9 +34,13 @@ export function findCommand(cmd: string, deps?: FindCommandDeps): string | null 
   // Hanya nama polos; jalur dengan pemisah dipakai apa adanya oleh pemanggil.
   if (cmd.includes("/") || cmd.includes("\\")) return null;
   const exists = deps?.exists ?? existsSync;
+  const names =
+    (deps?.platform ?? process.platform) === "win32" ? [cmd, `${cmd}.exe`, `${cmd}.cmd`] : [cmd];
   for (const dir of commonDirs(deps?.home ?? homedir())) {
-    const candidate = join(dir, cmd);
-    if (exists(candidate)) return candidate;
+    for (const name of names) {
+      const candidate = join(dir, name);
+      if (exists(candidate)) return candidate;
+    }
   }
   return null;
 }

@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { findCommand, resolveCommand } from "../src/server/acp/command-path";
 
+/** Samakan pemisah path supaya tes sama di Windows (join memakai garis miring terbalik). */
+const garis = (p: string): string => p.replace(/\\/g, "/");
+
 describe("findCommand", () => {
   test("memakai hasil PATH bila ada", () => {
     expect(findCommand("agy", { which: () => "/usr/bin/agy", exists: () => false })).toBe(
@@ -12,9 +15,19 @@ describe("findCommand", () => {
     const path = findCommand("agy", {
       which: () => null,
       home: "/Users/uji",
-      exists: (p) => p === "/Users/uji/.local/bin/agy",
+      exists: (p) => garis(p) === "/Users/uji/.local/bin/agy",
     });
-    expect(path).toBe("/Users/uji/.local/bin/agy");
+    expect(path === null ? null : garis(path)).toBe("/Users/uji/.local/bin/agy");
+  });
+
+  test("di Windows mencoba nama dengan .exe", () => {
+    const path = findCommand("agy", {
+      which: () => null,
+      home: "C:/Users/uji",
+      platform: "win32",
+      exists: (p) => garis(p).endsWith("/.local/bin/agy.exe"),
+    });
+    expect(path === null ? null : garis(path)).toBe("C:/Users/uji/.local/bin/agy.exe");
   });
 
   test("null bila tak ada di mana pun", () => {
@@ -31,9 +44,9 @@ describe("resolveCommand", () => {
     const argv = resolveCommand(["agy", "acp"], {
       which: () => null,
       home: "/Users/uji",
-      exists: (p) => p.endsWith("/.local/bin/agy"),
+      exists: (p) => garis(p).endsWith("/.local/bin/agy"),
     });
-    expect(argv).toEqual(["/Users/uji/.local/bin/agy", "acp"]);
+    expect(argv.map(garis)).toEqual(["/Users/uji/.local/bin/agy", "acp"]);
   });
 
   test("tak berubah bila perintah tak ditemukan", () => {
