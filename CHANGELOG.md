@@ -6,6 +6,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Diperbaiki
+
+- Penampil berkas menampilkan gambar (png, jpg, gif, webp) dan memutar video (mp4, webm, mov), tidak lagi hanya "Berkas biner tidak ditampilkan".
+
 ## [0.1.0-beta.31] - 2026-12-11
 
 ### Ditambahkan

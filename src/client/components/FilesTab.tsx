@@ -21,6 +21,7 @@ import {
   isEditable,
 } from "../lib/editor";
 import { formatCount } from "../lib/format";
+import { mediaKind, mediaUrl } from "../lib/media";
 import { prepareMarkdownPreview } from "../lib/md-preview";
 import { CodeEditor } from "./CodeEditor";
 import { CodeView } from "./CodeView";
@@ -641,7 +642,17 @@ export function FilesTab({
             )}
 
             {file.binary ? (
-              <p class="jk-panel-note">Berkas biner tidak ditampilkan.</p>
+              mediaKind(file.path) === "image" ? (
+                <div class="jk-file-media">
+                  <img src={mediaUrl(sessionId, file.path, repo)} alt={file.path} />
+                </div>
+              ) : mediaKind(file.path) === "video" ? (
+                <div class="jk-file-media">
+                  <video src={mediaUrl(sessionId, file.path, repo)} controls playsInline />
+                </div>
+              ) : (
+                <p class="jk-panel-note">Berkas biner tidak ditampilkan.</p>
+              )
             ) : editing ? (
               <CodeEditor
                 path={file.path}

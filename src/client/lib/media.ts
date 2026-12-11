@@ -79,8 +79,9 @@ export function toSessionRelative(cwd: string, path: string): string | undefined
 }
 
 /** URL endpoint media sesi untuk satu path relatif. */
-export function mediaUrl(sessionId: string, rel: string): string {
-  return `/api/sessions/${sessionId}/media?path=${encodeURIComponent(rel)}`;
+export function mediaUrl(sessionId: string, rel: string, repo?: string): string {
+  const base = `/api/sessions/${sessionId}/media?path=${encodeURIComponent(rel)}`;
+  return repo === undefined ? base : `${base}&repo=${encodeURIComponent(repo)}`;
 }
 
 interface Hit {

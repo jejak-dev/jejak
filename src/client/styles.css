@@ -4091,6 +4091,24 @@ h2.jk-md-heading {
   background: var(--bg);
 }
 
+/* Gambar dan video dari penampil berkas: muat lebar panel, tinggi mengikuti. */
+.jk-file-media {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0 12px;
+}
+
+.jk-file-media img,
+.jk-file-media video {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+  background: var(--bg-elev, transparent);
+}
+
 .jk-panel-tool-btn {
   flex: none;
   width: 26px;

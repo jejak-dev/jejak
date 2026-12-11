@@ -123,3 +123,15 @@ describe("mediaFromToolInput", () => {
     expect(mediaFromToolInput(CWD, "Read", {})).toBeUndefined();
   });
 });
+
+describe("mediaUrl dengan repo", () => {
+  test("tanpa repo URL tak berubah", () => {
+    expect(mediaUrl("s_1", "a b/x.png")).toBe("/api/sessions/s_1/media?path=a%20b%2Fx.png");
+  });
+
+  test("repo workspace ikut sebagai query supaya berkas di repo lain terbuka", () => {
+    expect(mediaUrl("s_1", "x.mp4", "api & web")).toBe(
+      "/api/sessions/s_1/media?path=x.mp4&repo=api%20%26%20web",
+    );
+  });
+});
