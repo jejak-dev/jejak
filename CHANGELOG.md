@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.1.0-beta.33] - 2026-12-11
+
 ### Diperbaiki
 
 - Pencarian `agy` di lokasi umum kini mencoba `.exe` dan `.cmd` di Windows. Tes pencarian tak lagi bergantung pada pemisah path sehingga lulus di CI Windows (rilis beta.32 gagal di gerbang CI karena itu).
