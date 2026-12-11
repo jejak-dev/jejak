@@ -10,6 +10,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 - Penampil berkas menampilkan gambar (png, jpg, gif, webp) dan memutar video (mp4, webm, mov), tidak lagi hanya "Berkas biner tidak ditampilkan".
 - Pohon berkas di sisi kanan penampil berkas kini selalu bisa digulir di cangkang macOS (WebKit): tingginya tak lagi bergantung pada `height: 100%`.
+- Ringkasan akhir yang panjang tak lagi terkubur di blok "Bekerja" bila agent masih memanggil satu tool kecil sesudahnya; yang terlipat hanya narasi sebelumnya, sedangkan ringkasan dan kalimat penutup tetap tampil.
 
 ## [0.1.0-beta.31] - 2026-12-11
 

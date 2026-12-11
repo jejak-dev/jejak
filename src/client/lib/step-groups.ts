@@ -54,6 +54,13 @@ function isBoundary(block: TimelineBlock): boolean {
   return block.kind === "item" && block.item.kind !== "text";
 }
 
+/** Panjang minimum (karakter) teks yang dianggap ringkasan, bukan narasi antar-langkah. */
+const LONG_TEXT = 300;
+
+function textLength(block: TimelineBlock): number {
+  return block.kind === "item" && block.item.kind === "text" ? block.item.text.length : 0;
+}
+
 /**
  * Lipat satu segmen (deretan langkah dan teks) menjadi satu blok "Bekerja".
  * Teks terakhir segmen adalah jawaban akhir: ia tetap di luar blok.
@@ -71,8 +78,22 @@ function foldSegment(blocks: TimelineBlock[], isTail: boolean, live: boolean): T
 
   const last = blocks[blocks.length - 1] as TimelineBlock;
   const endsWithText = last.kind === "item";
-  const folded = endsWithText ? blocks.slice(0, -1) : blocks;
-  const rest: TimelineBlock[] = endsWithText ? [last] : [];
+  // Ringkasan panjang yang disusul langkah kecil (mis. satu tool pencatat) tetap
+  // terlihat; hanya narasi sebelumnya yang dilipat. Tanpa ini jawaban akhir
+  // terkubur dan yang tampil cuma kalimat penutup setelah tool terakhir.
+  let cut = endsWithText ? blocks.length - 1 : blocks.length;
+  if (endsWithText && textLength(last) < LONG_TEXT) {
+    for (let i = blocks.length - 2; i >= 0; i--) {
+      const block = blocks[i] as TimelineBlock;
+      if (block.kind === "item" && textLength(block) >= LONG_TEXT) {
+        cut = i;
+        break;
+      }
+    }
+  }
+  const folded = blocks.slice(0, cut);
+  const rest: TimelineBlock[] = blocks.slice(cut);
+  if (!folded.some((block) => block.kind === "steps")) return blocks;
 
   // Tidak ada yang digabung: blok langkah tunggal tetap blok langkah biasa.
   const single = folded[0];

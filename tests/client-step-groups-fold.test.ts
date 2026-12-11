@@ -144,3 +144,42 @@ describe("foldWork", () => {
     expect(langkah[0]?.kind === "tool" && langkah[0].status).toBe("gagal");
   });
 });
+
+describe("foldWork: ringkasan panjang sebelum langkah penutup", () => {
+  const panjang = "Ringkasan hasil kerja. ".repeat(20);
+
+  test("ringkasan panjang lalu satu tool lalu kalimat pendek: ringkasan tetap tampil", () => {
+    const blocks = lipat([
+      tool("Read"),
+      text("Baca dulu"),
+      tool("Edit"),
+      text(panjang),
+      tool("Memory"),
+      text("Usulan memory tercatat."),
+      result,
+    ]);
+    expect(kinds(blocks)).toEqual(["work", "item", "steps", "item", "item"]);
+    expect(isiWork(blokWork(blocks))).toEqual(["tool", "text", "tool"]);
+    const ringkasan = blocks[1];
+    expect(ringkasan?.kind === "item" && ringkasan.item.kind === "text" && ringkasan.item.text).toBe(
+      panjang,
+    );
+  });
+
+  test("teks akhir pendek tanpa teks panjang sebelumnya: perilaku lama", () => {
+    const blocks = lipat([tool("Read"), text("Baca"), tool("Edit"), text("Selesai."), result]);
+    expect(kinds(blocks)).toEqual(["work", "item", "item"]);
+  });
+
+  test("teks panjang di awal tanpa langkah sebelumnya: tak membuat blok Bekerja kosong", () => {
+    const blocks = lipat([text(panjang), tool("Memory"), text("Tercatat."), result]);
+    expect(blokWork(blocks)).toBeUndefined();
+    expect(kinds(blocks)).toEqual(["item", "steps", "item", "item"]);
+  });
+
+  test("teks akhir yang panjang tetap satu-satunya jawaban di luar blok", () => {
+    const blocks = lipat([tool("Read"), text("Baca"), tool("Edit"), text(panjang), result]);
+    expect(kinds(blocks)).toEqual(["work", "item", "item"]);
+    expect(isiWork(blokWork(blocks))).toEqual(["tool", "text", "tool"]);
+  });
+});
