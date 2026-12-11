@@ -6,6 +6,7 @@ import {
   withMaxRetries,
   createSdkRunner,
   modelIdentityNote,
+  BACKGROUND_APPEND_NOTE,
   PLAN_MODE_APPEND_NOTE,
   SANDBOX_APPEND_NOTE,
   type SdkModule,
@@ -1507,4 +1508,30 @@ test("tool tim baca-saja diizinkan otomatis; spawn/message/stop lewat izin", asy
   for (const aksi of ["team_spawn", "team_message", "team_stop"]) {
     expect(daftar).not.toContain(aksi);
   }
+});
+
+test("giliran bertool diberi catatan bahwa tugas latar mati saat giliran berakhir; pertanyaan sampingan tidak", async () => {
+  let biasa: Record<string, unknown> | undefined;
+  await collect(
+    createSdkRunner({
+      load: async () =>
+        fakeSdk({ messages: [RESULT_OK], onOptions: (options) => (biasa = options) }).module,
+      baseEnv: {},
+    }).run(baseInput()),
+  );
+  const appendBiasa = (biasa?.systemPrompt as Record<string, unknown> | undefined)?.append as string;
+  expect(appendBiasa).toContain(BACKGROUND_APPEND_NOTE);
+  expect(appendBiasa).toContain("ikut mati");
+
+  let sampingan: Record<string, unknown> | undefined;
+  await collect(
+    createSdkRunner({
+      load: async () =>
+        fakeSdk({ messages: [RESULT_OK], onOptions: (options) => (sampingan = options) }).module,
+      baseEnv: {},
+    }).run(baseInput({ noTools: true })),
+  );
+  const appendSampingan = (sampingan?.systemPrompt as Record<string, unknown> | undefined)
+    ?.append as string;
+  expect(appendSampingan).not.toContain(BACKGROUND_APPEND_NOTE);
 });

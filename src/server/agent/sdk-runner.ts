@@ -185,6 +185,14 @@ function sanitizeCwd(cwd: string): string {
 export const SANDBOX_APPEND_NOTE =
   "Bash sesi ini berjalan di dalam sandbox: tulis hanya di folder kerja, jaringan memakai allowlist, dan socket Unix serta localhost mungkin diblokir. Galat seperti 'operation not permitted', 'cannot connect to the Docker daemon', atau 'connection refused' bisa berarti DIBLOKIR sandbox, bukan layanan yang mati. Jangan mencoba menyalakan ulang daemon atau layanan; laporkan ke pengguna dan sarankan mengubah sandbox sesi di bar balasan atau menambah izin di Pengaturan > Sandbox.";
 
+/**
+ * Jejak menutup proses agent saat giliran selesai, sehingga tugas latar
+ * (run_in_background, `&`, nohup) ikut mati. Tanpa catatan ini agent menjanjikan
+ * "aku kabari saat selesai" untuk pekerjaan yang sudah terbunuh.
+ */
+export const BACKGROUND_APPEND_NOTE =
+  "Proses di sesi ini dihentikan begitu giliran selesai, jadi tugas latar (run_in_background, `&`, nohup) ikut mati dan tidak ada yang akan mengabari kamu. Jangan menjanjikan 'aku kabari saat selesai'. Untuk pekerjaan panjang, tunggu di latar depan sampai selesai (naikkan timeout) atau pakai team_spawn, dan jangan mengakhiri giliran selagi pekerjaan masih berjalan.";
+
 /** Catatan system prompt untuk giliran pertanyaan sampingan (`/btw`). */
 export const ASIDE_APPEND_NOTE =
   "Pertanyaan ini adalah pertanyaan sampingan: jawab singkat berdasarkan percakapan yang ada, tanpa memakai tool.";
@@ -676,6 +684,8 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
       const noTools = input.noTools === true;
       if (noTools) {
         append = `${append} ${ASIDE_APPEND_NOTE}`;
+      } else {
+        append = `${append} ${BACKGROUND_APPEND_NOTE}`;
       }
       // Model non-Claude lewat provider kustom: tegaskan identitas model
       // supaya tidak salah mengaku sebagai Opus/Sonnet/Haiku.
