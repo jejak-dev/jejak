@@ -1077,6 +1077,12 @@ export interface ApiClient {
   rewindCheckpoint(id: string, cid: string): Promise<RewindResult>;
   getReport(id: string, options?: { fresh?: boolean }): Promise<SessionReportView>;
   setReportAction(id: string, actionId: string, done: boolean): Promise<SessionReportView>;
+  reportMarkdownUrl(
+    id: string,
+    sections: readonly string[],
+    options?: { download?: boolean },
+  ): string;
+  getReportMarkdown(id: string, sections: readonly string[]): Promise<string>;
   decidePermission(
     sessionId: string,
     requestId: string,
@@ -1748,6 +1754,25 @@ export function designExportUrl(
     ["repo", repo],
   ]);
   return `/api/sessions/${encodeURIComponent(id)}/design/export${query}`;
+}
+
+/**
+ * URL ekspor laporan Markdown. Daftar bagian tidak boleh kosong agar klien
+ * tidak secara tidak sengaja meminta semua bagian dari server.
+ */
+export function reportMarkdownUrl(
+  id: string,
+  sections: readonly string[],
+  options?: { download?: boolean },
+): string {
+  if (sections.length === 0) {
+    throw new Error("Pilih minimal satu bagian laporan.");
+  }
+  const query = queryString([
+    ["sections", sections.join(",")],
+    ["download", options?.download === true ? "1" : undefined],
+  ]);
+  return `/api/sessions/${encodeURIComponent(id)}/report.md${query}`;
 }
 
 function queryString(parts: Array<[string, string | undefined]>): string {
@@ -3430,6 +3455,32 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           { done },
         ),
       );
+    },
+
+    reportMarkdownUrl(id, sections, opts) {
+      return reportMarkdownUrl(id, sections, opts);
+    },
+
+    async getReportMarkdown(id, sections) {
+      const url = reportMarkdownUrl(id, sections);
+      let response: Response;
+      try {
+        response = await doFetch(`${baseUrl}${url}`, { method: "GET" });
+      } catch {
+        throw new ApiError("tidak dapat terhubung ke server", 0);
+      }
+      if (!response.ok) {
+        let pesan = "gagal memuat pratinjau laporan";
+        try {
+          const data: unknown = JSON.parse(await response.text());
+          if (isRecord(data) && typeof data.error === "string") pesan = data.error;
+        } catch {
+          // Pakai pesan bawaan.
+        }
+        if (response.status === 401) options.onUnauthorized?.();
+        throw new ApiError(pesan, response.status);
+      }
+      return response.text();
     },
 
     async getProviders() {

@@ -3,8 +3,57 @@ import type {
   RepoChanges,
   ReportAction,
   SessionReport,
+  SessionReportView,
   TestRun,
 } from "./api";
+import type { TimelineItem } from "./timeline";
+
+export const REPORT_SECTION_IDS = [
+  "actions",
+  "focus",
+  "summary",
+  "files",
+  "commands",
+  "tests",
+  "permissions",
+  "cost",
+] as const;
+
+export type ReportSectionId = (typeof REPORT_SECTION_IDS)[number];
+
+export const REPORT_SECTION_LABELS: Record<ReportSectionId, string> = {
+  actions: "Perlu tindakan",
+  focus: "Fokus review",
+  summary: "Ringkasan",
+  files: "Berkas",
+  commands: "Perintah",
+  tests: "Tes",
+  permissions: "Izin dan sandbox",
+  cost: "Biaya",
+};
+
+export const MR_SECTION_IDS: readonly ReportSectionId[] = [
+  "actions",
+  "focus",
+  "summary",
+  "tests",
+];
+
+export const FILE_EDIT_TOOL_NAMES = new Set([
+  "Edit",
+  "Write",
+  "MultiEdit",
+  "NotebookEdit",
+]);
+
+export interface ReportCardData {
+  verdictState: VerdictState;
+  blockers: number;
+  openActions: number;
+  files: number;
+  testsText: string;
+  costText?: string;
+}
 
 export type VerdictState = SessionReport["verdict"]["state"];
 export type VerdictTone = "ok" | "bad" | "warn";
@@ -205,4 +254,45 @@ export function inlineCodeParts(text: string): TextPart[] {
   }
   if (last < text.length) parts.push({ text: text.slice(last), code: false });
   return parts;
+}
+
+/** Urutkan bagian terpilih sesuai `REPORT_SECTION_IDS` tanpa duplikat. */
+export function orderedSections(selected: Iterable<ReportSectionId>): ReportSectionId[] {
+  const picked = new Set<ReportSectionId>(selected);
+  return REPORT_SECTION_IDS.filter((id) => picked.has(id));
+}
+
+/**
+ * True bila giliran terakhir sudah selesai (`result`) dan berisi minimal satu
+ * pemanggilan tool pengubah berkas yang tidak gagal sejak pesan pengguna terakhir.
+ */
+export function lastTurnChangedFiles(items: readonly TimelineItem[]): boolean {
+  const last = items[items.length - 1];
+  if (last === undefined || last.kind !== "result") return false;
+  for (let index = items.length - 2; index >= 0; index -= 1) {
+    const item = items[index];
+    if (item === undefined) continue;
+    if (item.kind === "user") break;
+    if (item.kind === "tool" && FILE_EDIT_TOOL_NAMES.has(item.name) && item.status !== "gagal") {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Ringkas laporan sesi menjadi angka-angka kartu di timeline. */
+export function reportCardData(report: SessionReportView): ReportCardData {
+  const counts = actionCounts(report.actions);
+  const totals = fileTotals(report.files);
+  const data: ReportCardData = {
+    verdictState: report.verdict.state,
+    blockers: report.verdict.blockers,
+    openActions: counts.open,
+    files: totals.files,
+    testsText: testSummaryText(report.tests),
+  };
+  if (report.cost?.usd !== undefined) {
+    data.costText = formatUsd(report.cost.usd);
+  }
+  return data;
 }

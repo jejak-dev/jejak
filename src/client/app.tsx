@@ -10,6 +10,7 @@ import { LoginScreen } from "./components/LoginScreen";
 import { MemoryPage } from "./components/MemoryPage";
 import { McpPage } from "./components/McpPage";
 import { Panel } from "./components/Panel";
+import { useReportCard } from "./components/ReportCard";
 import { RecentSessions } from "./components/RecentSessions";
 import { ProviderSettings } from "./components/ProviderSettings";
 import { FeatureSettings } from "./components/FeatureSettings";
@@ -617,6 +618,13 @@ export function App() {
     setPanelTabRequest((current) => ({ tab: "plan", nonce: (current?.nonce ?? 0) + 1 }));
   }, []);
 
+  // Buka tab Laporan dari kartu ringkas di chat.
+  const openReportTab = useCallback((): void => {
+    setPanelOpen(true);
+    writePanelPrefs({ open: true, tab: "report" });
+    setPanelTabRequest((current) => ({ tab: "report", nonce: (current?.nonce ?? 0) + 1 }));
+  }, []);
+
   // Pindah sesi: rencana yang difokuskan tak berlaku untuk sesi lain.
   useEffect(() => {
     setPlanFocus(undefined);
@@ -1094,6 +1102,12 @@ export function App() {
   // hanya bila sambungan sehat.
   const liveRunning =
     timeline.connection === "galat" ? undefined : timeline.status === "berjalan";
+  const { data: reportCard, setReport } = useReportCard(
+    api,
+    selected?.id,
+    timeline.items,
+    (timeline.status ?? selected?.status) === "berjalan",
+  );
   const reloadTimeline = timeline.reload;
   const onRewind = useCallback(
     async (seq: number): Promise<void> => {
@@ -1398,6 +1412,8 @@ export function App() {
                   canContinue={selected.canContinue === true}
                   onContinue={onContinue}
                   onOpenSession={onSelect}
+                  reportCard={reportCard}
+                  onOpenReport={openReportTab}
                 />
                 {goalVisible && sessionGoal !== undefined && sessionGoal !== null && (
                   <div class="jk-goal-slot">
@@ -1469,6 +1485,7 @@ export function App() {
                   onFocusChange={setDesignFocus}
                   sessions={sessions}
                   onOpenSession={onSelect}
+                  onReport={setReport}
                 />
               )}
               {panelOpenNow && !sempit && !focusActive && (

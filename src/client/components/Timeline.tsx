@@ -1,4 +1,4 @@
-import type { ComponentChildren } from "preact";
+import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { CANCELLED_MESSAGE, dedupeToolPermission, type TimelineItem } from "../lib/timeline";
 import { resumablePermissionIds } from "../lib/plans";
@@ -17,7 +17,9 @@ import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
 import { MediaStrip } from "./MediaStrip";
 import { PermissionCard } from "./PermissionCard";
+import { ReportCardView } from "./ReportCard";
 import { TeamItemView } from "./TeamItem";
+import type { ReportCardData } from "../lib/report";
 
 export interface TimelineProps {
   items: TimelineItem[];
@@ -47,6 +49,10 @@ export interface TimelineProps {
   onContinue?: () => Promise<void>;
   /** Pindah ke sesi anak dari kartu tim (team_spawn, laporan anak). */
   onOpenSession?: (id: string) => void;
+  /** Ringkasan laporan sesi untuk kartu setelah giliran terakhir. */
+  reportCard?: ReportCardData;
+  /** Buka tab Laporan di panel. */
+  onOpenReport?: () => void;
 }
 
 const MAX_INPUT_CHARS = 2000;
@@ -301,6 +307,8 @@ export function Timeline({
   canContinue,
   onContinue,
   onOpenSession,
+  reportCard,
+  onOpenReport,
 }: TimelineProps) {
   // Sesi sudah berhenti (gagal, selesai, server restart): izin yang masih "menunggu"
   // tidak bisa diputuskan lagi, jadi tampilkan sebagai dihentikan.
@@ -650,23 +658,33 @@ export function Timeline({
                   </p>
                 );
 
-              case "result":
+              case "result": {
+                const isLast = index === visibleItems.length - 1;
                 return (
-                  <footer class="jk-result" key={index} title={resultDetail(item)}>
-                    <span class={`jk-result-mark ${item.ok ? "jk-ok" : item.error === CANCELLED_MESSAGE ? "" : "jk-bad"}`}>
-                      {item.ok ? "Selesai" : item.error === CANCELLED_MESSAGE ? "Dihentikan" : "Gagal"}
-                    </span>
-                    {item.estimatedCostUsd !== undefined && (
-                      <span title="Perkiraan dari tarif di profil provider">{formatCost(item.estimatedCostUsd)}</span>
+                  <Fragment key={index}>
+                    <footer class="jk-result" title={resultDetail(item)}>
+                      <span class={`jk-result-mark ${item.ok ? "jk-ok" : item.error === CANCELLED_MESSAGE ? "" : "jk-bad"}`}>
+                        {item.ok ? "Selesai" : item.error === CANCELLED_MESSAGE ? "Dihentikan" : "Gagal"}
+                      </span>
+                      {item.estimatedCostUsd !== undefined && (
+                        <span title="Perkiraan dari tarif di profil provider">{formatCost(item.estimatedCostUsd)}</span>
+                      )}
+                      {item.costUsd !== undefined && item.estimatedCostUsd === undefined && (
+                        <span title="Dihitung SDK dengan tarif Claude, mungkin tidak akurat untuk model lain">SDK {formatCost(item.costUsd)}</span>
+                      )}
+                      {!item.ok && item.error !== undefined && item.error !== CANCELLED_MESSAGE && (
+                        <span class="jk-bad">{item.error}</span>
+                      )}
+                    </footer>
+                    {isLast && reportCard !== undefined && (
+                      <ReportCardView
+                        data={reportCard}
+                        onOpen={() => onOpenReport?.()}
+                      />
                     )}
-                    {item.costUsd !== undefined && item.estimatedCostUsd === undefined && (
-                      <span title="Dihitung SDK dengan tarif Claude, mungkin tidak akurat untuk model lain">SDK {formatCost(item.costUsd)}</span>
-                    )}
-                    {!item.ok && item.error !== undefined && item.error !== CANCELLED_MESSAGE && (
-                      <span class="jk-bad">{item.error}</span>
-                    )}
-                  </footer>
+                  </Fragment>
                 );
+              }
 
               default:
                 return null;

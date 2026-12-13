@@ -23,6 +23,7 @@ import {
   verdictTone,
 } from "../lib/report";
 import { Markdown } from "./Markdown";
+import { ReportExportDialog } from "./ReportExportDialog";
 
 export interface ReportTabProps {
   api: ApiClient;
@@ -31,6 +32,7 @@ export interface ReportTabProps {
   eventCount: number;
   status: string;
   refreshToken: number;
+  onReport?: (report: SessionReportView) => void;
 }
 
 const MAX_COMMANDS = 30;
@@ -77,6 +79,7 @@ export function ReportTab({
   eventCount,
   status,
   refreshToken,
+  onReport,
 }: ReportTabProps) {
   const [report, setReport] = useState<SessionReportView | undefined>(undefined);
   const [loading, setLoading] = useState(false);
@@ -84,9 +87,12 @@ export function ReportTab({
   const [actionError, setActionError] = useState<string | undefined>(undefined);
   const [pendingIds, setPendingIds] = useState<Record<string, boolean>>({});
   const [copyStatus, setCopyStatus] = useState<Record<string, string>>({});
+  const [exportOpen, setExportOpen] = useState(false);
 
   const requestRef = useRef(0);
   const sessionRef = useRef(sessionId);
+  const onReportRef = useRef(onReport);
+  onReportRef.current = onReport;
   const markerRef = useRef<{ status: string; eventCount: number } | undefined>(undefined);
   const tokenRef = useRef(0);
   const pendingTargetsRef = useRef<Map<string, boolean>>(new Map());
@@ -110,7 +116,9 @@ export function ReportTab({
     try {
       const payload = await api.getReport(targetSession, fresh ? { fresh: true } : undefined);
       if (ticket !== requestRef.current || sessionRef.current !== targetSession) return;
-      setReport(applyActionDone(payload, pendingTargetsRef.current));
+      const next = applyActionDone(payload, pendingTargetsRef.current);
+      setReport(next);
+      onReportRef.current?.(next);
     } catch (caught) {
       if (ticket !== requestRef.current || sessionRef.current !== targetSession) return;
       setError(loadErrorMessage(caught));
@@ -130,6 +138,7 @@ export function ReportTab({
       setActionError(undefined);
       setPendingIds({});
       setCopyStatus({});
+      setExportOpen(false);
     }
     if (!open) return;
     const forced = refreshToken !== tokenRef.current;
@@ -174,7 +183,9 @@ export function ReportTab({
       const updated = await api.setReportAction(targetSession, action.id, nextDone);
       pendingTargetsRef.current.delete(action.id);
       if (sessionRef.current !== targetSession) return;
-      setReport(applyActionDone(updated, pendingTargetsRef.current));
+      const next = applyActionDone(updated, pendingTargetsRef.current);
+      setReport(next);
+      onReportRef.current?.(next);
     } catch (caught) {
       pendingTargetsRef.current.delete(action.id);
       if (sessionRef.current !== targetSession) return;
@@ -293,14 +304,23 @@ export function ReportTab({
             <span class="jk-report-dot" aria-hidden="true" />
             {verdictLabel(report.verdict.state, report.verdict.blockers)}
           </h2>
-          <button
-            type="button"
-            class="jk-link-btn jk-report-refresh"
-            disabled={loading}
-            onClick={() => void load(true)}
-          >
-            {loading ? "Memuat…" : "Muat ulang"}
-          </button>
+          <div class="jk-report-head-actions">
+            <button
+              type="button"
+              class="jk-link-btn jk-report-refresh"
+              onClick={() => setExportOpen(true)}
+            >
+              Ekspor…
+            </button>
+            <button
+              type="button"
+              class="jk-link-btn jk-report-refresh"
+              disabled={loading}
+              onClick={() => void load(true)}
+            >
+              {loading ? "Memuat…" : "Muat ulang"}
+            </button>
+          </div>
         </div>
         {status === "berjalan" && (
           <p class="jk-panel-note jk-report-note">
@@ -623,6 +643,12 @@ export function ReportTab({
           </table>
         )}
       </section>
+      <ReportExportDialog
+        api={api}
+        sessionId={sessionId}
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+      />
     </div>
   );
 }

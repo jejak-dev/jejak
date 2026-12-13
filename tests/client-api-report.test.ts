@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { ApiError, createApiClient, type SessionReportView } from "../src/client/lib/api";
+import {
+  ApiError,
+  createApiClient,
+  reportMarkdownUrl,
+  type SessionReportView,
+} from "../src/client/lib/api";
 
 interface Call {
   url: string;
@@ -158,5 +163,56 @@ describe("client API laporan sesi", () => {
         ApiError,
       );
     }
+  });
+
+  test("reportMarkdownUrl menyusun URL bagian, download, dan menolak daftar kosong", () => {
+    const api = createApiClient({ fetch: fakeFetch(() => new Response("")).fetch });
+
+    expect(reportMarkdownUrl("s_1", ["actions", "focus"])).toBe(
+      "/api/sessions/s_1/report.md?sections=actions%2Cfocus",
+    );
+    expect(api.reportMarkdownUrl("s/1 2", ["actions", "tests"], { download: true })).toBe(
+      "/api/sessions/s%2F1%202/report.md?sections=actions%2Ctests&download=1",
+    );
+    expect(() => reportMarkdownUrl("s_1", [])).toThrow();
+    expect(() => api.reportMarkdownUrl("s_1", [])).toThrow();
+  });
+
+  test("getReportMarkdown mengembalikan teks Markdown dan memetakan galat JSON ke ApiError", async () => {
+    const markdown = "# Laporan sesi: Demo\n";
+    const { fetch, calls } = fakeFetch(
+      () =>
+        new Response(markdown, {
+          status: 200,
+          headers: { "content-type": "text/markdown; charset=utf-8" },
+        }),
+    );
+    const api = createApiClient({ fetch });
+
+    expect(await api.getReportMarkdown("s_1", ["actions", "summary"])).toBe(markdown);
+    expect(calls[0]?.url).toBe("/api/sessions/s_1/report.md?sections=actions%2Csummary");
+    expect(calls[0]?.init.method).toBe("GET");
+
+    const bad = createApiClient({
+      fetch: fakeFetch(() => jsonResponse({ error: 'Bagian "asing" tidak dikenal.' }, 400)).fetch,
+    });
+    try {
+      await bad.getReportMarkdown("s_1", ["asing"]);
+      expect.unreachable();
+    } catch (caught) {
+      expect(caught).toBeInstanceOf(ApiError);
+      expect((caught as ApiError).status).toBe(400);
+      expect((caught as ApiError).message).toBe('Bagian "asing" tidak dikenal.');
+    }
+
+    let unauthorized = 0;
+    const unauth = createApiClient({
+      fetch: fakeFetch(() => jsonResponse({ error: "Belum masuk." }, 401)).fetch,
+      onUnauthorized: () => {
+        unauthorized += 1;
+      },
+    });
+    await expect(unauth.getReportMarkdown("s_1", ["actions"])).rejects.toBeInstanceOf(ApiError);
+    expect(unauthorized).toBe(1);
   });
 });

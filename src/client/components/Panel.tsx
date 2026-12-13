@@ -1,7 +1,7 @@
 import { Fragment } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { SessionInfo } from "../../server/sessions/session-manager";
-import type { ApiClient } from "../lib/api";
+import type { ApiClient, SessionReportView } from "../lib/api";
 import {
   canMoveTab,
   closePane,
@@ -111,6 +111,8 @@ export interface PanelProps {
   sessions?: readonly SessionInfo[];
   /** Pindah ke sesi lain dari tab Tim (Buka pada anak). */
   onOpenSession?: (id: string) => void;
+  /** Dipanggil setiap laporan sesi berhasil dimuat atau diperbarui di tab Laporan. */
+  onReport?: (report: SessionReportView) => void;
 }
 
 const PANEL_LABEL =
@@ -169,6 +171,7 @@ interface PanelTabBodyProps {
   onFocusChange?: (on: boolean) => void;
   sessions?: readonly SessionInfo[];
   onOpenSession?: (id: string) => void;
+  onReport?: (report: SessionReportView) => void;
 }
 
 /** Badan tab yang aktif; hanya tab aktif yang dipasang di jendela. */
@@ -210,6 +213,7 @@ function PanelTabBody(props: PanelTabBodyProps) {
     onFocusChange,
     sessions,
     onOpenSession,
+    onReport,
   } = props;
 
   if (tab === "team" && session !== undefined) {
@@ -266,6 +270,7 @@ function PanelTabBody(props: PanelTabBodyProps) {
         eventCount={eventCount}
         status={status}
         refreshToken={refreshToken}
+        onReport={onReport}
       />
     );
   }
@@ -370,6 +375,7 @@ export function Panel({
   onFocusChange,
   sessions,
   onOpenSession,
+  onReport,
 }: PanelProps) {
   const [layout, setLayout] = useState<PaneLayout>(() => readPaneLayout());
   // Jendela yang terakhir difokuskan; menentukan tab aktif pada rel ikon.
@@ -733,6 +739,7 @@ export function Panel({
                   onFocusChange={onFocusChange}
                   sessions={sessions}
                   onOpenSession={onOpenSession}
+                  onReport={onReport}
                 />
               </PaneWindow>
             </Fragment>

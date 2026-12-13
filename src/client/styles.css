@@ -12588,3 +12588,135 @@ h2.jk-md-heading {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+.jk-report-head-actions {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: none;
+}
+
+/* Kartu ringkas laporan sesi di timeline. */
+.jk-report-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.jk-report-card-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.jk-report-card-kicker {
+  margin: 0;
+  font-size: 12px;
+  color: var(--t3);
+}
+
+.jk-report-card-meta {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.jk-report-card-actions {
+  flex: none;
+}
+
+.jk-report-card-actions .jk-link-btn {
+  font-size: 12.5px;
+}
+
+@media (max-width: 600px) {
+  .jk-report-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* Dialog ekspor laporan Markdown. */
+.jk-report-export {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.jk-report-export-presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.jk-report-export-presets .jk-link-btn[aria-pressed="true"] {
+  color: var(--t1);
+  font-weight: 600;
+  text-decoration-color: var(--t1);
+}
+
+.jk-report-export-sections {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px 12px;
+}
+
+.jk-report-export-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--t1);
+  cursor: pointer;
+}
+
+.jk-report-export-item input[type="checkbox"] {
+  margin: 0;
+  cursor: pointer;
+}
+
+.jk-report-export-preview {
+  min-height: 0;
+}
+
+.jk-report-md {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 50vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--code);
+  color: var(--t1);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.jk-report-export-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.jk-report-export-foot a.jk-button {
+  text-decoration: none;
+  color: var(--t1);
+}
