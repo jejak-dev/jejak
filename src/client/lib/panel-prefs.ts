@@ -11,6 +11,7 @@ export type PanelTab =
   | "terminal"
   | "browser"
   | "plan"
+  | "report"
   | "team"
   | "context"
   | "tasks";
@@ -36,6 +37,7 @@ export const PANEL_TAB_IDS: readonly PanelTab[] = [
   "terminal",
   "browser",
   "plan",
+  "report",
   "team",
   "context",
   "tasks",

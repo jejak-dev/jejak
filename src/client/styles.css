@@ -12302,3 +12302,289 @@ h2.jk-md-heading {
     opacity: 1;
   }
 }
+
+/* Tab Laporan: kesimpulan, daftar tindakan, fokus review, dan rincian terlipat. */
+.jk-report-head {
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.jk-report-head-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.jk-report-verdict {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--t1);
+}
+
+.jk-report-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: currentColor;
+}
+
+.jk-report-tone-ok {
+  color: var(--ok);
+}
+
+.jk-report-tone-bad {
+  color: var(--bad);
+}
+
+.jk-report-tone-warn {
+  color: var(--warn);
+}
+
+.jk-report-refresh {
+  flex: none;
+  font-size: 12px;
+}
+
+.jk-report-note {
+  margin: 6px 0 0;
+}
+
+.jk-report-sec {
+  margin-bottom: 18px;
+}
+
+.jk-report-sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.jk-report-title {
+  margin: 0;
+  color: var(--t1);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.jk-report-stat {
+  color: var(--t3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.jk-report-sub {
+  margin: 0 0 8px;
+}
+
+.jk-report-actions,
+.jk-report-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jk-report-action {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.jk-report-action:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.jk-report-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  line-height: 1.4;
+  font-size: 12.5px;
+  color: var(--t1);
+}
+
+.jk-report-check input[type="checkbox"] {
+  margin: 2px 0 0;
+  flex: none;
+  cursor: pointer;
+}
+
+.jk-report-check input[type="checkbox"]:disabled {
+  cursor: not-allowed;
+}
+
+.jk-report-action-text {
+  overflow-wrap: anywhere;
+}
+
+.jk-report-action-done .jk-report-action-text {
+  color: var(--t3);
+  text-decoration: line-through;
+}
+
+.jk-report-action-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 0 22px;
+  font-size: 12px;
+}
+
+.jk-report-level {
+  font-weight: 600;
+}
+
+.jk-report-level-bad {
+  color: var(--bad);
+}
+
+.jk-report-level-warn {
+  color: var(--warn);
+}
+
+.jk-report-level-muted {
+  color: var(--t3);
+}
+
+.jk-report-copy-btn {
+  font-size: 12px;
+}
+
+.jk-report-copy-status {
+  color: var(--t3);
+  font-size: 12px;
+}
+
+.jk-report-evidence {
+  margin: 3px 0 0 22px;
+  color: var(--t3);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.jk-report-focus-item,
+.jk-report-run,
+.jk-report-perm-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.jk-report-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+  min-width: 0;
+}
+
+.jk-report-path,
+.jk-report-cmd {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--t1);
+}
+
+.jk-report-diff,
+.jk-report-status {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--t3);
+}
+
+.jk-report-reason,
+.jk-report-run-meta,
+.jk-report-perm-detail {
+  margin: 0;
+  color: var(--t3);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.jk-report-line {
+  margin: 0 0 6px;
+  color: var(--t2);
+  font-size: 12.5px;
+}
+
+.jk-report-summary {
+  font-size: 12.5px;
+  color: var(--t1);
+}
+
+.jk-report-details-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+.jk-report-details-head .jk-report-title {
+  display: inline;
+}
+
+.jk-report-details-body {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.jk-report-repo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.jk-report-repo-head {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--t2);
+}
+
+.jk-report-facts {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.jk-report-facts th {
+  padding: 4px 8px 4px 0;
+  color: var(--t3);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+
+.jk-report-facts td {
+  padding: 4px 0;
+  color: var(--t1);
+}
+
+.jk-report-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

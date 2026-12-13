@@ -58,6 +58,7 @@ import { PanelRail } from "./PanelRail";
 import { PaneDivider } from "./PaneDivider";
 import { PaneWindow } from "./PaneWindow";
 import { PlanTab } from "./PlanTab";
+import { ReportTab } from "./ReportTab";
 import { RunnerTab } from "./RunnerTab";
 import { SecretsTab } from "./SecretsTab";
 import { TerminalTab } from "./TerminalTab";
@@ -254,6 +255,18 @@ function PanelTabBody(props: PanelTabBodyProps) {
   if (tab === "plan") {
     return (
       <PlanTab plans={plans} focusedPlanId={focusedPlanId} onDecide={onDecide} />
+    );
+  }
+  if (tab === "report") {
+    return (
+      <ReportTab
+        api={api}
+        sessionId={sessionId}
+        open={open}
+        eventCount={eventCount}
+        status={status}
+        refreshToken={refreshToken}
+      />
     );
   }
   if (tab === "checkpoints") {

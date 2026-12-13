@@ -41,6 +41,7 @@ export const PANEL_RAIL_GROUPS: readonly PanelRailGroup[] = [
     label: "Agent",
     tabs: [
       { id: "plan", label: "Rencana", icon: "eye" },
+      { id: "report", label: "Laporan", icon: "flag" },
       { id: "team", label: "Tim", icon: "workspace", parentOnly: true },
       { id: "todos", label: "Langkah", icon: "checklist" },
       { id: "tasks", label: "Tugas latar", icon: "bolt" },
