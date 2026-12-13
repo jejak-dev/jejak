@@ -112,4 +112,5 @@ export interface SessionReport {
   };
   sandbox: { seq: number; line: string }[];
   files: RepoChanges[];
+  cost?: ReportInput["cost"];
 }

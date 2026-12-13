@@ -58,5 +58,6 @@ export function buildSessionReport(input: ReportInput): SessionReport {
     },
     sandbox: collected.sandbox,
     files: input.changes,
+    ...(input.cost === undefined ? {} : { cost: input.cost }),
   };
 }

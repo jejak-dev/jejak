@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import { buildSessionReport } from "../report/build-report";
+import { parseSections, renderReportMarkdown } from "../report/markdown";
 import {
   collectReportInputFromSource,
   type ReportSourceData,
@@ -144,6 +145,40 @@ export function reportRoutes(options: ReportRoutesOptions): Elysia {
         const { input, source, nowDate } = await resolveBase(params.id, fresh);
         const doneIds = manager.reportDone(params.id);
         return jsonResponse(200, formatResponse(input, doneIds, source.info.status, nowDate));
+      } catch (error) {
+        return errorResponse(error);
+      }
+    })
+    .get("/api/sessions/:id/report.md", async ({ params, query }) => {
+      try {
+        let sections;
+        try {
+          sections = parseSections(query.sections, query.preset);
+        } catch (error) {
+          throw invalid(error instanceof Error ? error.message : "Parameter bagian tidak valid.");
+        }
+        const fresh = query.fresh === "1";
+        const { input, source, nowDate } = await resolveBase(params.id, fresh);
+        const doneIds = manager.reportDone(params.id);
+        const report = buildSessionReport({ ...input, doneIds });
+        const markdown = renderReportMarkdown(
+          report,
+          {
+            title: source.info.title,
+            status: source.info.status,
+            ...(source.info.model === undefined ? {} : { model: source.info.model }),
+            generatedAt: nowDate.toISOString(),
+          },
+          sections,
+        );
+        const headers: Record<string, string> = {
+          "content-type": "text/markdown; charset=utf-8",
+        };
+        if (query.download === "1") {
+          const safeId = params.id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 8) || "sesi";
+          headers["content-disposition"] = `attachment; filename="laporan-${safeId}.md"`;
+        }
+        return new Response(markdown, { status: 200, headers });
       } catch (error) {
         return errorResponse(error);
       }

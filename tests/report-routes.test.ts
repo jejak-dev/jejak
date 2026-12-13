@@ -398,4 +398,113 @@ describe("rute Laporan sesi", () => {
     const res = await req(app, "GET", `/api/sessions/${id}/report`);
     expect(res.status).toBe(401);
   });
+
+  test("GET /report.md menjawab 200 Markdown dan tidak bentrok dengan GET /report JSON", async () => {
+    const repoDir = await initGitRepoWithTsFile("repo-md", "ekspor.ts");
+    const app = makeApp();
+    const id = await createSession(app, repoDir);
+    await waitSessionIdle(app, id);
+
+    const mdRes = await req(app, "GET", `/api/sessions/${id}/report.md`);
+    expect(mdRes.status).toBe(200);
+    expect(mdRes.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(mdRes.headers.get("content-disposition")).toBeNull();
+    const mdBody = await mdRes.text();
+    expect(mdBody.startsWith("# Laporan sesi:")).toBe(true);
+    expect(mdBody).toContain("## Berkas berubah");
+
+    // GET /report JSON tetap bekerja (tidak tertelan rute .md).
+    const jsonRes = await req(app, "GET", `/api/sessions/${id}/report`);
+    expect(jsonRes.status).toBe(200);
+    expect(jsonRes.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    const jsonBody = (await jsonRes.json()) as ReportResponse;
+    expect(jsonBody.sessionId).toBe(id);
+  });
+
+  test("GET /report.md?preset=mr hanya memuat bagian MR dan tidak memuat Berkas berubah", async () => {
+    const repoDir = await initGitRepoWithTsFile("repo-mr", "fitur.ts");
+    const app = makeApp();
+    const id = await createSession(app, repoDir);
+    await waitSessionIdle(app, id);
+
+    const res = await req(app, "GET", `/api/sessions/${id}/report.md?preset=mr`);
+    expect(res.status).toBe(200);
+    const md = await res.text();
+    expect(md).toContain("## Perlu tindakan Anda");
+    expect(md).toContain("## Fokus review");
+    expect(md).toContain("## Ringkasan");
+    expect(md).toContain("## Hasil tes");
+    expect(md).not.toContain("## Berkas berubah");
+    expect(md).not.toContain("## Perintah yang dijalankan");
+  });
+
+  test("GET /report.md menangani galat 400, 404, dan header download=1", async () => {
+    const repoDir = await initGitRepoWithTsFile("repo-dl", "unduh.ts");
+    const app = makeApp();
+    const id = await createSession(app, repoDir);
+    await waitSessionIdle(app, id);
+
+    const badSection = await req(app, "GET", `/api/sessions/${id}/report.md?sections=salah`);
+    expect(badSection.status).toBe(400);
+    expect(badSection.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    const badPayload = (await badSection.json()) as { error: string };
+    expect(badPayload.error).toBe('Bagian "salah" tidak dikenal.');
+
+    const bothParams = await req(
+      app,
+      "GET",
+      `/api/sessions/${id}/report.md?sections=actions&preset=mr`,
+    );
+    expect(bothParams.status).toBe(400);
+
+    const missing = await req(app, "GET", "/api/sessions/tidak-ada/report.md");
+    expect(missing.status).toBe(404);
+    const missingPayload = (await missing.json()) as { error: string };
+    expect(missingPayload.error).toBe('Sesi "tidak-ada" tidak ditemukan.');
+
+    const dlRes = await req(app, "GET", `/api/sessions/${id}/report.md?download=1`);
+    expect(dlRes.status).toBe(200);
+    const safePrefix = id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 8);
+    expect(dlRes.headers.get("content-disposition")).toBe(
+      `attachment; filename="laporan-${safePrefix}.md"`,
+    );
+  });
+
+  test("GET /report.md berbagi cache dengan GET /report dan menghormati ?fresh=1", async () => {
+    const manager = new SessionManager({
+      runner: createMockRunner(),
+      resolveProvider: async () => PROVIDER,
+    });
+    const info = await manager.create({ prompt: "Halo", cwd: dir });
+    await manager.done(info.id);
+
+    let gitCalls = 0;
+    const fixedNow = new Date("2026-12-13T15:00:00.000Z");
+
+    const app = new Elysia().use(
+      reportRoutes({
+        manager,
+        cacheMs: 10_000,
+        now: () => fixedNow,
+        getChanges: async () => {
+          gitCalls += 1;
+          return { files: [sampleChangedFile("src/cache.ts")] };
+        },
+      }),
+    );
+
+    const jsonRes = await req(app, "GET", `/api/sessions/${info.id}/report`);
+    expect(jsonRes.status).toBe(200);
+    expect(gitCalls).toBe(1);
+
+    const mdCached = await req(app, "GET", `/api/sessions/${info.id}/report.md`);
+    expect(mdCached.status).toBe(200);
+    expect(gitCalls).toBe(1);
+    const mdText = await mdCached.text();
+    expect(mdText).toContain("- **Dibuat:** 2026-12-13T15:00:00.000Z");
+
+    const mdFresh = await req(app, "GET", `/api/sessions/${info.id}/report.md?fresh=1`);
+    expect(mdFresh.status).toBe(200);
+    expect(gitCalls).toBe(2);
+  });
 });
