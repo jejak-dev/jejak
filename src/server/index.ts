@@ -78,6 +78,7 @@ import { CaptureBroker } from "./design/capture-broker";
 import { fileRoutes } from "./routes/files";
 import { fsRoutes } from "./routes/fs";
 import { goalRoutes } from "./routes/goal";
+import { reportRoutes } from "./routes/report";
 import { gitRoutes } from "./routes/git";
 import { worktreeRoutes } from "./routes/worktree";
 import { secretAllowRoutes } from "./routes/secret-allow";
@@ -1079,6 +1080,16 @@ export function createApp(options: CreateAppOptions = {}) {
       ...(options.home === undefined ? {} : { home: options.home }),
       audit: options.audit,
       ...(pluginInstaller === undefined ? {} : { installer: pluginInstaller }),
+    }),
+  );
+  // Rute laporan sesi dipasang di luar rantai karena batas kedalaman tipe Elysia.
+  (app as unknown as Elysia).use(
+    reportRoutes({
+      manager,
+      ...(workspaceResolver === undefined ? {} : { workspaces: workspaceResolver }),
+      ...(options.audit === undefined ? {} : { audit: options.audit }),
+      ...(options.budget === undefined ? {} : { budget: options.budget }),
+      ...(options.usageLedger === undefined ? {} : { ledger: options.usageLedger }),
     }),
   );
   const result = app.use(clientRoutes(options.client));
