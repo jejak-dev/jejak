@@ -159,6 +159,7 @@ describe("alur JSON-RPC", () => {
       "design_screenshot",
       "memory_propose",
       "memory_search",
+      "report_note",
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema.type).toBe("object");
@@ -235,6 +236,7 @@ describe("alur JSON-RPC", () => {
         "design_comments",
         "design_patch",
         "design_screenshot",
+        "report_note",
       ]);
     } finally {
       openedNoMemory.close();
@@ -347,6 +349,7 @@ describe("/mcp dengan workspace", () => {
         "design_screenshot",
         "memory_propose",
         "memory_search",
+        "report_note",
       ]);
 
       const result = await callTool(noWs, noWsToken, "workspace_overview", {});
@@ -365,6 +368,7 @@ describe("/mcp dengan workspace", () => {
       "design_screenshot",
       "memory_propose",
       "memory_search",
+      "report_note",
       "workspace_overview",
       "workspace_service",
     ]);
@@ -410,6 +414,7 @@ describe("/mcp dengan workspace", () => {
         "design_comments",
         "design_patch",
         "design_screenshot",
+        "report_note",
         "workspace_overview",
         "workspace_service",
       ]);

@@ -1510,6 +1510,30 @@ test("tool tim baca-saja diizinkan otomatis; spawn/message/stop lewat izin", asy
   }
 });
 
+test("report_note diizinkan otomatis bila memory.tools memuatnya", async () => {
+  let received: Record<string, unknown> | undefined;
+  const sdk = fakeSdk({ messages: [RESULT_OK], onOptions: (options) => (received = options) });
+
+  await collect(
+    createSdkRunner({ load: async () => sdk.module, baseEnv: {} }).run(
+      memoryInput({
+        memory: {
+          url: "http://127.0.0.1:3000/mcp",
+          token: MEMORY_TOKEN,
+          indexLine: "Indeks.",
+          tools: ["memory_search", "report_note"],
+          call: async () => ({ text: "", isError: false }),
+        },
+      }),
+    ),
+  );
+
+  expect(received?.allowedTools).toEqual([
+    "mcp__jejak-memory__memory_search",
+    "mcp__jejak-memory__report_note",
+  ]);
+});
+
 test("giliran bertool diberi catatan bahwa tugas latar mati saat giliran berakhir; pertanyaan sampingan tidak", async () => {
   let biasa: Record<string, unknown> | undefined;
   await collect(

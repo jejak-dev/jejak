@@ -12,7 +12,7 @@ import type {
   WorkspaceResolver,
   WorkspaceResolverView,
 } from "../sessions/session-manager";
-import type { RepoChanges, ReportInput } from "./types";
+import type { AgentNote, RepoChanges, ReportInput } from "./types";
 
 const AUDIT_SECRET_LIMIT = 500;
 
@@ -27,6 +27,7 @@ export interface ReportSourceData {
   info: SessionInfo;
   events: SequencedEvent[];
   costUsd: number;
+  notes: AgentNote[];
 }
 
 export interface ReportSourceDeps {
@@ -141,6 +142,9 @@ export async function collectReportInputFromSource(
     uncommitted,
     cost,
     ...(secrets === undefined ? {} : { secrets }),
+    ...(source.notes.length === 0
+      ? {}
+      : { agentNotes: source.notes.map((note) => ({ ...note })) }),
     ...(doneIds === undefined ? {} : { doneIds }),
   };
 }

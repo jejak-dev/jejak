@@ -5,6 +5,8 @@ import { join } from "node:path";
 import type { AuditEntry, AuditQuery } from "../src/server/audit/audit-store";
 import { localDayStartIso } from "../src/server/budget/budget";
 import type { ChangedFile } from "../src/server/files/changes";
+import type { AgentNote } from "../src/server/report/types";
+import { buildSessionReport } from "../src/server/report/build-report";
 import { collectReportInput, type ReportSourceDeps } from "../src/server/report/source";
 import type {
   SequencedEvent,
@@ -57,13 +59,15 @@ function fakeManager(opts: {
   events?: SequencedEvent[];
   costUsd?: number;
   doneIds?: string[];
+  notes?: AgentNote[];
 }): ReportSourceDeps["manager"] {
   const info = sampleInfo(opts.info);
   const events = opts.events ?? [{ seq: 1, event: { type: "text", text: "ok" } }];
   const costUsd = opts.costUsd ?? 0;
   const doneIds = opts.doneIds ?? [];
+  const notes = opts.notes ?? [];
   return {
-    reportSource: () => ({ info, events, costUsd }),
+    reportSource: () => ({ info, events, costUsd, notes: notes.map((n) => ({ ...n })) }),
     reportDone: () => [...doneIds],
   };
 }
@@ -255,5 +259,40 @@ describe("collectReportInput", () => {
     });
     expect(input.cost?.usd).toBeUndefined();
     expect(input.cost?.dailyBudgetUsd).toBeUndefined();
+  });
+
+  test("agentNotes terisi dari manajer palsu dan muncul sebagai butir catatan-agent di buildSessionReport", async () => {
+    const notes: AgentNote[] = [
+      { text: "Pastikan batas rate limit di gateway produksi sesuai SLA.", level: "perlu-dicek", seq: 7 },
+      { text: "Pertimbangkan migrasi tabel arsip pada jendela maintenance.", level: "saran" },
+    ];
+    const input = await collectReportInput("sesi-1", {
+      manager: fakeManager({ notes }),
+      getChanges: async () => ({ files: [] }),
+    });
+
+    expect(input.agentNotes).toEqual(notes);
+
+    const report = buildSessionReport(input);
+    const agentActions = report.actions.filter((action) => action.rule === "catatan-agent");
+    expect(agentActions).toHaveLength(2);
+    expect(agentActions[0]).toMatchObject({
+      rule: "catatan-agent",
+      level: "perlu-dicek",
+      text: "Pastikan batas rate limit di gateway produksi sesuai SLA.",
+      evidence: [{ label: "Catatan agent #7", seq: 7 }],
+    });
+    expect(agentActions[1]).toMatchObject({
+      rule: "catatan-agent",
+      level: "saran",
+      text: "Pertimbangkan migrasi tabel arsip pada jendela maintenance.",
+      evidence: [{ label: "Catatan agent" }],
+    });
+
+    const empty = await collectReportInput("sesi-1", {
+      manager: fakeManager({ notes: [] }),
+      getChanges: async () => ({ files: [] }),
+    });
+    expect(empty.agentNotes).toBeUndefined();
   });
 });

@@ -609,3 +609,91 @@ describe("createMemoryBridge + browser", () => {
     }
   });
 });
+
+describe("createMemoryBridge + report_note", () => {
+  async function mcp(
+    routes: ReturnType<typeof createMemoryBridge>["routes"],
+    token: string,
+    method: string,
+    params?: unknown,
+  ): Promise<Record<string, unknown>> {
+    const res = await routes.handle(
+      new Request("http://127.0.0.1:1/mcp", {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:1",
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method,
+          ...(params === undefined ? {} : { params }),
+        }),
+      }),
+    );
+    return (await res.json()) as Record<string, unknown>;
+  }
+
+  function namaTool(hasil: Record<string, unknown>): string[] {
+    const result = hasil.result as { tools?: Array<{ name?: string }> } | undefined;
+    return (result?.tools ?? []).map((tool) => tool.name ?? "");
+  }
+
+  test("report_note muncul di tools/list hanya bila opsi reportNotes diberikan dan panggilan diteruskan ke port", async () => {
+    const without = createMemoryBridge({ service });
+    const openedWithout = await without.bridge.open({ sessionId: "s_tanpa_note", cwd: dir });
+    try {
+      const listWithout = await mcp(without.routes, openedWithout.memory.token ?? "", "tools/list");
+      expect(namaTool(listWithout)).not.toContain("report_note");
+      expect(openedWithout.memory.tools).not.toContain("report_note");
+      expect(openedWithout.memory.indexLine).not.toContain("report_note");
+    } finally {
+      openedWithout.close();
+    }
+
+    const added: Array<{
+      sessionId: string;
+      note: { text: string; level: "perlu-dicek" | "saran" };
+    }> = [];
+    const withNotes = createMemoryBridge({
+      service,
+      reportNotes: {
+        port: {
+          add(sessionId, note) {
+            added.push({ sessionId, note });
+            return { ok: true, count: added.length };
+          },
+        },
+      },
+    });
+    const openedWith = await withNotes.bridge.open({ sessionId: "s_dengan_note", cwd: dir });
+    try {
+      const token = openedWith.memory.token ?? "";
+      const listWith = await mcp(withNotes.routes, token, "tools/list");
+      expect(namaTool(listWith)).toContain("report_note");
+      expect(openedWith.memory.tools).toContain("report_note");
+      expect(openedWith.memory.indexLine).toContain("report_note (maks 5, singkat, tanpa rahasia)");
+
+      const callRes = await mcp(withNotes.routes, token, "tools/call", {
+        name: "report_note",
+        arguments: { text: "Pastikan webhook secret diisi di produksi.", level: "perlu-dicek" },
+      });
+      const result = callRes.result as { content?: Array<{ text?: string }>; isError?: boolean };
+      expect(result.isError).toBe(false);
+      expect(result.content?.[0]?.text).toBe("Catatan laporan tercatat (1/5).");
+      expect(added).toEqual([
+        {
+          sessionId: "s_dengan_note",
+          note: {
+            text: "Pastikan webhook secret diisi di produksi.",
+            level: "perlu-dicek",
+          },
+        },
+      ]);
+    } finally {
+      openedWith.close();
+    }
+  });
+});
