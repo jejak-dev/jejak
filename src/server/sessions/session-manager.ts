@@ -26,6 +26,7 @@ import type { ClaudeConfigStore } from "../claude-config/config-store";
 import { enabledPluginPaths } from "../claude-config/plugins";
 import { listSkills } from "../claude-config/skills";
 import { skillUntukAgentEksternal } from "../acp/agy-skills";
+import { memoryClaudeUntukAgentEksternal } from "../acp/agy-claude-memory";
 import {
   formatUsd,
   levelFor,
@@ -1295,6 +1296,23 @@ export class SessionManager {
       }).map(({ name, description, path }) => ({ name, description, path }));
     } catch {
       return [];
+    }
+  }
+
+  /**
+   * Memory Claude Code proyek untuk sesi agent eksternal, yang tidak membacanya
+   * sendiri. Galat apa pun berarti tanpa memory supaya giliran tetap berjalan.
+   */
+  private claudeMemoryForHarness(
+    record: SessionRecord,
+  ): { dir: string; index: string } | undefined {
+    try {
+      return memoryClaudeUntukAgentEksternal({
+        cwd: this.cwdForMemory(record),
+        ...(this.home === undefined ? {} : { home: this.home }),
+      });
+    } catch {
+      return undefined;
     }
   }
 
@@ -3794,6 +3812,10 @@ export class SessionManager {
       if (record.info.harness !== undefined) {
         const skills = this.skillsForHarness(record, claude.userSettings);
         if (skills.length > 0) input.agentSkills = skills;
+        if (claude.userSettings) {
+          const claudeMemory = this.claudeMemoryForHarness(record);
+          if (claudeMemory !== undefined) input.agentClaudeMemory = claudeMemory;
+        }
       }
     }
     if (this.extraDirectories.length > 0) {

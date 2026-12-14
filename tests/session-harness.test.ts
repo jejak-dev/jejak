@@ -420,6 +420,56 @@ describe("Sesi ber-harness", () => {
     expect(diterimaHarness[0]?.[0]?.description).toBe("Audit SEO.");
   });
 
+  test("sesi harness menerima memory Claude Code proyek bila pengaturan pengguna aktif", async () => {
+    const home = join(dir, "home");
+    const memDir = join(home, ".claude", "projects", dir.replace(/[^A-Za-z0-9]/g, "-"), "memory");
+    mkdirSync(memDir, { recursive: true });
+    writeFileSync(join(memDir, "MEMORY.md"), "- [Kanal](kanal.md) — kanal sains\n");
+    writeFileSync(join(memDir, "kanal.md"), "isi");
+
+    const jalankan = async (userSettings: boolean) => {
+      const claudeStore = {
+        get: () => ({ userSettings, hooksEnabled: true, enabledPlugins: [] }),
+        disabledFor: () => [],
+      } as unknown as ClaudeConfigStore;
+      const diterimaHarness: (RunInput["agentClaudeMemory"] | undefined)[] = [];
+      const diterimaUtama: (RunInput["agentClaudeMemory"] | undefined)[] = [];
+      const harness: AgentRunner = {
+        async *run(input) {
+          diterimaHarness.push(input.agentClaudeMemory);
+          yield { type: "session", sessionId: "acp-mem" };
+          yield { type: "result", ok: true };
+        },
+      };
+      const utama: AgentRunner = {
+        async *run(input) {
+          diterimaUtama.push(input.agentClaudeMemory);
+          yield { type: "session", sessionId: "sdk-mem" };
+          yield { type: "result", ok: true };
+        },
+      };
+      const mgr = manager(utama, {
+        harnessRunners: { [HARNESS]: harness },
+        claude: claudeStore,
+        home,
+        agySkillsDir: join(dir, "cache"),
+      });
+      const induk = await indukSelesai(mgr);
+      const anak = await mgr.spawnChild(induk, { prompt: "tugas", worktree: false, harness: HARNESS });
+      await tungguSelesai(mgr, anak.id);
+      return { diterimaHarness, diterimaUtama };
+    };
+
+    const aktif = await jalankan(true);
+    expect(aktif.diterimaUtama).toEqual([undefined]);
+    expect(aktif.diterimaHarness).toEqual([
+      { dir: memDir, index: "- [Kanal](kanal.md) — kanal sains" },
+    ]);
+
+    const mati = await jalankan(false);
+    expect(mati.diterimaHarness).toEqual([undefined]);
+  });
+
   test("aside, rewind, dan mode Goal ditolak", async () => {
     const mgr = manager(runnerUtama());
     const induk = await indukSelesai(mgr);

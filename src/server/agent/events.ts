@@ -175,6 +175,11 @@ export interface RunInput {
    * SKILL.md yang boleh dibaca agent. Runner SDK mengabaikannya.
    */
   agentSkills?: { name: string; description: string; path: string }[];
+  /**
+   * Memory Claude Code proyek untuk agent eksternal (ACP): folder memory dan
+   * isi MEMORY.md. Runner SDK mengabaikannya karena Claude Code membacanya sendiri.
+   */
+  agentClaudeMemory?: { dir: string; index: string };
   /** Folder tambahan yang boleh dibaca agent tanpa kartu izin (mis. lampiran pesan). */
   extraDirectories?: string[];
   /** Opsi `sandbox` SDK (opaque); tanpa field ini perilaku lama persis. */
