@@ -2,7 +2,100 @@
  * Agent ACP palsu untuk tes. Membaca JSON-RPC per baris dari stdin dan
  * berperilaku sesuai `FAKE_ACP_MODE`.
  */
+import { readFileSync, writeFileSync } from "node:fs";
+
 const mode = process.env.FAKE_ACP_MODE ?? "ok";
+const statePath = process.env.FAKE_ACP_STATE;
+
+interface RingkasanMcp {
+  name: string;
+  type: string;
+  target: string;
+  hasAuth: boolean;
+}
+
+interface StateSesi {
+  prompts: number;
+  mcpNew?: RingkasanMcp[];
+  mcpResume?: RingkasanMcp[];
+  mcpLoad?: RingkasanMcp[];
+}
+
+interface StateBerkas {
+  nextId: number;
+  sesi: Record<string, StateSesi>;
+  panggilan: string[];
+}
+
+let stateMemori: StateBerkas = { nextId: 1, sesi: {}, panggilan: [] };
+
+function bacaState(): StateBerkas {
+  if (statePath === undefined || statePath === "") return stateMemori;
+  try {
+    const parsed = JSON.parse(readFileSync(statePath, "utf8")) as Partial<StateBerkas>;
+    return {
+      nextId: typeof parsed.nextId === "number" ? parsed.nextId : 1,
+      sesi: typeof parsed.sesi === "object" && parsed.sesi !== null ? parsed.sesi : {},
+      panggilan: Array.isArray(parsed.panggilan) ? parsed.panggilan : [],
+    };
+  } catch {
+    return { nextId: 1, sesi: {}, panggilan: [] };
+  }
+}
+
+function simpanState(state: StateBerkas): void {
+  if (statePath === undefined || statePath === "") {
+    stateMemori = state;
+    return;
+  }
+  writeFileSync(statePath, JSON.stringify(state), "utf8");
+}
+
+function ringkasMcp(raw: unknown): RingkasanMcp[] {
+  if (!Array.isArray(raw)) return [];
+  const hasil: RingkasanMcp[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null) continue;
+    const srv = item as Record<string, unknown>;
+    const name = typeof srv.name === "string" ? srv.name : "";
+    if (srv.type === "http") {
+      let hasAuth = false;
+      if (Array.isArray(srv.headers)) {
+        for (const header of srv.headers) {
+          if (typeof header !== "object" || header === null) continue;
+          const h = header as Record<string, unknown>;
+          if (
+            typeof h.name === "string" &&
+            h.name.toLowerCase() === "authorization" &&
+            typeof h.value === "string" &&
+            h.value.startsWith("Bearer ") &&
+            h.value.length > "Bearer ".length
+          ) {
+            hasAuth = true;
+          }
+        }
+      }
+      hasil.push({
+        name,
+        type: "http",
+        target: typeof srv.url === "string" ? srv.url : "",
+        hasAuth,
+      });
+    } else {
+      const cmd = typeof srv.command === "string" ? srv.command : "";
+      const args = Array.isArray(srv.args)
+        ? srv.args.filter((a): a is string => typeof a === "string").join(" ")
+        : "";
+      hasil.push({
+        name,
+        type: "stdio",
+        target: args !== "" ? `${cmd} ${args}` : cmd,
+        hasAuth: false,
+      });
+    }
+  }
+  return hasil;
+}
 
 function send(pesan: Record<string, unknown>): void {
   process.stdout.write(`${JSON.stringify(pesan)}\n`);
@@ -76,16 +169,16 @@ function minta(method: string, params: unknown): Promise<Balasan> {
   });
 }
 
-function kirimUpdate(update: Record<string, unknown>): void {
+function kirimUpdate(update: Record<string, unknown>, sessionId = "s1"): void {
   send({
     jsonrpc: "2.0",
     method: "session/update",
-    params: { sessionId: "s1", update },
+    params: { sessionId, update },
   });
 }
 
-function kirimTeksChunk(sessionUpdate: string, text: string): void {
-  kirimUpdate({ sessionUpdate, content: { type: "text", text } });
+function kirimTeksChunk(sessionUpdate: string, text: string, sessionId = "s1"): void {
+  kirimUpdate({ sessionUpdate, content: { type: "text", text } }, sessionId);
 }
 
 /** Mode `rich`: seluruh urutan update + satu permintaan izin. */
@@ -396,6 +489,23 @@ async function tanganiPrompt(msg: Record<string, unknown>): Promise<void> {
     return;
   }
 
+  if (mode === "agy-resume" || mode === "agy-load-saja") {
+    const params =
+      typeof msg.params === "object" && msg.params !== null
+        ? (msg.params as Record<string, unknown>)
+        : {};
+    const sid = typeof params.sessionId === "string" ? params.sessionId : "s1";
+    const state = bacaState();
+    const entri = state.sesi[sid] ?? { prompts: 0 };
+    const sebelum = entri.prompts;
+    entri.prompts = sebelum + 1;
+    state.sesi[sid] = entri;
+    simpanState(state);
+    kirimTeksChunk("agent_message_chunk", `riwayat:${sebelum}`, sid);
+    send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
+    return;
+  }
+
   if (mode === "agy-tanpa-append") {
     const params =
       typeof msg.params === "object" && msg.params !== null
@@ -484,7 +594,19 @@ function tanganiRequest(msg: Record<string, unknown>, method: string): void {
             mcpCapabilities: { http: true },
             _meta: { antigravity: { systemPrompt: { append: true } } },
           }
-        : { loadSession: false };
+        : mode === "agy-resume"
+          ? {
+              loadSession: true,
+              sessionCapabilities: { resume: {} },
+              mcpCapabilities: { http: true },
+              _meta: { antigravity: { systemPrompt: { append: true } } },
+            }
+          : mode === "agy-load-saja"
+            ? {
+                loadSession: true,
+                mcpCapabilities: { http: true },
+              }
+            : { loadSession: false };
     balas({
       result: {
         protocolVersion: 1,
@@ -496,6 +618,20 @@ function tanganiRequest(msg: Record<string, unknown>, method: string): void {
   }
 
   if (method === "session/new") {
+    if (mode === "agy-resume" || mode === "agy-load-saja") {
+      const params =
+        typeof msg.params === "object" && msg.params !== null
+          ? (msg.params as Record<string, unknown>)
+          : {};
+      const state = bacaState();
+      const sid = `s-${state.nextId}`;
+      state.nextId += 1;
+      state.sesi[sid] = { prompts: 0, mcpNew: ringkasMcp(params.mcpServers) };
+      state.panggilan.push("session/new");
+      simpanState(state);
+      balas({ result: { sessionId: sid, configOptions: buatConfigOptionsAgy() } });
+      return;
+    }
     if (mode === "exit") {
       // Keluar tanpa menjawab, meninggalkan request klien menggantung.
       process.exit(3);
@@ -564,6 +700,65 @@ function tanganiRequest(msg: Record<string, unknown>, method: string): void {
     return;
   }
 
+  if (method === "session/resume") {
+    if (mode === "agy-resume") {
+      const params =
+        typeof msg.params === "object" && msg.params !== null
+          ? (msg.params as Record<string, unknown>)
+          : {};
+      const sid = typeof params.sessionId === "string" ? params.sessionId : "";
+      const state = bacaState();
+      state.panggilan.push("session/resume");
+      const entri = state.sesi[sid];
+      if (entri === undefined) {
+        simpanState(state);
+        balas({ error: { code: -32602, message: "Unknown sessionId" } });
+        return;
+      }
+      entri.mcpResume = ringkasMcp(params.mcpServers);
+      simpanState(state);
+      balas({ result: { configOptions: buatConfigOptionsAgy() } });
+      return;
+    }
+    if (mode === "agy-load-saja") {
+      const state = bacaState();
+      state.panggilan.push("session/resume");
+      simpanState(state);
+      balas({ error: { code: -32601, message: "Method not found" } });
+      return;
+    }
+    balas({ error: { code: -32601, message: "Method not found" } });
+    return;
+  }
+
+  if (method === "session/load") {
+    if (mode === "agy-resume" || mode === "agy-load-saja") {
+      const params =
+        typeof msg.params === "object" && msg.params !== null
+          ? (msg.params as Record<string, unknown>)
+          : {};
+      const sid = typeof params.sessionId === "string" ? params.sessionId : "";
+      const state = bacaState();
+      state.panggilan.push("session/load");
+      const entri = state.sesi[sid];
+      if (entri === undefined) {
+        simpanState(state);
+        balas({ error: { code: -32602, message: "Unknown sessionId" } });
+        return;
+      }
+      entri.mcpLoad = ringkasMcp(params.mcpServers);
+      simpanState(state);
+      if (mode === "agy-load-saja") {
+        kirimTeksChunk("agent_message_chunk", "LAMA", sid);
+        kirimTeksChunk("agent_message_chunk", "LAMA", sid);
+      }
+      balas({ result: { configOptions: buatConfigOptionsAgy() } });
+      return;
+    }
+    balas({ error: { code: -32601, message: "Method not found" } });
+    return;
+  }
+
   if (method === "session/set_config_option") {
     if (mode === "pilih-model-gagal") {
       balas({ error: { code: -32000, message: "model ditolak agent" } });
@@ -580,7 +775,7 @@ function tanganiRequest(msg: Record<string, unknown>, method: string): void {
       balas({ result: { sessionId: "s1", configOptions: [] } });
       return;
     }
-    if (mode === "agy-tools") {
+    if (mode === "agy-tools" || mode === "agy-resume" || mode === "agy-load-saja") {
       riwayatConfig.push(`${configId}=${value}`);
       if (configId === "model") agyModel = value;
       else if (configId === "thought_level") agyThought = value;

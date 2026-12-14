@@ -728,36 +728,98 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
     try {
       // 1. Pilih sesi: pakai proses hidup bila resume cocok.
       const resumeId = input.resumeSessionId;
-      let notice: string | undefined;
+      let notice: { text: string; level: "info" | "warn" } | undefined;
       let catatanModel: string | undefined;
       let catatanEffort: string | undefined;
+      let teksPrompt = input.prompt;
       if (resumeId !== undefined) {
         const ada = sesiMap.get(resumeId);
         if (ada !== undefined && ada.hidup) {
           sesi = ada;
           sid = resumeId;
-        } else {
-          notice = "Sesi agent sebelumnya sudah berhenti; konteks percakapan dimulai ulang.";
         }
       }
 
-      let teksPrompt = input.prompt;
-      if (sesi === undefined) {
-        sesi = buatKlien(input);
-        await sesi.client.initialize();
-        const caps = sesi.client.capabilities();
+      let sesiSiap: Sesi | undefined = sesi;
+      let sesiSementara: Sesi | undefined;
+      if (sesiSiap === undefined && resumeId !== undefined) {
+        const kandidat = buatKlien(input);
+        sesi = kandidat;
+        await kandidat.client.initialize();
+        const caps = kandidat.client.capabilities();
+        const opsiSesi = {
+          mcpServers: mcpUntukAcp(input, caps.mcpHttp),
+          ...(caps.systemPromptAppend ? { systemPromptAppend: appendUntukAcp(input) } : {}),
+        };
+
+        let hasilResume: { configOptions: unknown[] } | undefined;
+        let gagalResume = false;
+        if (caps.resume && resumeId !== "") {
+          try {
+            hasilResume = await kandidat.client.resumeSession(resumeId, input.cwd, opsiSesi);
+          } catch (error) {
+            if (error instanceof AcpError && error.needsAuth) throw error;
+            gagalResume = true;
+          }
+        }
+        if (hasilResume === undefined && caps.load && resumeId !== "") {
+          try {
+            hasilResume = await kandidat.client.loadSession(resumeId, input.cwd, opsiSesi);
+          } catch (error) {
+            if (error instanceof AcpError && error.needsAuth) throw error;
+            gagalResume = true;
+          }
+        }
+
+        if (hasilResume !== undefined) {
+          sesiSiap = kandidat;
+          sid = resumeId;
+          if (hasilResume.configOptions.length > 0) {
+            perbaruiConfigOptions(kandidat, hasilResume.configOptions);
+          }
+          sesiMap.set(sid, kandidat);
+          notice = { text: "Melanjutkan sesi agent sebelumnya.", level: "info" };
+        } else {
+          notice = {
+            text: "Sesi agent sebelumnya sudah berhenti; konteks percakapan dimulai ulang.",
+            level: "warn",
+          };
+          if (gagalResume) {
+            kandidat.hidup = false;
+            try {
+              kandidat.client.close();
+            } catch {
+              // Sudah tertutup.
+            }
+            sesi = undefined;
+          } else {
+            sesiSementara = kandidat;
+          }
+        }
+      }
+
+      if (sesiSiap === undefined) {
+        const baruSesi = sesiSementara ?? buatKlien(input);
+        sesi = baruSesi;
+        if (sesiSementara === undefined) {
+          await baruSesi.client.initialize();
+        }
+        const caps = baruSesi.client.capabilities();
         const append = appendUntukAcp(input);
-        const baru = await sesi.client.newSession(input.cwd, {
+        const baru = await baruSesi.client.newSession(input.cwd, {
           mcpServers: mcpUntukAcp(input, caps.mcpHttp),
           ...(caps.systemPromptAppend ? { systemPromptAppend: append } : {}),
         });
+        sesiSiap = baruSesi;
         sid = baru.sessionId;
-        perbaruiConfigOptions(sesi, baru.configOptions);
-        sesiMap.set(sid, sesi);
+        perbaruiConfigOptions(baruSesi, baru.configOptions);
+        sesiMap.set(sid, baruSesi);
         if (!caps.systemPromptAppend && append !== "") {
           teksPrompt = `${append}\n\n${input.prompt}`;
         }
       }
+
+      sesi = sesiSiap;
 
       const modelDiminta = input.provider.model;
       if (modelDiminta !== undefined && modelDiminta !== "" && modelDiminta !== sesi.model) {
@@ -779,7 +841,7 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
         sessionId: sid,
         ...(sesi.model !== undefined ? { model: sesi.model } : {}),
       });
-      if (notice !== undefined) push({ type: "notice", text: notice, level: "warn" });
+      if (notice !== undefined) push({ type: "notice", text: notice.text, level: notice.level });
       if (catatanModel !== undefined) push({ type: "notice", text: catatanModel, level: "warn" });
       if (catatanEffort !== undefined) push({ type: "notice", text: catatanEffort, level: "warn" });
       if (input.noTools === true) {

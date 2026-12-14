@@ -299,10 +299,18 @@ export class AcpClient {
     return { protocolVersion, authMethods, agentCapabilities };
   }
 
-  /** Kemampuan agent dari balasan `initialize` terakhir; keduanya false sebelum initialize. */
-  capabilities(): { mcpHttp: boolean; systemPromptAppend: boolean } {
+  /** Kemampuan agent dari balasan `initialize` terakhir; semua false sebelum initialize. */
+  capabilities(): {
+    mcpHttp: boolean;
+    systemPromptAppend: boolean;
+    resume: boolean;
+    load: boolean;
+  } {
     const mcpCaps = isRecord(this.agentCapabilities.mcpCapabilities)
       ? this.agentCapabilities.mcpCapabilities
+      : undefined;
+    const sessionCaps = isRecord(this.agentCapabilities.sessionCapabilities)
+      ? this.agentCapabilities.sessionCapabilities
       : undefined;
     const meta = isRecord(this.agentCapabilities._meta)
       ? this.agentCapabilities._meta
@@ -313,14 +321,18 @@ export class AcpClient {
     return {
       mcpHttp: mcpCaps?.http === true,
       systemPromptAppend: systemPrompt?.append === true,
+      resume: sessionCaps !== undefined && isRecord(sessionCaps.resume),
+      load: this.agentCapabilities.loadSession === true,
     };
   }
 
-  async newSession(
+  private buatParamsSesi(
     cwd: string,
     opsi?: AcpNewSessionOptions,
-  ): Promise<{ sessionId: string; configOptions: unknown[] }> {
+    sessionId?: string,
+  ): Record<string, unknown> {
     const params: Record<string, unknown> = {
+      ...(sessionId !== undefined ? { sessionId } : {}),
       cwd,
       mcpServers: opsi?.mcpServers ?? [],
     };
@@ -329,7 +341,18 @@ export class AcpClient {
         antigravity: { systemPrompt: { append: opsi.systemPromptAppend } },
       };
     }
-    const result = await this.request("session/new", params, this.requestTimeoutMs);
+    return params;
+  }
+
+  async newSession(
+    cwd: string,
+    opsi?: AcpNewSessionOptions,
+  ): Promise<{ sessionId: string; configOptions: unknown[] }> {
+    const result = await this.request(
+      "session/new",
+      this.buatParamsSesi(cwd, opsi),
+      this.requestTimeoutMs,
+    );
     const record = isRecord(result) ? result : {};
     const sessionId = typeof record.sessionId === "string" ? record.sessionId : "";
     if (sessionId === "") {
@@ -337,6 +360,36 @@ export class AcpClient {
     }
     const configOptions = Array.isArray(record.configOptions) ? record.configOptions : [];
     return { sessionId, configOptions };
+  }
+
+  async resumeSession(
+    sessionId: string,
+    cwd: string,
+    opsi?: AcpNewSessionOptions,
+  ): Promise<{ configOptions: unknown[] }> {
+    const result = await this.request(
+      "session/resume",
+      this.buatParamsSesi(cwd, opsi, sessionId),
+      this.requestTimeoutMs,
+    );
+    const record = isRecord(result) ? result : {};
+    const configOptions = Array.isArray(record.configOptions) ? record.configOptions : [];
+    return { configOptions };
+  }
+
+  async loadSession(
+    sessionId: string,
+    cwd: string,
+    opsi?: AcpNewSessionOptions,
+  ): Promise<{ configOptions: unknown[] }> {
+    const result = await this.request(
+      "session/load",
+      this.buatParamsSesi(cwd, opsi, sessionId),
+      this.requestTimeoutMs,
+    );
+    const record = isRecord(result) ? result : {};
+    const configOptions = Array.isArray(record.configOptions) ? record.configOptions : [];
+    return { configOptions };
   }
 
   /** Ubah satu opsi sesi (mis. `model`); mengembalikan daftar `configOptions` terbaru. */

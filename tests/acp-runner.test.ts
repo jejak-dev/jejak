@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { spawnTransport, type AcpTransport } from "../src/server/acp/acp-client";
 import type { AcpAgentDef } from "../src/server/acp/agent-defs";
 import {
@@ -28,6 +31,7 @@ const DEF: AcpAgentDef = {
 };
 
 const runnerAktif: AcpRunner[] = [];
+const dirSementara: string[] = [];
 
 function buatRunner(deps?: AcpRunnerDeps): AcpRunner {
   const runner = createAcpRunner(DEF, deps);
@@ -35,8 +39,17 @@ function buatRunner(deps?: AcpRunnerDeps): AcpRunner {
   return runner;
 }
 
+function buatPathState(): string {
+  const dir = mkdtempSync(join(tmpdir(), "jejak-acp-resume-"));
+  dirSementara.push(dir);
+  return join(dir, "state.json");
+}
+
 afterEach(() => {
   for (const runner of runnerAktif.splice(0, runnerAktif.length)) runner.dispose();
+  for (const dir of dirSementara.splice(0, dirSementara.length)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function depsUntuk(mode: string, tambahan?: Partial<AcpRunnerDeps>): AcpRunnerDeps {
@@ -1021,5 +1034,282 @@ describe("AcpRunner MCP dan system prompt append", () => {
       }),
     );
     expect(teksDari(g2)).toBe("prompt:lanjut langkah berikutnya");
+  });
+});
+
+describe("AcpRunner resume dan load sesi antar proses", () => {
+  const teksDari = (events: AgentEvent[]): string =>
+    hanya(events, "text")
+      .map((e) => e.text)
+      .join("");
+
+  test("release lalu giliran dengan id lama pada agy-resume melanjutkan sesi lewat session/resume", async () => {
+    const statePath = buatPathState();
+    const runner = buatRunner({
+      env: { FAKE_ACP_MODE: "agy-resume", FAKE_ACP_STATE: statePath },
+    });
+
+    const g1 = await kumpulkan(runner, masukan({ prompt: "pertama" }));
+    const sid = hanya(g1, "session")[0]?.sessionId;
+    expect(sid).toBeDefined();
+    expect(teksDari(g1)).toBe("riwayat:0");
+
+    runner.release(sid ?? "");
+
+    const g2 = await kumpulkan(
+      runner,
+      masukan({
+        resumeSessionId: sid,
+        prompt: "kedua",
+        provider: { profileId: "palsu", model: "claude-sonnet-5-5" },
+        effort: "max",
+      }),
+    );
+    expect(hanya(g2, "session")[0]?.sessionId).toBe(sid);
+    expect(hanya(g2, "session")[0]?.model).toBe("claude-sonnet-5-5");
+    expect(hanya(g2, "notice")).toContainEqual({
+      type: "notice",
+      text: "Melanjutkan sesi agent sebelumnya.",
+      level: "info",
+    });
+    expect(teksDari(g2)).toBe("riwayat:1");
+
+    const state = JSON.parse(readFileSync(statePath, "utf8")) as { panggilan: string[] };
+    expect(state.panggilan).toEqual(["session/new", "session/resume"]);
+  });
+
+  test("mode agy-load-saja memakai session/load dan menyaring replay LAMA dari timeline", async () => {
+    const statePath = buatPathState();
+    const runner = buatRunner({
+      env: { FAKE_ACP_MODE: "agy-load-saja", FAKE_ACP_STATE: statePath },
+    });
+
+    const g1 = await kumpulkan(runner, masukan({ prompt: "pertama" }));
+    const sid = hanya(g1, "session")[0]?.sessionId;
+    expect(sid).toBeDefined();
+    expect(teksDari(g1)).toBe("riwayat:0");
+
+    runner.release(sid ?? "");
+
+    const g2 = await kumpulkan(runner, masukan({ resumeSessionId: sid, prompt: "kedua" }));
+    expect(hanya(g2, "session")[0]?.sessionId).toBe(sid);
+    expect(hanya(g2, "notice")).toContainEqual({
+      type: "notice",
+      text: "Melanjutkan sesi agent sebelumnya.",
+      level: "info",
+    });
+    expect(teksDari(g2)).toBe("riwayat:1");
+    expect(JSON.stringify(g2)).not.toContain("LAMA");
+
+    const state = JSON.parse(readFileSync(statePath, "utf8")) as { panggilan: string[] };
+    expect(state.panggilan).toEqual(["session/new", "session/load"]);
+  });
+
+  test("resume id tak dikenal jatuh ke sesi baru dengan notice warn lama dan sid baru", async () => {
+    const statePath = buatPathState();
+    const runner = buatRunner({
+      env: { FAKE_ACP_MODE: "agy-resume", FAKE_ACP_STATE: statePath },
+    });
+
+    const events = await kumpulkan(
+      runner,
+      masukan({ resumeSessionId: "s-tidak-ada", prompt: "halo lagi" }),
+    );
+    const sidBaru = hanya(events, "session")[0]?.sessionId;
+    expect(sidBaru).toBeDefined();
+    expect(sidBaru).not.toBe("s-tidak-ada");
+    expect(hanya(events, "notice")).toContainEqual({
+      type: "notice",
+      text: "Sesi agent sebelumnya sudah berhenti; konteks percakapan dimulai ulang.",
+      level: "warn",
+    });
+    expect(teksDari(events)).toBe("riwayat:0");
+  });
+
+  test("resume mengirim mcpServers yang sama dengan sesi baru tanpa menggema token", async () => {
+    const statePath = buatPathState();
+    const runner = buatRunner({
+      env: { FAKE_ACP_MODE: "agy-resume", FAKE_ACP_STATE: statePath },
+    });
+    const tokenRahasia = "TOKEN_RESUME_RAHASIA_999";
+    const opsiInput: Partial<RunInput> = {
+      memory: memoryPalsu({ token: tokenRahasia }),
+      mcpServers: [
+        { name: "ext-stdio", transport: "stdio", command: "bun", args: ["a.ts"], env: {} },
+        {
+          name: "ext-http",
+          transport: "http",
+          url: "http://127.0.0.1:4999/mcp",
+          headers: {},
+        },
+      ],
+    };
+
+    const g1 = await kumpulkan(runner, masukan({ ...opsiInput, prompt: "awal" }));
+    const sid = hanya(g1, "session")[0]?.sessionId ?? "";
+    expect(sid).not.toBe("");
+    runner.release(sid);
+
+    const g2 = await kumpulkan(
+      runner,
+      masukan({ ...opsiInput, resumeSessionId: sid, prompt: "lanjut" }),
+    );
+    expect(hanya(g2, "session")[0]?.sessionId).toBe(sid);
+
+    const mentahState = readFileSync(statePath, "utf8");
+    expect(mentahState).not.toContain(tokenRahasia);
+    expect(JSON.stringify(g1)).not.toContain(tokenRahasia);
+    expect(JSON.stringify(g2)).not.toContain(tokenRahasia);
+
+    const state = JSON.parse(mentahState) as {
+      sesi: Record<
+        string,
+        {
+          mcpNew?: Array<{ name: string; type: string; target: string; hasAuth: boolean }>;
+          mcpResume?: Array<{ name: string; type: string; target: string; hasAuth: boolean }>;
+        }
+      >;
+    };
+    const entri = state.sesi[sid];
+    expect(entri?.mcpNew).toEqual([
+      { name: "jejak-memory", type: "http", target: "http://127.0.0.1:4123/mcp", hasAuth: true },
+      { name: "ext-stdio", type: "stdio", target: "bun a.ts", hasAuth: false },
+      { name: "ext-http", type: "http", target: "http://127.0.0.1:4999/mcp", hasAuth: false },
+    ]);
+    expect(entri?.mcpResume).toEqual(entri?.mcpNew);
+  });
+
+  test("needsAuth saat session/resume melempar galat login tanpa jatuh ke session/new", async () => {
+    const metode: string[] = [];
+    let ditutup = 0;
+    const buatTransport = (): AcpTransport => {
+      let onData: ((chunk: string) => void) | undefined;
+      const kirim = (pesan: Record<string, unknown>): void => {
+        queueMicrotask(() => onData?.(`${JSON.stringify(pesan)}\n`));
+      };
+      return {
+        write: (line: string): void => {
+          const msg = JSON.parse(line) as Record<string, unknown>;
+          const id = msg.id;
+          const method = String(msg.method ?? "");
+          metode.push(method);
+          if (method === "initialize") {
+            kirim({
+              jsonrpc: "2.0",
+              id,
+              result: {
+                protocolVersion: 1,
+                authMethods: [],
+                agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
+              },
+            });
+          } else if (method === "session/resume") {
+            kirim({
+              jsonrpc: "2.0",
+              id,
+              error: { code: -32000, message: "Authentication required" },
+            });
+          }
+        },
+        onData: (cb) => {
+          onData = cb;
+        },
+        onExit: () => {},
+        kill: () => {
+          ditutup += 1;
+        },
+      };
+    };
+
+    const runner = buatRunner({ spawnTransport: buatTransport });
+    const events = await kumpulkan(runner, masukan({ resumeSessionId: "s-auth" }));
+
+    expect(hanya(events, "error")[0]?.message).toContain(DEF.loginHint);
+    expect(hanya(events, "result")).toHaveLength(0);
+    expect(metode).toEqual(["initialize", "session/resume"]);
+    expect(ditutup).toBe(1);
+  });
+
+  test("gagal session/resume jatuh ke session/load tanpa menyisipkan append di depan prompt", async () => {
+    const promptDiterima: string[] = [];
+    const buatTransport = (): AcpTransport => {
+      let onData: ((chunk: string) => void) | undefined;
+      const kirim = (pesan: Record<string, unknown>): void => {
+        queueMicrotask(() => onData?.(`${JSON.stringify(pesan)}\n`));
+      };
+      return {
+        write: (line: string): void => {
+          const msg = JSON.parse(line) as Record<string, unknown>;
+          const id = msg.id;
+          const method = String(msg.method ?? "");
+          if (method === "initialize") {
+            kirim({
+              jsonrpc: "2.0",
+              id,
+              result: {
+                protocolVersion: 1,
+                authMethods: [],
+                agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
+              },
+            });
+          } else if (method === "session/resume") {
+            kirim({
+              jsonrpc: "2.0",
+              id,
+              error: { code: -32603, message: "resume gagal sementara" },
+            });
+          } else if (method === "session/load") {
+            kirim({
+              jsonrpc: "2.0",
+              method: "session/update",
+              params: {
+                sessionId: "s-cadangan",
+                update: {
+                  sessionUpdate: "agent_message_chunk",
+                  content: { type: "text", text: "LAMA" },
+                },
+              },
+            });
+            kirim({ jsonrpc: "2.0", id, result: {} });
+          } else if (method === "session/prompt") {
+            const params = msg.params as { prompt?: Array<{ text?: string }> };
+            promptDiterima.push(params.prompt?.map((p) => p.text ?? "").join("") ?? "");
+            kirim({
+              jsonrpc: "2.0",
+              method: "session/update",
+              params: {
+                sessionId: "s-cadangan",
+                update: {
+                  sessionUpdate: "agent_message_chunk",
+                  content: { type: "text", text: "ok-load" },
+                },
+              },
+            });
+            kirim({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
+          }
+        },
+        onData: (cb) => {
+          onData = cb;
+        },
+        onExit: () => {},
+        kill: () => {},
+      };
+    };
+
+    const runner = buatRunner({ spawnTransport: buatTransport });
+    const events = await kumpulkan(
+      runner,
+      masukan({ resumeSessionId: "s-cadangan", prompt: "lanjut saja" }),
+    );
+
+    expect(hanya(events, "session")[0]?.sessionId).toBe("s-cadangan");
+    expect(hanya(events, "notice")).toContainEqual({
+      type: "notice",
+      text: "Melanjutkan sesi agent sebelumnya.",
+      level: "info",
+    });
+    expect(teksDari(events)).toBe("ok-load");
+    expect(JSON.stringify(events)).not.toContain("LAMA");
+    expect(promptDiterima).toEqual(["lanjut saja"]);
   });
 });

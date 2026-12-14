@@ -267,11 +267,16 @@ describe("AcpClient dengan transport palsu", () => {
     client.close();
   });
 
-  test("capabilities sebelum dan sesudah initialize membaca mcpHttp dan systemPromptAppend", async () => {
+  test("capabilities sebelum dan sesudah initialize membaca mcpHttp, systemPromptAppend, resume, dan load", async () => {
     const { transport, kirim } = transportPalsu();
     const client = new AcpClient(transport);
 
-    expect(client.capabilities()).toEqual({ mcpHttp: false, systemPromptAppend: false });
+    expect(client.capabilities()).toEqual({
+      mcpHttp: false,
+      systemPromptAppend: false,
+      resume: false,
+      load: false,
+    });
 
     const p1 = client.initialize();
     kirim(
@@ -282,6 +287,8 @@ describe("AcpClient dengan transport palsu", () => {
           protocolVersion: 1,
           authMethods: [],
           agentCapabilities: {
+            loadSession: true,
+            sessionCapabilities: { resume: {} },
             mcpCapabilities: { http: true },
             _meta: { antigravity: { systemPrompt: { append: true } } },
           },
@@ -289,7 +296,12 @@ describe("AcpClient dengan transport palsu", () => {
       })}\n`,
     );
     await p1;
-    expect(client.capabilities()).toEqual({ mcpHttp: true, systemPromptAppend: true });
+    expect(client.capabilities()).toEqual({
+      mcpHttp: true,
+      systemPromptAppend: true,
+      resume: true,
+      load: true,
+    });
 
     const p2 = client.initialize();
     kirim(
@@ -299,12 +311,95 @@ describe("AcpClient dengan transport palsu", () => {
         result: {
           protocolVersion: 1,
           authMethods: [],
-          agentCapabilities: { mcpCapabilities: { http: false } },
+          agentCapabilities: {
+            loadSession: false,
+            sessionCapabilities: { resume: true },
+            mcpCapabilities: { http: false },
+          },
         },
       })}\n`,
     );
     await p2;
-    expect(client.capabilities()).toEqual({ mcpHttp: false, systemPromptAppend: false });
+    expect(client.capabilities()).toEqual({
+      mcpHttp: false,
+      systemPromptAppend: false,
+      resume: false,
+      load: false,
+    });
+
+    client.close();
+  });
+
+  test("resumeSession dan loadSession mengirim params lengkap dan mem-parse configOptions", async () => {
+    const { transport, ditulis, kirim } = transportPalsu();
+    const client = new AcpClient(transport);
+
+    const mcpServers: AcpMcpServer[] = [
+      {
+        type: "http",
+        name: "jejak-memory",
+        url: "http://127.0.0.1:9999/mcp",
+        headers: [{ name: "Authorization", value: "Bearer rahasia-uji" }],
+      },
+    ];
+
+    const p1 = client.resumeSession("s-lama", "/tmp/ws", {
+      mcpServers,
+      systemPromptAppend: "instruksi tambahan",
+    });
+    kirim('{"jsonrpc":"2.0","id":1,"result":{"configOptions":[{"id":"model"}]}}\n');
+    expect(await p1).toEqual({ configOptions: [{ id: "model" }] });
+
+    const req1 = JSON.parse(ditulis[0] ?? "") as Record<string, unknown>;
+    expect(req1.method).toBe("session/resume");
+    expect(req1.params).toEqual({
+      sessionId: "s-lama",
+      cwd: "/tmp/ws",
+      mcpServers,
+      _meta: { antigravity: { systemPrompt: { append: "instruksi tambahan" } } },
+    });
+
+    const p2 = client.resumeSession("s-lama", "/tmp/ws");
+    kirim('{"jsonrpc":"2.0","id":2,"result":{}}\n');
+    expect(await p2).toEqual({ configOptions: [] });
+
+    const req2 = JSON.parse(ditulis[1] ?? "") as Record<string, unknown>;
+    expect(req2.params).toEqual({ sessionId: "s-lama", cwd: "/tmp/ws", mcpServers: [] });
+    expect("_meta" in (req2.params as Record<string, unknown>)).toBe(false);
+
+    const p3 = client.loadSession("s-lama", "/tmp/ws", {
+      mcpServers,
+      systemPromptAppend: "instruksi load",
+    });
+    kirim('{"jsonrpc":"2.0","id":3,"result":{"configOptions":[{"id":"thought_level"}]}}\n');
+    expect(await p3).toEqual({ configOptions: [{ id: "thought_level" }] });
+
+    const req3 = JSON.parse(ditulis[2] ?? "") as Record<string, unknown>;
+    expect(req3.method).toBe("session/load");
+    expect(req3.params).toEqual({
+      sessionId: "s-lama",
+      cwd: "/tmp/ws",
+      mcpServers,
+      _meta: { antigravity: { systemPrompt: { append: "instruksi load" } } },
+    });
+
+    const p4 = client.loadSession("s-lama", "/tmp/ws", { systemPromptAppend: "" });
+    kirim('{"jsonrpc":"2.0","id":4,"result":{}}\n');
+    expect(await p4).toEqual({ configOptions: [] });
+
+    const req4 = JSON.parse(ditulis[3] ?? "") as Record<string, unknown>;
+    expect(req4.params).toEqual({ sessionId: "s-lama", cwd: "/tmp/ws", mcpServers: [] });
+    expect("_meta" in (req4.params as Record<string, unknown>)).toBe(false);
+
+    client.close();
+  });
+
+  test("resumeSession dan loadSession mematuhi requestTimeoutMs", async () => {
+    const { transport } = transportPalsu();
+    const client = new AcpClient(transport, { requestTimeoutMs: 50 });
+
+    await expect(client.resumeSession("s1", "/tmp/ws")).rejects.toThrow("batas waktu");
+    await expect(client.loadSession("s1", "/tmp/ws")).rejects.toThrow("batas waktu");
 
     client.close();
   });
