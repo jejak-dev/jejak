@@ -312,6 +312,10 @@ export function App() {
   const [panelTabRequest, setPanelTabRequest] = useState<
     { tab: PanelTab; nonce: number } | undefined
   >(undefined);
+  // Permintaan lompat ke nomor urut event di timeline (dari tab Laporan).
+  const [jumpRequest, setJumpRequest] = useState<{ seq: number; nonce: number } | undefined>(
+    undefined,
+  );
   // Rencana yang dibuka di tab Rencana; dokumennya tak pernah tampil di chat.
   const [planFocus, setPlanFocus] = useState<string | undefined>(undefined);
   // Id rencana yang panelnya sudah dibuka otomatis; tak dibuka lagi dua kali.
@@ -625,9 +629,19 @@ export function App() {
     setPanelTabRequest((current) => ({ tab: "report", nonce: (current?.nonce ?? 0) + 1 }));
   }, []);
 
-  // Pindah sesi: rencana yang difokuskan tak berlaku untuk sesi lain.
+  // Lompat ke bukti di timeline dari tab Laporan; di layar sempit tutup panel dulu.
+  const onJumpToSeq = useCallback(
+    (seq: number): void => {
+      if (sempit) onPanelOpenChange(false);
+      setJumpRequest((current) => ({ seq, nonce: (current?.nonce ?? 0) + 1 }));
+    },
+    [sempit, onPanelOpenChange],
+  );
+
+  // Pindah sesi: rencana yang difokuskan dan permintaan lompat tak berlaku untuk sesi lain.
   useEffect(() => {
     setPlanFocus(undefined);
+    setJumpRequest(undefined);
   }, [selectedId]);
 
   // Rencana baru yang menunggu keputusan membuka panel Rencana; sekali per id
@@ -1414,6 +1428,7 @@ export function App() {
                   onOpenSession={onSelect}
                   reportCard={reportCard}
                   onOpenReport={openReportTab}
+                  jumpRequest={jumpRequest}
                 />
                 {goalVisible && sessionGoal !== undefined && sessionGoal !== null && (
                   <div class="jk-goal-slot">
@@ -1486,6 +1501,7 @@ export function App() {
                   sessions={sessions}
                   onOpenSession={onSelect}
                   onReport={setReport}
+                  onJumpToSeq={onJumpToSeq}
                 />
               )}
               {panelOpenNow && !sempit && !focusActive && (

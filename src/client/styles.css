@@ -12720,3 +12720,53 @@ h2.jk-md-heading {
   text-decoration: none;
   color: var(--t1);
 }
+
+.jk-report-ask-btn {
+  font-size: 12px;
+}
+
+.jk-report-evidence-link {
+  font-size: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.jk-report-path-link {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--t1);
+  text-align: left;
+}
+
+.jk-report-path-link:hover:not(:disabled) {
+  color: var(--link);
+  text-decoration-color: var(--link);
+}
+
+/* Wadah kartu izin agar sorotan lompat mengikuti sudut kartu. */
+.jk-perm-slot {
+  border-radius: 14px;
+}
+
+@keyframes jk-jump-flash {
+  0%,
+  65% {
+    outline-color: var(--link);
+  }
+  100% {
+    outline-color: transparent;
+  }
+}
+
+/* Offset negatif: wadah grup langkah memakai overflow: hidden yang memotong outline di luar elemen. */
+.jk-jump-flash {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+  animation: jk-jump-flash 1.6s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jk-jump-flash {
+    animation: none;
+  }
+}

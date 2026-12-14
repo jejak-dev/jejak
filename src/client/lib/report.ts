@@ -1,5 +1,7 @@
 import type {
   ActionLevel,
+  ActionRule,
+  Evidence,
   RepoChanges,
   ReportAction,
   SessionReport,
@@ -278,6 +280,70 @@ export function lastTurnChangedFiles(items: readonly TimelineItem[]): boolean {
     }
   }
   return false;
+}
+
+/** Aturan tindakan yang tidak cocok diminta ulang ke agent. */
+export const AGENT_EXCLUDED_RULES: ReadonlySet<ActionRule> = new Set([
+  "anggaran",
+  "riwayat-terpotong",
+  "izin-ditolak",
+  "sandbox-ditolak",
+]);
+
+/** True bila butir belum selesai dan aturannya cocok dikerjakan ulang oleh agent. */
+export function canAskAgent(action: ReportAction): boolean {
+  return !action.done && !AGENT_EXCLUDED_RULES.has(action.rule);
+}
+
+/** Susun prompt untuk meminta agent mengerjakan satu butir tindakan laporan. */
+export function actionAgentPrompt(action: ReportAction): string {
+  const lines = [
+    "Tolong kerjakan butir dari laporan sesi ini:",
+    "",
+    `[${levelLabel(action.level)}] ${action.text}`,
+    "",
+  ];
+  if (action.evidence.length > 0) {
+    lines.push("Bukti:");
+    for (const item of action.evidence) {
+      if (item.path !== undefined && item.path !== "") {
+        const loc =
+          item.repo !== undefined && item.repo !== "" ? `${item.repo}/${item.path}` : item.path;
+        lines.push(`- ${item.label} (${loc})`);
+      } else {
+        lines.push(`- ${item.label}`);
+      }
+    }
+    lines.push("");
+  }
+  lines.push("Setelah selesai, jelaskan singkat apa yang diubah dan jalankan tes yang relevan.");
+  return lines.join("\n");
+}
+
+/** Nomor urut terbesar yang `<= target`; undefined bila tidak ada yang memenuhi. */
+export function nearestSeqTarget(seqs: readonly number[], target: number): number | undefined {
+  let best: number | undefined = undefined;
+  for (const seq of seqs) {
+    if (seq <= target && (best === undefined || seq > best)) {
+      best = seq;
+    }
+  }
+  return best;
+}
+
+/** Tujuan lompat dari satu bukti: nomor urut event didahulukan, lalu berkas. */
+export function evidenceTarget(
+  e: Evidence,
+): { kind: "seq"; seq: number } | { kind: "file"; path: string; repo?: string } | undefined {
+  if (e.seq !== undefined) {
+    return { kind: "seq", seq: e.seq };
+  }
+  if (e.path !== undefined && e.path !== "") {
+    return e.repo !== undefined && e.repo !== ""
+      ? { kind: "file", path: e.path, repo: e.repo }
+      : { kind: "file", path: e.path };
+  }
+  return undefined;
 }
 
 /** Ringkas laporan sesi menjadi angka-angka kartu di timeline. */

@@ -19,7 +19,7 @@ import { MediaStrip } from "./MediaStrip";
 import { PermissionCard } from "./PermissionCard";
 import { ReportCardView } from "./ReportCard";
 import { TeamItemView } from "./TeamItem";
-import type { ReportCardData } from "../lib/report";
+import { nearestSeqTarget, type ReportCardData } from "../lib/report";
 
 export interface TimelineProps {
   items: TimelineItem[];
@@ -53,11 +53,14 @@ export interface TimelineProps {
   reportCard?: ReportCardData;
   /** Buka tab Laporan di panel. */
   onOpenReport?: () => void;
+  /** Permintaan lompat dan sorot item terdekat dengan seq <= target. */
+  jumpRequest?: { seq: number; nonce: number };
 }
 
 const MAX_INPUT_CHARS = 2000;
 const MAX_OUTPUT_CHARS = 20000;
 const PIN_THRESHOLD_PX = 80;
+const JUMP_FLASH_MS = 1600;
 
 function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
@@ -211,7 +214,11 @@ export function UserItem({
 }: UserItemProps) {
   if (item.auto === "goal") {
     return (
-      <div class="jk-goal-auto" title="Pesan lanjutan otomatis mode Goal">
+      <div
+        class="jk-goal-auto"
+        title="Pesan lanjutan otomatis mode Goal"
+        {...(item.seq === undefined ? {} : { "data-seq": item.seq })}
+      >
         <Icon name="target" />
         <span>
           Melanjutkan tujuan
@@ -224,7 +231,7 @@ export function UserItem({
   const parsed = splitAttachments(item.text);
   const seq = item.seq;
   return (
-    <div class="jk-user">
+    <div class="jk-user" {...(seq === undefined ? {} : { "data-seq": seq })}>
       {parsed.body}
       {parsed.files.length > 0 && (
         <div class="jk-user-atts">
@@ -309,6 +316,7 @@ export function Timeline({
   onOpenSession,
   reportCard,
   onOpenReport,
+  jumpRequest,
 }: TimelineProps) {
   // Sesi sudah berhenti (gagal, selesai, server restart): izin yang masih "menunggu"
   // tidak bisa diputuskan lagi, jadi tampilkan sebagai dihentikan.
@@ -338,6 +346,62 @@ export function Timeline({
   const streamingNow = lastItem?.kind === "text" && lastItem.streaming === true;
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [pinned, setPinned] = useState(true);
+  const jumpFlashRef = useRef<{ el: HTMLElement; timer: ReturnType<typeof setTimeout> } | undefined>(
+    undefined,
+  );
+
+  const clearJumpFlash = (): void => {
+    const active = jumpFlashRef.current;
+    if (active === undefined) return;
+    clearTimeout(active.timer);
+    active.el.classList.remove("jk-jump-flash");
+    jumpFlashRef.current = undefined;
+  };
+
+  useEffect(() => clearJumpFlash, []);
+
+  // Lompat ke item terdekat dengan seq <= target; buka leluhur <details> agar terlihat.
+  useEffect(() => {
+    if (jumpRequest === undefined) return;
+    const root = scrollRef.current;
+    if (root === null) return;
+    const bySeq = new Map<number, HTMLElement>();
+    const seqs: number[] = [];
+    for (const element of root.querySelectorAll<HTMLElement>("[data-seq]")) {
+      const raw = element.dataset.seq;
+      if (raw === undefined || raw === "") continue;
+      const value = Number(raw);
+      if (!Number.isFinite(value)) continue;
+      seqs.push(value);
+      bySeq.set(value, element);
+    }
+    const matched = nearestSeqTarget(seqs, jumpRequest.seq);
+    if (matched === undefined) return;
+    const target = bySeq.get(matched);
+    if (target === undefined) return;
+
+    let parent: HTMLElement | null = target.parentElement;
+    while (parent !== null && parent !== root) {
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
+      parent = parent.parentElement;
+    }
+
+    setPinned(false);
+    target.scrollIntoView({ block: "center" });
+
+    clearJumpFlash();
+    void target.offsetWidth;
+    target.classList.add("jk-jump-flash");
+    const timer = setTimeout(() => {
+      target.classList.remove("jk-jump-flash");
+      if (jumpFlashRef.current?.el === target) {
+        jumpFlashRef.current = undefined;
+      }
+    }, JUMP_FLASH_MS);
+    jumpFlashRef.current = { el: target, timer };
+    // Efek sengaja hanya bergantung pada nonce permintaan lompat.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpRequest?.nonce]);
 
   // Mundur percakapan: tombol kecil di pesan pengguna, konfirmasi dua langkah.
   const [confirmSeq, setConfirmSeq] = useState<number | undefined>(undefined);
@@ -456,7 +520,11 @@ export function Timeline({
               // Pembuatan anak tim memakai kartu ringkas bergaya kartu rencana.
               if (isSpawnToolName(item.name)) {
                 return (
-                  <div key={index} style={depthStyle(item.depth)}>
+                  <div
+                    key={index}
+                    style={depthStyle(item.depth)}
+                    {...(item.seq === undefined ? {} : { "data-seq": item.seq })}
+                  >
                     <TeamItemView item={item} onOpenSession={onOpenSession} />
                   </div>
                 );
@@ -470,6 +538,7 @@ export function Timeline({
                   class={`jk-step${hasDescription(view) ? " jk-step-has-desc" : ""}`}
                   key={index}
                   style={depthStyle(item.depth)}
+                  {...(item.seq === undefined ? {} : { "data-seq": item.seq })}
                 >
                   <summary>
                     <span class="jk-chev">
@@ -627,14 +696,19 @@ export function Timeline({
 
               case "permission":
                 return (
-                  <PermissionCard
+                  <div
                     key={item.id}
-                    item={item}
-                    cwd={cwd}
-                    onDecide={onDecide}
-                    onOpenPlan={onOpenPlan}
-                    resumable={resumableIds.has(item.id)}
-                  />
+                    class="jk-perm-slot"
+                    {...(item.seq === undefined ? {} : { "data-seq": item.seq })}
+                  >
+                    <PermissionCard
+                      item={item}
+                      cwd={cwd}
+                      onDecide={onDecide}
+                      onOpenPlan={onOpenPlan}
+                      resumable={resumableIds.has(item.id)}
+                    />
+                  </div>
                 );
 
               case "error":
