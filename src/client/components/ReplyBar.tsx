@@ -18,6 +18,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { DictationButton } from "./DictationButton";
 import { Dropdown, type DropdownSection } from "./Dropdown";
 import { effortChoice, effortSubmenu, modelChipDetail, type EffortChoice } from "../lib/effort";
+import { agyModelLabel, effortUntukMesin, engineEffortSubmenu } from "../lib/engine";
 import { mergeMention, folderMention } from "../lib/file-mention";
 import { asideDraft, quoteMarkdown, withQuote } from "../lib/selection";
 import type { SelectionAction } from "./SelectionToolbar";
@@ -491,11 +492,36 @@ export function ReplyBar({
       "",
     ) ?? "";
 
+  const harness = session.harness;
+  const isHarness = harness !== undefined;
+  const [harnessModels, setHarnessModels] = useState<{ value: string; name: string }[]>([]);
+
+  useEffect(() => {
+    if (harness === undefined) {
+      setHarnessModels([]);
+      return;
+    }
+    let active = true;
+    void (async () => {
+      try {
+        const result = await api.getAcpAgentModels(harness);
+        if (active) setHarnessModels(result.models);
+      } catch {
+        if (active) setHarnessModels([]);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [api, sessionId, harness]);
+
   const profiles = registry?.profiles ?? [];
   const currentProfile = profiles.find((profile) => profile.id === session.profileId);
   const modelList = currentProfile?.models ?? [];
   const modelId = session.model ?? "";
-  const modelLabel = modelList.find((entry) => entry.id === modelId)?.label ?? (modelId || "Model bawaan");
+  const modelLabel = isHarness
+    ? agyModelLabel(harnessModels, session.model)
+    : (modelList.find((entry) => entry.id === modelId)?.label ?? (modelId || "Model bawaan"));
 
   const changeProvider = async (selection: { profileId?: string; model?: string }): Promise<void> => {
     setError(undefined);
@@ -517,17 +543,16 @@ export function ReplyBar({
     }
   };
 
-  // Agent eksternal tak mengenal opsi upaya.
   const effort = effortChoice(session.effort);
-  const effortMenu =
-    session.harness === undefined
-      ? effortSubmenu(effort, (next) => void changeEffort(next))
-      : undefined;
+  const effortMenu = isHarness
+    ? engineEffortSubmenu(effort, (next) => void changeEffort(next))
+    : effortSubmenu(effort, (next) => void changeEffort(next));
 
   const [sandboxState, setSandboxState] = useState<SandboxState | undefined>(undefined);
 
   // Status sandbox hanya untuk menampilkan pilihan; galat/503 berarti pilihan disembunyikan.
   useEffect(() => {
+    if (isHarness) return;
     let active = true;
     void (async () => {
       try {
@@ -540,7 +565,7 @@ export function ReplyBar({
     return () => {
       active = false;
     };
-  }, [api]);
+  }, [api, isHarness]);
 
   const sandboxMode: SandboxMode | undefined =
     sandboxState === undefined ? undefined : (session.sandbox ?? sandboxState.config.mode);
@@ -556,22 +581,42 @@ export function ReplyBar({
   };
 
   const modelSections: DropdownSection[] = [];
-  if (modelList.length > 1) {
-    modelSections.push({
-      title: "Model",
-      options: modelList.map((entry) => ({ value: entry.id, label: entry.label ?? entry.id })),
-      value: modelId,
-      onSelect: (value) => void changeProvider({ profileId: session.profileId, model: value }),
-    });
+  if (isHarness) {
+    if (harnessModels.length > 0) {
+      modelSections.push({
+        title: "Model",
+        options: [
+          { value: "", label: "Model bawaan agent" },
+          ...harnessModels.map((entry) => ({
+            value: entry.value,
+            label: entry.name !== "" ? entry.name : entry.value,
+          })),
+        ],
+        value: modelId,
+        onSelect: (value) => void changeProvider({ model: value }),
+      });
+    }
+  } else {
+    if (modelList.length > 1) {
+      modelSections.push({
+        title: "Model",
+        options: modelList.map((entry) => ({ value: entry.id, label: entry.label ?? entry.id })),
+        value: modelId,
+        onSelect: (value) => void changeProvider({ profileId: session.profileId, model: value }),
+      });
+    }
+    if (profiles.length > 1) {
+      modelSections.push({
+        title: "Provider",
+        options: profiles.map((profile) => ({ value: profile.id, label: profile.name })),
+        value: session.profileId,
+        onSelect: (value) => void changeProvider({ profileId: value }),
+      });
+    }
   }
-  if (profiles.length > 1) {
-    modelSections.push({
-      title: "Provider",
-      options: profiles.map((profile) => ({ value: profile.id, label: profile.name })),
-      value: session.profileId,
-      onSelect: (value) => void changeProvider({ profileId: value }),
-    });
-  }
+  const visibleModeOptions = isHarness
+    ? MODE_OPTIONS.filter((option) => option.value !== "bypassPermissions")
+    : MODE_OPTIONS;
 
   /** Pertanyaan sampingan (`/btw`): dijawab dari salinan percakapan. */
   const submitAside = async (question: string): Promise<void> => {
@@ -818,12 +863,18 @@ export function ReplyBar({
             <Dropdown
               label={modelLabel}
               detail={modelChipDetail(
-                profiles.length > 1 ? (currentProfile?.name ?? session.profileId) : undefined,
-                effort,
+                !isHarness && profiles.length > 1
+                  ? (currentProfile?.name ?? session.profileId)
+                  : undefined,
+                isHarness ? effortUntukMesin(effort) : effort,
               )}
               submenu={effortMenu}
-              ariaLabel="Model dan provider sesi"
-              title="Model dan provider sesi; berlaku mulai balasan berikutnya"
+              ariaLabel={isHarness ? "Model sesi" : "Model dan provider sesi"}
+              title={
+                isHarness
+                  ? "Model sesi; berlaku mulai balasan berikutnya"
+                  : "Model dan provider sesi; berlaku mulai balasan berikutnya"
+              }
               sections={modelSections}
               chevron
             />
@@ -837,7 +888,7 @@ export function ReplyBar({
             chevron
             sections={[
               {
-                options: MODE_OPTIONS.map((option) => ({
+                options: visibleModeOptions.map((option) => ({
                   value: option.value,
                   label: option.label,
                   danger: option.value === "bypassPermissions",
@@ -847,36 +898,45 @@ export function ReplyBar({
               },
             ]}
           />
-          {sandboxMode !== undefined && (
-            <Dropdown
-              label={sandboxMode === "mati" ? "Tanpa sandbox" : "Sandbox"}
-              ariaLabel="Sandbox sesi"
-              chevron
-              title={
-                running
-                  ? "Giliran yang sedang berjalan dihentikan lalu dilanjutkan otomatis dengan mode baru"
-                  : "Sandbox sesi"
-              }
-              sections={[
-                {
-                  options: [
-                    {
-                      value: "standar",
-                      label: "Standar",
-                      hint: "Bash dibatasi berkas dan jaringan",
-                    },
-                    {
-                      value: "mati",
-                      label: "Mati",
-                      danger: true,
-                      hint: "Bash tanpa batas; dicatat di Log audit",
-                    },
-                  ],
-                  value: sandboxMode,
-                  onSelect: (value) => void changeSandbox(value as SandboxMode),
-                },
-              ]}
-            />
+          {isHarness ? (
+            <span
+              class="jk-sandbox-na"
+              title="Sandbox Jejak tidak berlaku untuk agent eksternal"
+            >
+              Sandbox Jejak tidak berlaku untuk agent eksternal
+            </span>
+          ) : (
+            sandboxMode !== undefined && (
+              <Dropdown
+                label={sandboxMode === "mati" ? "Tanpa sandbox" : "Sandbox"}
+                ariaLabel="Sandbox sesi"
+                chevron
+                title={
+                  running
+                    ? "Giliran yang sedang berjalan dihentikan lalu dilanjutkan otomatis dengan mode baru"
+                    : "Sandbox sesi"
+                }
+                sections={[
+                  {
+                    options: [
+                      {
+                        value: "standar",
+                        label: "Standar",
+                        hint: "Bash dibatasi berkas dan jaringan",
+                      },
+                      {
+                        value: "mati",
+                        label: "Mati",
+                        danger: true,
+                        hint: "Bash tanpa batas; dicatat di Log audit",
+                      },
+                    ],
+                    value: sandboxMode,
+                    onSelect: (value) => void changeSandbox(value as SandboxMode),
+                  },
+                ]}
+              />
+            )
           )}
           {context !== undefined && (
             <details ref={ctxRef} class={`jk-ctx-pop jk-ctx-${context.level}`}>

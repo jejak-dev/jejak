@@ -734,6 +734,12 @@ export function Timeline({
 
               case "result": {
                 const isLast = index === visibleItems.length - 1;
+                const totalTokens =
+                  item.costUsd === undefined &&
+                  item.estimatedCostUsd === undefined &&
+                  (item.inputTokens !== undefined || item.outputTokens !== undefined)
+                    ? (item.inputTokens ?? 0) + (item.outputTokens ?? 0)
+                    : undefined;
                 return (
                   <Fragment key={index}>
                     <footer class="jk-result" title={resultDetail(item)}>
@@ -745,6 +751,11 @@ export function Timeline({
                       )}
                       {item.costUsd !== undefined && item.estimatedCostUsd === undefined && (
                         <span title="Dihitung SDK dengan tarif Claude, mungkin tidak akurat untuk model lain">SDK {formatCost(item.costUsd)}</span>
+                      )}
+                      {totalTokens !== undefined && (
+                        <span title="Token giliran ini; biaya ditanggung kuota akun agent">
+                          {formatCount(totalTokens)} token
+                        </span>
                       )}
                       {!item.ok && item.error !== undefined && item.error !== CANCELLED_MESSAGE && (
                         <span class="jk-bad">{item.error}</span>

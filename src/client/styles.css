@@ -6751,6 +6751,20 @@ h2.jk-md-heading {
   color: var(--warn);
 }
 
+.jk-harness-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--t2);
+  font: 12px var(--mono);
+  white-space: nowrap;
+  overflow: visible;
+}
+
 /* Layar sempit: judul ambil satu baris penuh, path dan lencana turun ke baris
    berikutnya. Blok ini diletakkan setelah aturan badge dan judul supaya
    menimpanya (> 760px tak berubah). */
@@ -6767,7 +6781,8 @@ h2.jk-md-heading {
   .jk-worktree-badge,
   .jk-secret-badge,
   .jk-budget-badge,
-  .jk-sandbox-badge {
+  .jk-sandbox-badge,
+  .jk-harness-badge {
     flex: none;
     max-width: 100%;
   }
@@ -6775,7 +6790,8 @@ h2.jk-md-heading {
   .jk-worktree-badge span,
   .jk-secret-badge span,
   .jk-budget-badge span,
-  .jk-sandbox-badge span {
+  .jk-sandbox-badge span,
+  .jk-harness-badge span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -6817,7 +6833,8 @@ h2.jk-md-heading {
   .jk-worktree-badge,
   .jk-secret-badge,
   .jk-budget-badge,
-  .jk-sandbox-badge {
+  .jk-sandbox-badge,
+  .jk-harness-badge {
     padding: 1px 6px;
   }
 
@@ -9302,6 +9319,12 @@ h2.jk-md-heading {
 
 .jk-chip-plain {
   padding: 0 8px;
+}
+
+.jk-sandbox-na {
+  padding: 0 6px;
+  color: var(--t3);
+  font-size: 12px;
 }
 
 /* Cincin penggunaan context */

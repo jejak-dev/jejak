@@ -1,5 +1,6 @@
 import type { SessionInfo } from "../../server/sessions/session-manager";
 import { budgetBadge } from "../lib/budget";
+import { harnessBadgeLabel } from "../lib/engine";
 import { showsBypassMarker } from "../lib/permission-mode";
 import { sandboxBadge } from "../lib/sandbox";
 import { secretBadge } from "../lib/secret-badge";
@@ -22,11 +23,12 @@ export interface TopbarProps {
   secretBadge?: { label: string; title: string; ariaLabel?: string };
   budgetBadge?: { label: string; title: string; tone: "warn" | "bad" };
   sandboxBadge?: { label: string; title: string; tone: "warn" };
+  harnessBadge?: { label: string; title: string };
   panel?: { open: boolean; onToggle: () => void };
   error?: string;
 }
 
-export function Topbar({ onMenu, mobile, onBack, title, subtitle, subtitleTitle, state, bypass, badge, secretBadge, budgetBadge, sandboxBadge: sandbox, panel, error }: TopbarProps) {
+export function Topbar({ onMenu, mobile, onBack, title, subtitle, subtitleTitle, state, bypass, badge, secretBadge, budgetBadge, sandboxBadge: sandbox, harnessBadge, panel, error }: TopbarProps) {
   return (
     <header class="jk-top">
       {mobile === true ? (
@@ -87,6 +89,15 @@ export function Topbar({ onMenu, mobile, onBack, title, subtitle, subtitleTitle,
           >
             <Icon name="shield" />
             <span>{sandbox.label}</span>
+          </span>
+        )}
+        {harnessBadge !== undefined && (
+          <span
+            class="jk-harness-badge"
+            title={harnessBadge.title}
+            aria-label={harnessBadge.label}
+          >
+            <span>{harnessBadge.label}</span>
           </span>
         )}
       </div>
@@ -182,6 +193,13 @@ export function SessionHeader({
   if (budget !== undefined) props.budgetBadge = budget;
   const sandbox = sandboxBadge(session);
   if (sandbox !== undefined) props.sandboxBadge = sandbox;
+  if (session.harness !== undefined) {
+    const label = harnessBadgeLabel(session.harness, session.model);
+    props.harnessBadge = {
+      label,
+      title: `Agent eksternal: ${label}`,
+    };
+  }
   if (error !== undefined) props.error = error;
   return <Topbar {...props} />;
 }
