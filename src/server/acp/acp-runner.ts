@@ -579,7 +579,13 @@ interface Sesi {
   configOptions: unknown[];
   model?: string;
   thought?: string;
+  /** Peringatan mode bypass sudah ditampilkan sejak mode itu aktif. */
+  bypassDiberitahu?: boolean;
 }
+
+/** Peringatan yang tampil saat sesi agent eksternal mulai berjalan dalam mode bypass. */
+export const PERINGATAN_BYPASS_ACP =
+  "Mode lewati izin: perintah dan penulisan berkas agent eksternal berjalan tanpa kartu izin dan tanpa sandbox Jejak. Penjaga rahasia tetap menahan akses ke berkas rahasia.";
 
 interface Antrean {
   push: (e: AgentEvent) => void;
@@ -739,9 +745,13 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
       return izinkan();
     }
 
-    // "default", undefined, DAN "bypassPermissions" selalu tanya pengguna.
-    // Mode bypass TIDAK PERNAH melewati kartu izin untuk agent ACP (keputusan
-    // keamanan: agent eksternal di luar kendali Jejak).
+    // Mode bypass (hanya bisa dipilih pengguna untuk sesinya sendiri, dengan
+    // konfirmasi) melewati kartu izin; penjaga rahasia di atas tetap berlaku.
+    if (mode === "bypassPermissions") {
+      return izinkan();
+    }
+
+    // "default" dan undefined selalu tanya pengguna.
     const handler = input?.requestPermission;
     if (handler === undefined) return tolak();
     const signal = input?.signal;
@@ -932,6 +942,14 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
           text: "Agent ACP tidak bisa dibatasi tanpa tool; permintaan noTools diabaikan.",
           level: "warn",
         });
+      }
+      if (input.permissionMode === "bypassPermissions") {
+        if (sesi.bypassDiberitahu !== true) {
+          push({ type: "notice", text: PERINGATAN_BYPASS_ACP, level: "warn" });
+          sesi.bypassDiberitahu = true;
+        }
+      } else {
+        sesi.bypassDiberitahu = false;
       }
       if (sesiBaru && input.secretGuard !== undefined) {
         push({

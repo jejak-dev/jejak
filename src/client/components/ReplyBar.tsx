@@ -18,7 +18,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { DictationButton } from "./DictationButton";
 import { Dropdown, type DropdownSection } from "./Dropdown";
 import { effortChoice, effortSubmenu, modelChipDetail, type EffortChoice } from "../lib/effort";
-import { agyModelLabel, effortUntukMesin, engineEffortSubmenu } from "../lib/engine";
+import { ENGINE_BYPASS_WARNING, agyModelLabel, effortUntukMesin, engineEffortSubmenu } from "../lib/engine";
 import { mergeMention, folderMention } from "../lib/file-mention";
 import { asideDraft, quoteMarkdown, withQuote } from "../lib/selection";
 import type { SelectionAction } from "./SelectionToolbar";
@@ -614,9 +614,7 @@ export function ReplyBar({
       });
     }
   }
-  const visibleModeOptions = isHarness
-    ? MODE_OPTIONS.filter((option) => option.value !== "bypassPermissions")
-    : MODE_OPTIONS;
+  const visibleModeOptions = MODE_OPTIONS;
 
   /** Pertanyaan sampingan (`/btw`): dijawab dari salinan percakapan. */
   const submitAside = async (question: string): Promise<void> => {
@@ -982,6 +980,7 @@ export function ReplyBar({
         {confirmingBypass && (
           <div class="jk-bypass-warn" role="alertdialog" aria-label="Konfirmasi lewati izin">
             <p>{BYPASS_WARNING}</p>
+            {isHarness && <p>{ENGINE_BYPASS_WARNING}</p>}
             <div class="jk-bypass-actions">
               <button
                 type="button"

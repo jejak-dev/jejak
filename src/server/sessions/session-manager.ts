@@ -1628,8 +1628,8 @@ export class SessionManager {
   ): Promise<SessionInfo> {
     const harness = internal?.harness;
     if (harness !== undefined) {
-      // Sesi ber-harness memakai agent eksternal: tanpa profil/model dan tanpa
-      // bypass. Semua pemeriksaan lain tetap seperti sesi biasa.
+      // Sesi ber-harness memakai agent eksternal: tanpa profil/model. Semua
+      // pemeriksaan lain tetap seperti sesi biasa.
       if (this.harnessRunner(harness) === undefined) {
         throw new SessionError(
           `Agent "${harness}" tidak tersedia di server ini.`,
@@ -1642,7 +1642,9 @@ export class SessionManager {
           "tidak-valid",
         );
       }
-      if (input.permissionMode === "bypassPermissions") {
+      // Anak tim ber-harness tidak boleh bypass. Sesi agy yang dibuat pengguna
+      // boleh, dengan syarat yang sama seperti sesi biasa (allowBypass + konfirmasi).
+      if (internal?.team !== undefined && input.permissionMode === "bypassPermissions") {
         throw new SessionError(
           "Agent eksternal tidak mendukung mode bypass.",
           "tidak-valid",
@@ -1783,7 +1785,9 @@ export class SessionManager {
         this.append(record, {
           type: "notice",
           text:
-            "Agent eksternal: sandbox Bash Jejak tidak berlaku. Perintah dan penulisan berkas tetap lewat kartu izin; memory Jejak tersedia lewat MCP.",
+            info.permissionMode === "bypassPermissions"
+              ? "Agent eksternal: sandbox Bash Jejak tidak berlaku dan mode lewati izin aktif; memory Jejak tersedia lewat MCP."
+              : "Agent eksternal: sandbox Bash Jejak tidak berlaku. Perintah dan penulisan berkas tetap lewat kartu izin; memory Jejak tersedia lewat MCP.",
           level: "warn",
         });
       }

@@ -8,6 +8,7 @@ import {
   appendUntukAcp,
   createAcpRunner,
   labelModelAcp,
+  PERINGATAN_BYPASS_ACP,
   mcpUntukAcp,
   petakanToolAcp,
   type AcpRunner,
@@ -201,10 +202,10 @@ describe("AcpRunner mode rich", () => {
     expect(hanya(events, "text").map((e) => e.text)).toContain("dipilih:ya-sekali");
   });
 
-  test("mode bypassPermissions: handler tetap dipanggil", async () => {
+  test("mode bypassPermissions: izin lewat tanpa handler dan peringatan tampil", async () => {
     const runner = buatRunner(depsUntuk("rich"));
     let dipanggil = 0;
-    await kumpulkan(
+    const events = await kumpulkan(
       runner,
       masukan({
         permissionMode: "bypassPermissions",
@@ -214,7 +215,31 @@ describe("AcpRunner mode rich", () => {
         },
       }),
     );
-    expect(dipanggil).toBe(1);
+    expect(dipanggil).toBe(0);
+    expect(
+      hanya(events, "notice").filter((n) => n.level === "warn" && n.text === PERINGATAN_BYPASS_ACP),
+    ).toHaveLength(1);
+  });
+
+  test("peringatan bypass sekali per masa aktif mode, muncul lagi setelah mode diganti", async () => {
+    const runner = buatRunner(depsUntuk("multi"));
+    const jumlah = (events: AgentEvent[]): number =>
+      hanya(events, "notice").filter((n) => n.text === PERINGATAN_BYPASS_ACP).length;
+    const g1 = await kumpulkan(runner, masukan({ permissionMode: "bypassPermissions" }));
+    const sid = hanya(g1, "session")[0]?.sessionId;
+    expect(jumlah(g1)).toBe(1);
+    const g2 = await kumpulkan(
+      runner,
+      masukan({ resumeSessionId: sid, prompt: "lagi", permissionMode: "bypassPermissions" }),
+    );
+    expect(jumlah(g2)).toBe(0);
+    const g3 = await kumpulkan(runner, masukan({ resumeSessionId: sid, prompt: "biasa" }));
+    expect(jumlah(g3)).toBe(0);
+    const g4 = await kumpulkan(
+      runner,
+      masukan({ resumeSessionId: sid, prompt: "bypass lagi", permissionMode: "bypassPermissions" }),
+    );
+    expect(jumlah(g4)).toBe(1);
   });
 });
 
@@ -1433,6 +1458,24 @@ describe("AcpRunner penjaga rahasia", () => {
         (n) => n.level === "warn" && n.text.startsWith("Akses berkas rahasia ditolak: "),
       ),
     ).toHaveLength(2);
+  });
+
+  test("mode bypass tetap menolak perintah dan edit ke berkas rahasia", async () => {
+    const runner = buatRunner(depsUntuk("agy-rahasia"));
+    const diterima: PermissionRequest[] = [];
+    const events = await kumpulkan(
+      runner,
+      masukan({
+        permissionMode: "bypassPermissions",
+        secretGuard: guardEnv,
+        requestPermission: async (req) => {
+          diterima.push(req);
+          return { behavior: "allow" };
+        },
+      }),
+    );
+    expect(teksDari(events)).toBe("a:tidak|b:tidak|d:ya-sekali");
+    expect(diterima).toEqual([]);
   });
 
   test("tanpa secretGuard: perilaku lama (semua izin lewat handler/acceptEdits, tanpa notice rahasia)", async () => {

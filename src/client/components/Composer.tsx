@@ -5,6 +5,7 @@ import type { AcpAgentInfo } from "../lib/acp-agents";
 import { ApiError, type ApiClient, type HeldPrompt, type SandboxState, type WorkspaceItem } from "../lib/api";
 import {
   agyModelLabel,
+  ENGINE_BYPASS_WARNING,
   effortUntukMesin,
   engineEffortSubmenu,
   engineLabel,
@@ -371,13 +372,6 @@ export function Composer({
   }, [api, selectedEngine]);
 
   useEffect(() => {
-    if (selectedEngine !== undefined && permissionMode === "bypassPermissions") {
-      setPermissionMode("default");
-      setBypassAcknowledged(false);
-    }
-  }, [selectedEngine, permissionMode]);
-
-  useEffect(() => {
     const element = promptRef.current;
     if (element === null) return;
     autosize(element);
@@ -564,11 +558,7 @@ export function Composer({
       cwdRef.current?.focus();
       return;
     }
-    const safePermissionMode: PermissionMode =
-      selectedEngine !== undefined && permissionMode === "bypassPermissions"
-        ? "default"
-        : permissionMode;
-    const effectiveMode: PermissionMode = briefMode ? "plan" : safePermissionMode;
+    const effectiveMode: PermissionMode = briefMode ? "plan" : permissionMode;
     if (!canSubmitMode(effectiveMode, bypassAcknowledged)) {
       setApiError("Centang pernyataan risiko dulu untuk memakai mode tanpa izin.");
       return;
@@ -622,7 +612,7 @@ export function Composer({
         writeStorage(STORAGE_PROVIDER, selectedProfileId);
       }
       // Mode rencana paksaan brief tidak menjadi pilihan awal berikutnya.
-      const remembered = briefMode ? undefined : storableMode(safePermissionMode);
+      const remembered = briefMode ? undefined : storableMode(permissionMode);
       if (remembered !== undefined) writeStorage(STORAGE_MODE, remembered);
 
       setPrompt("");
@@ -725,14 +715,8 @@ export function Composer({
     setEffort(next);
     writeStorage(STORAGE_EFFORT, next);
   };
-  const visiblePermissionOptions =
-    selectedEngine === undefined
-      ? PERMISSION_OPTIONS
-      : PERMISSION_OPTIONS.filter((option) => option.value !== "bypassPermissions");
-  const activePermissionMode: PermissionMode =
-    selectedEngine !== undefined && permissionMode === "bypassPermissions"
-      ? "default"
-      : permissionMode;
+  const visiblePermissionOptions = PERMISSION_OPTIONS;
+  const activePermissionMode: PermissionMode = permissionMode;
   const modeLabel =
     PERMISSION_OPTIONS.find((option) => option.value === (briefMode ? "plan" : activePermissionMode))
       ?.label ?? "";
@@ -1160,6 +1144,7 @@ export function Composer({
       {bypassSelected && (
         <div class="jk-bypass-warn" role="note">
           <p>{BYPASS_WARNING}</p>
+          {selectedEngine !== undefined && <p>{ENGINE_BYPASS_WARNING}</p>}
           <label class="jk-bypass-check">
             <input
               type="checkbox"

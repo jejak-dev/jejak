@@ -134,6 +134,10 @@ export function engineEffortSubmenu(
   };
 }
 
+/** Peringatan tambahan saat memilih lewati izin untuk agent eksternal. */
+export const ENGINE_BYPASS_WARNING =
+  "Agent eksternal: sandbox Bash Jejak tidak berlaku, jadi perintah dan penulisan berkas berjalan langsung di komputermu tanpa batas folder. Penjaga rahasia tetap menahan akses ke berkas rahasia.";
+
 /** Teks lencana sesi agent eksternal di header sesi. */
 export function harnessBadgeLabel(harness: string, model?: string): string {
   const label = engineLabel(harness);

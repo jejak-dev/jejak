@@ -157,7 +157,7 @@ describe("rute sesi dengan mesin agent eksternal (engine)", () => {
     }
   });
 
-  test("engine dengan permissionMode bypassPermissions ditolak 400", async () => {
+  test("engine dengan permissionMode bypassPermissions dan konfirmasi diterima", async () => {
     const { req } = setup();
     const res = await req("POST", "/api/sessions", {
       cwd: dir,
@@ -166,9 +166,10 @@ describe("rute sesi dengan mesin agent eksternal (engine)", () => {
       permissionMode: "bypassPermissions",
       confirmBypass: true,
     });
-    expect(res.status).toBe(400);
-    const data = (await res.json()) as { error: string };
-    expect(data.error).toBe("Agent eksternal tidak mendukung mode bypass.");
+    expect(res.status).toBe(201);
+    const data = (await res.json()) as { session: { permissionMode: string; harness: string } };
+    expect(data.session.permissionMode).toBe("bypassPermissions");
+    expect(data.session.harness).toBe("antigravity");
   });
 
   test("PATCH model sesi harness mengganti provider.model giliran berikutnya tanpa resolveProvider", async () => {

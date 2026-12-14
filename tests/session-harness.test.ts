@@ -291,22 +291,47 @@ describe("Sesi ber-harness", () => {
     expect(pidDari(teksKedua)).toBe(pertama);
   });
 
-  test("mode bypassPermissions pada create ber-harness ditolak", async () => {
+  test("bypass: sesi harness pengguna diterima dengan konfirmasi, anak tim ber-harness ditolak", async () => {
     const mgr = manager(runnerUtama());
-    const galat = await galatDari(
+    const tanpaKonfirmasi = await galatDari(
       mgr.create(
+        { prompt: "bypass", cwd: dir, permissionMode: "bypassPermissions" },
+        { harness: HARNESS },
+      ),
+    );
+    expect((tanpaKonfirmasi as SessionError).message).toBe("Mode bypass butuh konfirmasi eksplisit.");
+
+    const sesi = await mgr.create(
+      { prompt: "bypass", cwd: dir, permissionMode: "bypassPermissions", confirmBypass: true },
+      { harness: HARNESS },
+    );
+    expect(sesi.permissionMode).toBe("bypassPermissions");
+    expect(sesi.harness).toBe(HARNESS);
+    await tungguSelesai(mgr, sesi.id);
+    const teksNotice = (await kumpulkan(mgr, sesi.id))
+      .filter((event) => event.type === "notice")
+      .map((event) => (event.type === "notice" ? event.text : ""));
+    expect(teksNotice.some((t) => t.includes("mode lewati izin aktif"))).toBe(true);
+    expect(teksNotice.some((t) => t.includes("tetap lewat kartu izin"))).toBe(false);
+
+    const mgr2 = manager(runnerUtama());
+    const galat = await galatDari(
+      mgr2.create(
         {
           prompt: "bypass",
           cwd: dir,
           permissionMode: "bypassPermissions",
           confirmBypass: true,
         },
-        { harness: HARNESS },
+        {
+          harness: HARNESS,
+          team: { parentId: "s_induk", spawnedAt: new Date().toISOString(), brief: "tugas" },
+        },
       ),
     );
     expect(galat).toBeInstanceOf(SessionError);
     expect((galat as SessionError).message).toBe("Agent eksternal tidak mendukung mode bypass.");
-    expect(mgr.list()).toEqual([]);
+    expect(mgr2.list()).toEqual([]);
   });
 
   test("ganti mesin ditolak, ganti model diterima", async () => {

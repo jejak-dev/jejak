@@ -20,6 +20,7 @@ import {
   engineEffortSubmenu,
   engineLabel,
   engineProviderValue,
+  ENGINE_BYPASS_WARNING,
   harnessBadgeLabel,
   harnessBadgeModel,
   parseProviderValue,
@@ -298,7 +299,7 @@ describe("lib/engine.ts", () => {
 /* ---------- 2. Composer dengan mesin Antigravity ---------- */
 
 describe("Composer: mesin Antigravity", () => {
-  test("menampilkan opsi Antigravity saat terpasang, sembunyikan bypass/sandbox, kirim engine tanpa profileId", async () => {
+  test("menampilkan opsi Antigravity saat terpasang, sembunyikan sandbox, tawarkan bypass, kirim engine tanpa profileId", async () => {
     const created: SessionCreateInput[] = [];
     const modelFetches: string[] = [];
     const api = {
@@ -346,9 +347,9 @@ describe("Composer: mesin Antigravity", () => {
     // Kontrol sandbox disembunyikan untuk mesin.
     expect(findByAttr(root, "id", "jk-no-sandbox")).toBeUndefined();
 
-    // Mode izin bypass tidak ditawarkan.
+    // Mode izin bypass tetap ditawarkan untuk mesin.
     const modeMenu = await bukaDropdown(root, "Mode izin");
-    expect(modeMenu.textContent).not.toContain("Lewati izin");
+    expect(modeMenu.textContent).toContain("Lewati izin");
     // Tutup menu mode izin dengan klik tombolnya lagi.
     const modeBtn = find(
       root,
@@ -455,7 +456,7 @@ describe("Composer: mesin Antigravity", () => {
     expect(sendBtn!.getAttribute("disabled")).toBeNull();
   });
 
-  test("mode izin bypass diturunkan ke default saat mesin Antigravity dipilih", async () => {
+  test("mode izin bypass bertahan saat mesin Antigravity dipilih, dengan peringatan agent eksternal", async () => {
     const api = {
       nativePickerAvailable: async () => false,
       getSandbox: async () => {
@@ -489,7 +490,9 @@ describe("Composer: mesin Antigravity", () => {
     await flushEffects();
     expect(root.textContent).toContain("Saya mengerti risikonya");
 
-    // Pindah ke Antigravity: mode izin turun ke Tanya izin (default) dan peringatan bypass hilang.
+    expect(root.textContent).not.toContain(ENGINE_BYPASS_WARNING);
+
+    // Pindah ke Antigravity: bypass tetap dipilih dan peringatan agent eksternal ikut tampil.
     const providerMenu = await bukaDropdown(root, "Provider");
     const agyItem = find(
       providerMenu,
@@ -504,15 +507,16 @@ describe("Composer: mesin Antigravity", () => {
       root,
       (node) => node.localName === "button" && node.getAttribute("aria-label") === "Mode izin",
     );
-    expect(modeBtn?.textContent).toContain("Tanya izin");
-    expect(root.textContent).not.toContain("Saya mengerti risikonya");
+    expect(modeBtn?.textContent).toContain("Lewati izin");
+    expect(root.textContent).toContain("Saya mengerti risikonya");
+    expect(root.textContent).toContain(ENGINE_BYPASS_WARNING);
   });
 });
 
 /* ---------- 3. ReplyBar sesi harness ---------- */
 
 describe("ReplyBar: sesi harness", () => {
-  test("tidak menampilkan section Provider, memanggil setSessionProvider hanya dengan model, dan menyembunyikan bypass & sandbox", async () => {
+  test("tidak menampilkan section Provider, memanggil setSessionProvider hanya dengan model, menyembunyikan sandbox, dan menawarkan bypass", async () => {
     const providerCalls: { id: string; selection: { profileId?: string; model?: string } }[] = [];
     let modelCalls = 0;
     const api = {
@@ -548,9 +552,9 @@ describe("ReplyBar: sesi harness", () => {
     expect(findByAttr(root, "aria-label", "Sandbox sesi")).toBeUndefined();
     expect(root.textContent).toContain("Sandbox Jejak tidak berlaku untuk agent eksternal");
 
-    // Mode izin tidak memuat opsi bypass.
+    // Mode izin memuat opsi bypass.
     const modeMenu = await bukaDropdown(root, "Mode izin sesi");
-    expect(modeMenu.textContent).not.toContain("Lewati izin");
+    expect(modeMenu.textContent).toContain("Lewati izin");
     const modeBtn = find(
       root,
       (node) =>
