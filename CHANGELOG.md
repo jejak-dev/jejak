@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.2.0-beta.2] - 2026-12-14
+
 ### Ditambahkan
 
 - Sesi agy bisa memakai mode lewati izin, dengan peringatan bahwa sandbox Jejak tidak berlaku. Penjaga rahasia tetap menahan akses ke berkas rahasia. Anak tim yang dijalankan agy tetap tidak boleh memakai mode ini.
