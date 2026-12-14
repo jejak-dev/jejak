@@ -6,6 +6,16 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- Sesi agy bisa memakai mode lewati izin, dengan peringatan bahwa sandbox Jejak tidak berlaku. Penjaga rahasia tetap menahan akses ke berkas rahasia. Anak tim yang dijalankan agy tetap tidak boleh memakai mode ini.
+- Sesi agy bisa memakai skill Jejak: daftar skill dikirim ke agy, dan menu slash di sesi agy menampilkannya. Skill yang berkasnya ada di folder aplikasi (misalnya ego-browser di /Applications) disalin ke `~/.jejak/agy-skills` karena agy tidak bisa membaca folder itu.
+- Sesi agy bisa membaca memory Claude Code proyek lewat indeks `MEMORY.md` bila pengaturan pengguna Claude aktif.
+
+### Diubah
+
+- Kartu Agent eksternal di Pengaturan menjelaskan bahwa agent dipilih sebagai mesin lewat menu provider di kotak Sesi baru.
+
 ## [0.2.0-beta.1] - 2026-12-14
 
 ### Ditambahkan
