@@ -46,6 +46,20 @@ export interface AcpUsage {
   cachedWriteTokens?: number;
 }
 
+export type AcpMcpServer =
+  | { name: string; command: string; args: string[]; env: { name: string; value: string }[] }
+  | {
+      type: "http";
+      name: string;
+      url: string;
+      headers: { name: string; value: string }[];
+    };
+
+export interface AcpNewSessionOptions {
+  mcpServers?: AcpMcpServer[];
+  systemPromptAppend?: string;
+}
+
 /** Galat JSON-RPC dari agent. Kode -32000 berarti butuh autentikasi. */
 export class AcpError extends Error {
   code: number;
@@ -247,6 +261,7 @@ export class AcpClient {
   private nextId = 1;
   private closed = false;
   private exitNotified = false;
+  private agentCapabilities: Record<string, unknown> = {};
 
   constructor(transport: AcpTransport, opts?: AcpClientOptions) {
     this.transport = transport;
@@ -280,15 +295,41 @@ export class AcpClient {
     const agentCapabilities = isRecord(record.agentCapabilities)
       ? record.agentCapabilities
       : {};
+    this.agentCapabilities = agentCapabilities;
     return { protocolVersion, authMethods, agentCapabilities };
   }
 
-  async newSession(cwd: string): Promise<{ sessionId: string; configOptions: unknown[] }> {
-    const result = await this.request(
-      "session/new",
-      { cwd, mcpServers: [] },
-      this.requestTimeoutMs,
-    );
+  /** Kemampuan agent dari balasan `initialize` terakhir; keduanya false sebelum initialize. */
+  capabilities(): { mcpHttp: boolean; systemPromptAppend: boolean } {
+    const mcpCaps = isRecord(this.agentCapabilities.mcpCapabilities)
+      ? this.agentCapabilities.mcpCapabilities
+      : undefined;
+    const meta = isRecord(this.agentCapabilities._meta)
+      ? this.agentCapabilities._meta
+      : undefined;
+    const antigravity = meta && isRecord(meta.antigravity) ? meta.antigravity : undefined;
+    const systemPrompt =
+      antigravity && isRecord(antigravity.systemPrompt) ? antigravity.systemPrompt : undefined;
+    return {
+      mcpHttp: mcpCaps?.http === true,
+      systemPromptAppend: systemPrompt?.append === true,
+    };
+  }
+
+  async newSession(
+    cwd: string,
+    opsi?: AcpNewSessionOptions,
+  ): Promise<{ sessionId: string; configOptions: unknown[] }> {
+    const params: Record<string, unknown> = {
+      cwd,
+      mcpServers: opsi?.mcpServers ?? [],
+    };
+    if (opsi?.systemPromptAppend !== undefined && opsi.systemPromptAppend !== "") {
+      params._meta = {
+        antigravity: { systemPrompt: { append: opsi.systemPromptAppend } },
+      };
+    }
+    const result = await this.request("session/new", params, this.requestTimeoutMs);
     const record = isRecord(result) ? result : {};
     const sessionId = typeof record.sessionId === "string" ? record.sessionId : "";
     if (sessionId === "") {

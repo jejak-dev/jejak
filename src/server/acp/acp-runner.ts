@@ -9,6 +9,7 @@ import {
   AcpClient,
   AcpError,
   spawnTransport,
+  type AcpMcpServer,
   type AcpUpdate,
   type AcpUsage,
   type PermissionRequest as AcpPermissionRequest,
@@ -42,6 +43,108 @@ const BATAS_RINGKASAN = 4_000;
 const BATAS_KELUARAN_TOOL = 20_000;
 const BATAS_TUNGGU_BATAL_MS = 3_000;
 const POLA_RAHASIA = /(key|token|secret|password)\s*[=:]\s*\S+/gi;
+const NAMA_MCP_MEMORY = "jejak-memory";
+
+function sanitizeText(text: string): string {
+  return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ");
+}
+
+function pasanganDariRecord(record: Record<string, string>): { name: string; value: string }[] {
+  return Object.entries(record).map(([name, value]) => ({ name, value }));
+}
+
+/**
+ * Susun daftar server MCP untuk `session/new` ACP: memory Jejak (HTTP) bila
+ * didukung dan aktif, diikuti server MCP eksternal. Nama `jejak-memory`
+ * dicadangkan dan nama duplikat mengambil entri pertama.
+ */
+export function mcpUntukAcp(input: RunInput, dukungHttp: boolean): AcpMcpServer[] {
+  if (input.noTools === true) return [];
+  const hasil: AcpMcpServer[] = [];
+  const dipakai = new Set<string>([NAMA_MCP_MEMORY]);
+
+  const url = input.memory?.url;
+  const token = input.memory?.token;
+  if (dukungHttp && url !== undefined && url !== "" && token !== undefined && token !== "") {
+    hasil.push({
+      type: "http",
+      name: NAMA_MCP_MEMORY,
+      url,
+      headers: [{ name: "Authorization", value: `Bearer ${token}` }],
+    });
+  }
+
+  for (const server of input.mcpServers ?? []) {
+    if (server.name === "" || dipakai.has(server.name)) continue;
+    if (server.transport === "stdio") {
+      dipakai.add(server.name);
+      hasil.push({
+        name: server.name,
+        command: server.command,
+        args: [...server.args],
+        env: pasanganDariRecord(server.env),
+      });
+    } else if (dukungHttp) {
+      dipakai.add(server.name);
+      hasil.push({
+        type: "http",
+        name: server.name,
+        url: server.url,
+        headers: pasanganDariRecord(server.headers),
+      });
+    }
+  }
+  return hasil;
+}
+
+/**
+ * Susun teks tambahan system prompt satu paragraf untuk sesi ACP.
+ * Karakter kontrol diganti spasi agar tetap satu paragraf bersih.
+ */
+export function appendUntukAcp(input: RunInput): string {
+  const cwd = sanitizeText(input.cwd);
+  const bagian: string[] = [
+    `Folder kerja sesi ini adalah ${cwd}. Semua path relatif merujuk ke folder itu.`,
+  ];
+
+  const memory = input.memory;
+  const indexLine = memory !== undefined ? sanitizeText(memory.indexLine).trim() : "";
+  if (indexLine !== "") {
+    bagian.push(indexLine);
+  }
+  if (
+    memory?.url !== undefined &&
+    memory.url !== "" &&
+    memory.token !== undefined &&
+    memory.token !== ""
+  ) {
+    bagian.push(
+      'Tool memory, catatan laporan (report_note), dan tool Jejak lain tersedia lewat server MCP "jejak-memory"; panggil lewat call_mcp_tool.',
+    );
+  }
+
+  const workspace = input.workspace;
+  if (workspace !== undefined) {
+    const repos = workspace.repos
+      .map(
+        (repo) =>
+          `${sanitizeText(repo.name)} (${sanitizeText(repo.kind)}) di ${sanitizeText(repo.path)}`,
+      )
+      .join(", ");
+    bagian.push(
+      `Sesi ini bagian dari workspace "${sanitizeText(workspace.name)}" dengan repo: ${repos}; folder kerja utama tetap ${cwd}.`,
+    );
+  }
+
+  if (input.permissionMode === "plan") {
+    bagian.push(
+      "Mode rencana: jangan mengubah berkas atau menjalankan perintah yang mengubah sistem; susun rencana lalu minta persetujuan.",
+    );
+  }
+
+  bagian.push("Antarmuka ini adalah Jejak; balas dalam bahasa yang dipakai pengguna.");
+  return bagian.join(" ");
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -638,13 +741,22 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
         }
       }
 
+      let teksPrompt = input.prompt;
       if (sesi === undefined) {
         sesi = buatKlien(input);
         await sesi.client.initialize();
-        const baru = await sesi.client.newSession(input.cwd);
+        const caps = sesi.client.capabilities();
+        const append = appendUntukAcp(input);
+        const baru = await sesi.client.newSession(input.cwd, {
+          mcpServers: mcpUntukAcp(input, caps.mcpHttp),
+          ...(caps.systemPromptAppend ? { systemPromptAppend: append } : {}),
+        });
         sid = baru.sessionId;
         perbaruiConfigOptions(sesi, baru.configOptions);
         sesiMap.set(sid, sesi);
+        if (!caps.systemPromptAppend && append !== "") {
+          teksPrompt = `${append}\n\n${input.prompt}`;
+        }
       }
 
       const modelDiminta = input.provider.model;
@@ -694,7 +806,7 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
       batal = signal !== undefined ? janjiBatal(signal) : undefined;
 
       // 4. Prompt.
-      const janjiPrompt = sesi.client.prompt(sid, input.prompt);
+      const janjiPrompt = sesi.client.prompt(sid, teksPrompt);
       let hasilPrompt: { stopReason: string; usage?: AcpUsage };
       if (batal !== undefined) {
         const hasil = await Promise.race([

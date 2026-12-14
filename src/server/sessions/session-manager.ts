@@ -13,6 +13,7 @@ import {
   type PermissionRequest,
   type ResolvedMcpServer,
   type RunClaudeConfig,
+  type RunMemory,
   type RunWorkspace,
 } from "../agent";
 import type { ModelPrice, ProviderSelection, ResolvedProvider } from "../provider";
@@ -407,6 +408,8 @@ interface SessionRecord {
   flushPending?: () => void;
   /** Kunci tambahan yang ikut disanitasi dari event (kunci profil asal saat fallback). */
   extraApiKeys?: readonly string[];
+  /** Memory yang bertahan selama sesi ber-harness hidup; ditutup di `dropSession`. */
+  harnessMemory?: { memory: RunMemory; close: () => void };
 }
 
 /** Status giliran yang sedang berjalan; dipakai loop Goal. */
@@ -1528,6 +1531,15 @@ export class SessionManager {
         this.harnessRunner(harness)?.release?.(record.sdkSessionId);
       } catch {
         // Penutupan proses agent tak boleh menggagalkan penghapusan sesi.
+      }
+    }
+    if (record.harnessMemory !== undefined) {
+      const harnessMemory = record.harnessMemory;
+      record.harnessMemory = undefined;
+      try {
+        harnessMemory.close();
+      } catch {
+        // Pencabutan token tidak boleh menggagalkan penghapusan sesi.
       }
     }
     // Anak tidak ikut dihapus; mereka dilepas menjadi sesi biasa. Lakukan
@@ -3802,21 +3814,33 @@ export class SessionManager {
     let closeMemory: (() => void) | undefined;
     const bridge = this.memoryBridge;
     if (bridge !== undefined) {
-      try {
-        const opened = await bridge.open({
-          sessionId: record.info.id,
-          // Memory proyek memakai repo asli + subdir asal agar sesi worktree berbagi memory.
-          cwd: this.cwdForMemory(record),
-          ...(record.info.workspaceId === undefined
-            ? {}
-            : { workspaceId: record.info.workspaceId }),
-        });
-        input.memory = opened.memory;
-        closeMemory = opened.close;
-      } catch {
-        if (!this.memoryWarned) {
-          this.memoryWarned = true;
-          console.warn("Memory sesi tidak tersedia; sesi lanjut tanpa memory.");
+      const pakaiHarness = record.info.harness !== undefined;
+      if (pakaiHarness && record.harnessMemory !== undefined) {
+        input.memory = record.harnessMemory.memory;
+      } else {
+        try {
+          const opened = await bridge.open({
+            sessionId: record.info.id,
+            // Memory proyek memakai repo asli + subdir asal agar sesi worktree berbagi memory.
+            cwd: this.cwdForMemory(record),
+            ...(record.info.workspaceId === undefined
+              ? {}
+              : { workspaceId: record.info.workspaceId }),
+          });
+          input.memory = opened.memory;
+          if (pakaiHarness) {
+            record.harnessMemory = {
+              memory: opened.memory,
+              close: () => opened.close(),
+            };
+          } else {
+            closeMemory = opened.close;
+          }
+        } catch {
+          if (!this.memoryWarned) {
+            this.memoryWarned = true;
+            console.warn("Memory sesi tidak tersedia; sesi lanjut tanpa memory.");
+          }
         }
       }
     }

@@ -27,6 +27,8 @@ let agyModel = "gemini-4-neon";
 let agyThought = "high";
 let agyMode = "default";
 const riwayatConfig: string[] = [];
+/** Params `session/new` terakhir (mode `agy-mcp`). */
+let paramsSesiBaru: Record<string, unknown> = {};
 
 function buatConfigOptionsAgy(): Record<string, unknown>[] {
   return [
@@ -347,6 +349,71 @@ async function tanganiPrompt(msg: Record<string, unknown>): Promise<void> {
     return;
   }
 
+  if (mode === "agy-mcp") {
+    const mcpServers = Array.isArray(paramsSesiBaru.mcpServers) ? paramsSesiBaru.mcpServers : [];
+    const namaMcp: string[] = [];
+    let adaAuth = false;
+    for (const item of mcpServers) {
+      if (typeof item !== "object" || item === null) continue;
+      const srv = item as Record<string, unknown>;
+      if (typeof srv.name === "string") namaMcp.push(srv.name);
+      if (Array.isArray(srv.headers)) {
+        for (const header of srv.headers) {
+          if (typeof header !== "object" || header === null) continue;
+          const h = header as Record<string, unknown>;
+          if (
+            typeof h.name === "string" &&
+            h.name.toLowerCase() === "authorization" &&
+            typeof h.value === "string" &&
+            h.value.startsWith("Bearer ") &&
+            h.value.length > "Bearer ".length
+          ) {
+            adaAuth = true;
+          }
+        }
+      }
+    }
+    const meta =
+      typeof paramsSesiBaru._meta === "object" && paramsSesiBaru._meta !== null
+        ? (paramsSesiBaru._meta as Record<string, unknown>)
+        : undefined;
+    const antigravity =
+      meta && typeof meta.antigravity === "object" && meta.antigravity !== null
+        ? (meta.antigravity as Record<string, unknown>)
+        : undefined;
+    const systemPrompt =
+      antigravity &&
+      typeof antigravity.systemPrompt === "object" &&
+      antigravity.systemPrompt !== null
+        ? (antigravity.systemPrompt as Record<string, unknown>)
+        : undefined;
+    const adaAppend = typeof systemPrompt?.append === "string" && systemPrompt.append !== "";
+    kirimTeksChunk(
+      "agent_message_chunk",
+      `mcp:${namaMcp.join(",")}|append:${adaAppend ? "ya" : "tidak"}|auth:${adaAuth ? "ada" : "tidak"}`,
+    );
+    send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
+    return;
+  }
+
+  if (mode === "agy-tanpa-append") {
+    const params =
+      typeof msg.params === "object" && msg.params !== null
+        ? (msg.params as Record<string, unknown>)
+        : {};
+    const blok = Array.isArray(params.prompt) ? params.prompt : [];
+    const teks = blok
+      .map((item) => {
+        if (typeof item !== "object" || item === null) return "";
+        const r = item as Record<string, unknown>;
+        return r.type === "text" && typeof r.text === "string" ? r.text : "";
+      })
+      .join("");
+    kirimTeksChunk("agent_message_chunk", `prompt:${teks}`);
+    send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
+    return;
+  }
+
   if (mode === "pilih-model" || mode === "pilih-model-gagal") {
     kirimTeksChunk("agent_message_chunk", `model:${modelDipilih}`);
     send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
@@ -410,11 +477,19 @@ function tanganiRequest(msg: Record<string, unknown>, method: string): void {
   };
 
   if (method === "initialize") {
+    const agentCapabilities: Record<string, unknown> =
+      mode === "agy-mcp"
+        ? {
+            loadSession: false,
+            mcpCapabilities: { http: true },
+            _meta: { antigravity: { systemPrompt: { append: true } } },
+          }
+        : { loadSession: false };
     balas({
       result: {
         protocolVersion: 1,
         authMethods: [{ id: "oauth-personal", name: "Google" }],
-        agentCapabilities: { loadSession: false },
+        agentCapabilities,
       },
     });
     return;
@@ -447,6 +522,14 @@ function tanganiRequest(msg: Record<string, unknown>, method: string): void {
           ],
         },
       });
+      return;
+    }
+    if (mode === "agy-mcp") {
+      paramsSesiBaru =
+        typeof msg.params === "object" && msg.params !== null
+          ? (msg.params as Record<string, unknown>)
+          : {};
+      balas({ result: { sessionId: "s1", configOptions: [] } });
       return;
     }
     if (mode === "agy-tools") {
@@ -489,6 +572,14 @@ function tanganiRequest(msg: Record<string, unknown>, method: string): void {
     const params = msg.params as Record<string, unknown>;
     const configId = String(params.configId ?? "");
     const value = String(params.value ?? "");
+    if (mode === "agy-mcp") {
+      paramsSesiBaru =
+        typeof msg.params === "object" && msg.params !== null
+          ? (msg.params as Record<string, unknown>)
+          : {};
+      balas({ result: { sessionId: "s1", configOptions: [] } });
+      return;
+    }
     if (mode === "agy-tools") {
       riwayatConfig.push(`${configId}=${value}`);
       if (configId === "model") agyModel = value;

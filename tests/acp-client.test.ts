@@ -3,6 +3,7 @@ import {
   AcpClient,
   AcpError,
   spawnTransport,
+  type AcpMcpServer,
   type AcpTransport,
   type AcpUpdate,
   type PermissionRequest,
@@ -263,6 +264,124 @@ describe("AcpClient dengan transport palsu", () => {
     kirim('{"jsonrpc":"2.0","id":2,"result":{}}\n');
     expect(await p2).toEqual([]);
 
+    client.close();
+  });
+
+  test("capabilities sebelum dan sesudah initialize membaca mcpHttp dan systemPromptAppend", async () => {
+    const { transport, kirim } = transportPalsu();
+    const client = new AcpClient(transport);
+
+    expect(client.capabilities()).toEqual({ mcpHttp: false, systemPromptAppend: false });
+
+    const p1 = client.initialize();
+    kirim(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          protocolVersion: 1,
+          authMethods: [],
+          agentCapabilities: {
+            mcpCapabilities: { http: true },
+            _meta: { antigravity: { systemPrompt: { append: true } } },
+          },
+        },
+      })}\n`,
+    );
+    await p1;
+    expect(client.capabilities()).toEqual({ mcpHttp: true, systemPromptAppend: true });
+
+    const p2 = client.initialize();
+    kirim(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        result: {
+          protocolVersion: 1,
+          authMethods: [],
+          agentCapabilities: { mcpCapabilities: { http: false } },
+        },
+      })}\n`,
+    );
+    await p2;
+    expect(client.capabilities()).toEqual({ mcpHttp: false, systemPromptAppend: false });
+
+    client.close();
+  });
+
+  test("newSession meneruskan mcpServers dan _meta hanya bila systemPromptAppend tidak kosong", async () => {
+    const { transport, ditulis, kirim } = transportPalsu();
+    const client = new AcpClient(transport);
+
+    const mcpServers: AcpMcpServer[] = [
+      {
+        type: "http",
+        name: "jejak-memory",
+        url: "http://127.0.0.1:9999/mcp",
+        headers: [{ name: "Authorization", value: "Bearer rahasia-uji" }],
+      },
+      {
+        name: "alat-lokal",
+        command: "bun",
+        args: ["server.ts"],
+        env: [{ name: "KUNCI", value: "nilai" }],
+      },
+    ];
+
+    const p1 = client.newSession("/tmp/ws", {
+      mcpServers,
+      systemPromptAppend: "instruksi tambahan",
+    });
+    kirim('{"jsonrpc":"2.0","id":1,"result":{"sessionId":"s1","configOptions":[]}}\n');
+    await p1;
+
+    const req1 = JSON.parse(ditulis[0] ?? "") as Record<string, unknown>;
+    expect(req1.method).toBe("session/new");
+    expect(req1.params).toEqual({
+      cwd: "/tmp/ws",
+      mcpServers,
+      _meta: { antigravity: { systemPrompt: { append: "instruksi tambahan" } } },
+    });
+
+    const p2 = client.newSession("/tmp/ws", { systemPromptAppend: "" });
+    kirim('{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s2","configOptions":[]}}\n');
+    await p2;
+
+    const req2 = JSON.parse(ditulis[1] ?? "") as Record<string, unknown>;
+    expect(req2.params).toEqual({ cwd: "/tmp/ws", mcpServers: [] });
+    expect("_meta" in (req2.params as Record<string, unknown>)).toBe(false);
+
+    client.close();
+  });
+
+  test("galat newSession tidak menyertakan token atau header dari params", async () => {
+    const transport: AcpTransport = {
+      write: () => {
+        throw new Error("pipe putus");
+      },
+      onData: () => {},
+      onExit: () => {},
+      kill: () => {},
+    };
+    const client = new AcpClient(transport);
+    let galat: unknown;
+    try {
+      await client.newSession("/tmp/ws", {
+        mcpServers: [
+          {
+            type: "http",
+            name: "jejak-memory",
+            url: "http://127.0.0.1:9999/mcp",
+            headers: [{ name: "Authorization", value: "Bearer TOKEN_SUPER_RAHASIA" }],
+          },
+        ],
+      });
+    } catch (error) {
+      galat = error;
+    }
+    expect(galat).toBeInstanceOf(Error);
+    expect((galat as Error).message).not.toContain("TOKEN_SUPER_RAHASIA");
+    expect((galat as Error).message).not.toContain("Authorization");
     client.close();
   });
 });

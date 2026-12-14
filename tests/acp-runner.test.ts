@@ -2,7 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { spawnTransport, type AcpTransport } from "../src/server/acp/acp-client";
 import type { AcpAgentDef } from "../src/server/acp/agent-defs";
 import {
+  appendUntukAcp,
   createAcpRunner,
+  mcpUntukAcp,
   petakanToolAcp,
   type AcpRunner,
   type AcpRunnerDeps,
@@ -12,6 +14,7 @@ import type {
   PermissionDecision,
   PermissionRequest,
   RunInput,
+  RunMemory,
 } from "../src/server/agent/events";
 
 const FIXTURE = "tests/fixtures/fake-acp-server.ts";
@@ -772,5 +775,251 @@ describe("AcpRunner mode agy", () => {
     );
     expect(hanya(g2, "session")[0]?.model).toBe("claude-sonnet-5-5");
     expect(setDipanggil).toEqual([]);
+  });
+});
+
+function memoryPalsu(tambahan?: Partial<RunMemory>): RunMemory {
+  return {
+    url: "http://127.0.0.1:4123/mcp",
+    token: "tok-uji-rahasia",
+    indexLine: "Ringkasan proyek: 3 catatan memory aktif.",
+    call: async () => ({ text: "ok", isError: false }),
+    ...tambahan,
+  };
+}
+
+describe("mcpUntukAcp", () => {
+  test("menyusun memory http dan MCP eksternal stdio + http saat dukungHttp=true", () => {
+    const hasil = mcpUntukAcp(
+      masukan({
+        memory: memoryPalsu(),
+        mcpServers: [
+          {
+            name: "db-lokal",
+            transport: "stdio",
+            command: "bun",
+            args: ["db-mcp.ts"],
+            env: { DB_PATH: "/tmp/a.db", MODE: "ro" },
+          },
+          {
+            name: "docs-http",
+            transport: "http",
+            url: "http://127.0.0.1:5000/mcp",
+            headers: { "X-Api": "abc" },
+          },
+        ],
+      }),
+      true,
+    );
+
+    expect(hasil).toEqual([
+      {
+        type: "http",
+        name: "jejak-memory",
+        url: "http://127.0.0.1:4123/mcp",
+        headers: [{ name: "Authorization", value: "Bearer tok-uji-rahasia" }],
+      },
+      {
+        name: "db-lokal",
+        command: "bun",
+        args: ["db-mcp.ts"],
+        env: [
+          { name: "DB_PATH", value: "/tmp/a.db" },
+          { name: "MODE", value: "ro" },
+        ],
+      },
+      {
+        type: "http",
+        name: "docs-http",
+        url: "http://127.0.0.1:5000/mcp",
+        headers: [{ name: "X-Api", value: "abc" }],
+      },
+    ]);
+  });
+
+  test("dukungHttp=false melewati memory http dan eksternal http, tetapi tetap menyertakan stdio", () => {
+    const hasil = mcpUntukAcp(
+      masukan({
+        memory: memoryPalsu(),
+        mcpServers: [
+          {
+            name: "alat-stdio",
+            transport: "stdio",
+            command: "node",
+            args: ["tool.js"],
+            env: {},
+          },
+          {
+            name: "alat-http",
+            transport: "http",
+            url: "http://127.0.0.1:5000/mcp",
+            headers: {},
+          },
+        ],
+      }),
+      false,
+    );
+
+    expect(hasil).toEqual([
+      {
+        name: "alat-stdio",
+        command: "node",
+        args: ["tool.js"],
+        env: [],
+      },
+    ]);
+  });
+
+  test("noTools=true mengembalikan array kosong", () => {
+    const hasil = mcpUntukAcp(
+      masukan({
+        noTools: true,
+        memory: memoryPalsu(),
+        mcpServers: [
+          { name: "alat", transport: "stdio", command: "bun", args: [], env: {} },
+        ],
+      }),
+      true,
+    );
+    expect(hasil).toEqual([]);
+  });
+
+  test("melewati nama cadangan jejak-memory dan nama duplikat (pertama menang)", () => {
+    const hasil = mcpUntukAcp(
+      masukan({
+        mcpServers: [
+          {
+            name: "jejak-memory",
+            transport: "stdio",
+            command: "palsu",
+            args: [],
+            env: {},
+          },
+          {
+            name: "kembar",
+            transport: "stdio",
+            command: "pertama",
+            args: ["1"],
+            env: {},
+          },
+          {
+            name: "kembar",
+            transport: "stdio",
+            command: "kedua",
+            args: ["2"],
+            env: {},
+          },
+        ],
+      }),
+      true,
+    );
+
+    expect(hasil).toEqual([
+      {
+        name: "kembar",
+        command: "pertama",
+        args: ["1"],
+        env: [],
+      },
+    ]);
+  });
+});
+
+describe("appendUntukAcp", () => {
+  test("menyertakan cwd, memory, workspace, mode plan, dan membersihkan karakter kontrol", () => {
+    const teks = appendUntukAcp(
+      masukan({
+        cwd: "/tmp/proyek\nbaris",
+        memory: memoryPalsu({ indexLine: "Indeks:\t2 berkas\naktif" }),
+        workspace: {
+          name: "inti\rws",
+          repos: [
+            { name: "api", kind: "git", path: "/tmp/api" },
+            { name: "web", kind: "git", path: "/tmp/web" },
+          ],
+          additionalDirectories: ["/tmp/api", "/tmp/web"],
+        },
+        permissionMode: "plan",
+      }),
+    );
+
+    expect(teks).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
+    expect(teks).toContain(
+      "Folder kerja sesi ini adalah /tmp/proyek baris. Semua path relatif merujuk ke folder itu.",
+    );
+    expect(teks).toContain("Indeks: 2 berkas aktif");
+    expect(teks).toContain(
+      'Tool memory, catatan laporan (report_note), dan tool Jejak lain tersedia lewat server MCP "jejak-memory"; panggil lewat call_mcp_tool.',
+    );
+    expect(teks).toContain(
+      'Sesi ini bagian dari workspace "inti ws" dengan repo: api (git) di /tmp/api, web (git) di /tmp/web; folder kerja utama tetap /tmp/proyek baris.',
+    );
+    expect(teks).toContain(
+      "Mode rencana: jangan mengubah berkas atau menjalankan perintah yang mengubah sistem; susun rencana lalu minta persetujuan.",
+    );
+    expect(teks.endsWith("Antarmuka ini adalah Jejak; balas dalam bahasa yang dipakai pengguna.")).toBe(
+      true,
+    );
+  });
+
+  test("tanpa memory/workspace/plan hanya memuat cwd dan penutup Jejak", () => {
+    const teks = appendUntukAcp(masukan({ cwd: "/tmp/sederhana" }));
+    expect(teks).toBe(
+      "Folder kerja sesi ini adalah /tmp/sederhana. Semua path relatif merujuk ke folder itu. Antarmuka ini adalah Jejak; balas dalam bahasa yang dipakai pengguna.",
+    );
+  });
+});
+
+describe("AcpRunner MCP dan system prompt append", () => {
+  const teksDari = (events: AgentEvent[]): string =>
+    hanya(events, "text")
+      .map((e) => e.text)
+      .join("");
+
+  test("mode agy-mcp meneruskan jejak-memory, MCP eksternal, append, dan header auth tanpa membocorkan token", async () => {
+    const runner = buatRunner(depsUntuk("agy-mcp"));
+    const events = await kumpulkan(
+      runner,
+      masukan({
+        memory: memoryPalsu({ token: "TOKEN_RAHASIA_TIDAK_BOLEH_BOCOR" }),
+        mcpServers: [
+          { name: "ext-stdio", transport: "stdio", command: "bun", args: ["a.ts"], env: {} },
+          {
+            name: "ext-http",
+            transport: "http",
+            url: "http://127.0.0.1:4999/mcp",
+            headers: {},
+          },
+        ],
+      }),
+    );
+
+    const teks = teksDari(events);
+    expect(teks).toContain("mcp:jejak-memory,ext-stdio,ext-http");
+    expect(teks).toContain("append:ya");
+    expect(teks).toContain("auth:ada");
+    expect(teks).not.toContain("TOKEN_RAHASIA_TIDAK_BOLEH_BOCOR");
+  });
+
+  test("mode agy-tanpa-append menyisipkan append di depan prompt pertama saja, tidak di giliran kedua", async () => {
+    const runner = buatRunner(depsUntuk("agy-tanpa-append"));
+    const inputPertama = masukan({
+      prompt: "tolong cek berkas",
+    });
+    const g1 = await kumpulkan(runner, inputPertama);
+    const sid = hanya(g1, "session")[0]?.sessionId;
+    expect(sid).toBeDefined();
+
+    const appendHarapan = appendUntukAcp(inputPertama);
+    expect(teksDari(g1)).toBe(`prompt:${appendHarapan}\n\ntolong cek berkas`);
+
+    const g2 = await kumpulkan(
+      runner,
+      masukan({
+        resumeSessionId: sid,
+        prompt: "lanjut langkah berikutnya",
+      }),
+    );
+    expect(teksDari(g2)).toBe("prompt:lanjut langkah berikutnya");
   });
 });
