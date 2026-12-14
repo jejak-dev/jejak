@@ -232,6 +232,7 @@ export function ReplyBar({
   const slash = useSlashMenu({
     api,
     cwd: session.cwd,
+    ...(session.harness === undefined ? {} : { agentSessionId: session.id }),
     onApply: (next) => {
       setText(next.text);
       caretRef.current = next.caret;

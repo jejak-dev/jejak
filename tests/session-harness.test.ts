@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AcpAgentDef } from "../src/server/acp/agent-defs";
 import { createAcpRunner, type AcpRunner } from "../src/server/acp/acp-runner";
-import type { AgentEvent, AgentRunner } from "../src/server/agent";
+import type { AgentEvent, AgentRunner, RunInput } from "../src/server/agent";
+import type { ClaudeConfigStore } from "../src/server/claude-config/config-store";
 import type { ProviderSelection, ResolvedProvider } from "../src/server/provider";
 import {
   SessionError,
@@ -374,6 +376,48 @@ describe("Sesi ber-harness", () => {
     const sesudah = await mgr.setProvider(anak.id, { model: "claude-sonnet-5-5" });
     expect(sesudah.harnessActiveModel).toBeUndefined();
     expect(sesudah.harnessActiveModelLabel).toBeUndefined();
+  });
+
+  test("sesi harness menerima skill Jejak lewat agentSkills; sesi biasa tidak", async () => {
+    const home = join(dir, "home");
+    const folder = join(home, ".claude", "skills", "seo-audit");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "SKILL.md"), "---\ndescription: Audit SEO.\n---\n");
+    const claudeStore = {
+      get: () => ({ userSettings: true, hooksEnabled: true, enabledPlugins: [] }),
+      disabledFor: () => [],
+    } as unknown as ClaudeConfigStore;
+
+    const diterimaHarness: (RunInput["agentSkills"] | undefined)[] = [];
+    const diterimaUtama: (RunInput["agentSkills"] | undefined)[] = [];
+    const harness: AgentRunner = {
+      async *run(input) {
+        diterimaHarness.push(input.agentSkills);
+        yield { type: "session", sessionId: "acp-skill" };
+        yield { type: "result", ok: true };
+      },
+    };
+    const utama: AgentRunner = {
+      async *run(input) {
+        diterimaUtama.push(input.agentSkills);
+        yield { type: "session", sessionId: "sdk-skill" };
+        yield { type: "result", ok: true };
+      },
+    };
+    const mgr = manager(utama, {
+      harnessRunners: { [HARNESS]: harness },
+      claude: claudeStore,
+      home,
+      agySkillsDir: join(dir, "cache"),
+    });
+    const induk = await indukSelesai(mgr);
+    const anak = await mgr.spawnChild(induk, { prompt: "tugas", worktree: false, harness: HARNESS });
+    await tungguSelesai(mgr, anak.id);
+
+    expect(diterimaUtama).toEqual([undefined]);
+    expect(diterimaHarness).toHaveLength(1);
+    expect(diterimaHarness[0]?.map((skill) => skill.name)).toEqual(["seo-audit"]);
+    expect(diterimaHarness[0]?.[0]?.description).toBe("Audit SEO.");
   });
 
   test("aside, rewind, dan mode Goal ditolak", async () => {

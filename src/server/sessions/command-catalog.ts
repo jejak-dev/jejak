@@ -5,7 +5,8 @@ import type {
 } from "../agent/events";
 
 /** Sumber daftar perintah: dari SDK atau daftar bawaan Jejak. */
-export type CommandSource = "sdk" | "bawaan";
+/** `agent`: skill Jejak yang dibagikan ke sesi agent eksternal. */
+export type CommandSource = "sdk" | "bawaan" | "agent";
 
 export interface CommandCatalogResult {
   commands: CommandInfo[];

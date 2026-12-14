@@ -157,6 +157,24 @@ describe("rute sesi dengan mesin agent eksternal (engine)", () => {
     }
   });
 
+  test("GET agent-skills: sesi harness 200, sesi biasa 400, sesi tak dikenal 404", async () => {
+    const { req } = setup();
+    const harness = await req("POST", "/api/sessions", { cwd: dir, prompt: "halo", engine: "antigravity" });
+    const idHarness = ((await harness.json()) as { session: { id: string } }).session.id;
+    const biasa = await req("POST", "/api/sessions", { cwd: dir, prompt: "halo" });
+    const idBiasa = ((await biasa.json()) as { session: { id: string } }).session.id;
+
+    const ok = await req("GET", `/api/sessions/${idHarness}/agent-skills`);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ skills: [] });
+
+    const bukan = await req("GET", `/api/sessions/${idBiasa}/agent-skills`);
+    expect(bukan.status).toBe(400);
+
+    const hilang = await req("GET", "/api/sessions/s_tidakada/agent-skills");
+    expect(hilang.status).toBe(404);
+  });
+
   test("engine dengan permissionMode bypassPermissions dan konfirmasi diterima", async () => {
     const { req } = setup();
     const res = await req("POST", "/api/sessions", {

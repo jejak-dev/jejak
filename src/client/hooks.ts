@@ -806,6 +806,44 @@ function pendingOf(api: ApiClient): Map<string, Promise<CommandListResult>> {
 }
 
 /**
+ * Skill Jejak untuk menu slash sesi agent eksternal. Dimuat sekali per sesi
+ * saat menu pertama dibuka; galat membuat status `gagal` tanpa melempar.
+ */
+export function useAgentSkillCommands(
+  api: ApiClient,
+  sessionId: string | undefined,
+  enabled = false,
+): CommandsState {
+  const [state, setState] = useState<CommandsState>({
+    commands: [],
+    source: "agent",
+    status: "siap",
+  });
+  // Sesi yang daftarnya sudah dimuat atau sedang dimuat; gagal mengosongkan
+  // penanda supaya pembukaan menu berikutnya mencoba lagi.
+  const dimuatRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!enabled || sessionId === undefined || dimuatRef.current === sessionId) return;
+    dimuatRef.current = sessionId;
+    setState({ commands: [], source: "agent", status: "memuat" });
+    api.listAgentSkills(sessionId).then(
+      (hasil) => {
+        if (dimuatRef.current !== sessionId) return;
+        setState({ commands: hasil.commands, source: "agent", status: "siap" });
+      },
+      () => {
+        if (dimuatRef.current !== sessionId) return;
+        dimuatRef.current = undefined;
+        setState({ commands: [], source: "agent", status: "gagal" });
+      },
+    );
+  }, [api, sessionId, enabled]);
+
+  return state;
+}
+
+/**
  * Daftar perintah slash untuk satu folder kerja.
  *
  * Dimuat malas: baru diambil setelah `enabled` menjadi true (mis. pengguna
@@ -877,6 +915,11 @@ export interface SlashMenuOptions {
   api: ApiClient;
   /** Folder kerja; tanpa folder menu tak dibuka. */
   cwd: string | undefined;
+  /**
+   * Id sesi agent eksternal: menu memakai skill Jejak yang dibagikan ke agent
+   * itu, bukan daftar perintah SDK.
+   */
+  agentSessionId?: string;
   /** Isi kolom input saat perintah dipilih: teks dan posisi kursor baru. */
   onApply: (next: { text: string; caret: number }) => void;
 }
@@ -922,7 +965,7 @@ const KOSONG: SlashState = { activeIndex: 0 };
  * sini supaya komposer dan baris balasan memakai perilaku yang sama.
  */
 export function useSlashMenu(options: SlashMenuOptions): SlashMenuController {
-  const { api, cwd, onApply } = options;
+  const { api, cwd, onApply, agentSessionId } = options;
   const [state, setState] = useState<SlashState>(KOSONG);
   const textRef = useRef("");
   const caretRef = useRef(0);
@@ -930,7 +973,10 @@ export function useSlashMenu(options: SlashMenuOptions): SlashMenuController {
   const listboxId = `${baseId}-slash`;
 
   const adaFolder = cwd !== undefined && cwd.trim() !== "";
-  const commands = useCommands(api, cwd, state.query !== undefined && adaFolder);
+  const perluDaftar = state.query !== undefined && adaFolder;
+  const perintahSdk = useCommands(api, cwd, perluDaftar && agentSessionId === undefined);
+  const skillAgent = useAgentSkillCommands(api, agentSessionId, perluDaftar);
+  const commands = agentSessionId === undefined ? perintahSdk : skillAgent;
 
   const dismissed = state.dismissedText !== undefined && state.dismissedText === textRef.current;
   const open = state.query !== undefined && !dismissed && adaFolder;

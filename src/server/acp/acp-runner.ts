@@ -143,7 +143,38 @@ export function appendUntukAcp(input: RunInput): string {
   }
 
   bagian.push("Antarmuka ini adalah Jejak; balas dalam bahasa yang dipakai pengguna.");
-  return bagian.join(" ");
+  const skill = bagianSkillAcp(input.agentSkills);
+  return skill === "" ? bagian.join(" ") : `${bagian.join(" ")}\n\n${skill}`;
+}
+
+/** Batas panjang daftar skill di tambahan system prompt. */
+const MAX_TEKS_SKILL = 16_000;
+
+/**
+ * Daftar skill Jejak untuk agent eksternal: agent membaca SKILL.md sendiri saat
+ * tugas cocok atau pengguna menulis `/<nama>`. Kosong bila tak ada skill.
+ */
+export function bagianSkillAcp(
+  skills: readonly { name: string; description: string; path: string }[] | undefined,
+): string {
+  if (skills === undefined || skills.length === 0) return "";
+  const kepala =
+    "Skill Jejak tersedia. Bila tugas cocok dengan deskripsi sebuah skill, atau pesan pengguna diawali /<nama-skill>, baca dulu SKILL.md skill itu dengan read_file lalu ikuti petunjuknya; jalur relatif di dalamnya relatif ke folder SKILL.md. Pakai jalur dari daftar ini, bukan skill bernama sama di folder skill agent sendiri. Daftar (nama: deskripsi — jalur):";
+  const baris: string[] = [];
+  let panjang = kepala.length;
+  let terpotong = 0;
+  for (const skill of skills) {
+    const deskripsi = sanitizeText(skill.description).trim();
+    const satu = `- ${sanitizeText(skill.name)}: ${deskripsi === "" ? "(tanpa deskripsi)" : deskripsi} — ${sanitizeText(skill.path)}`;
+    if (panjang + satu.length + 1 > MAX_TEKS_SKILL) {
+      terpotong += 1;
+      continue;
+    }
+    baris.push(satu);
+    panjang += satu.length + 1;
+  }
+  if (terpotong > 0) baris.push(`(${terpotong} skill lain tidak dicantumkan karena batas panjang.)`);
+  return [kepala, ...baris].join("\n");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

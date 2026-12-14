@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { h } from "preact";
 import { Composer } from "../src/client/components/Composer";
 import { ReplyBar } from "../src/client/components/ReplyBar";
-import { SlashMenu } from "../src/client/components/SlashMenu";
+import { AGENT_SKILL_NOTE, SlashMenu } from "../src/client/components/SlashMenu";
 import type { ApiClient, CommandInfo, SessionCreateInput } from "../src/client/lib/api";
 import { applyCommand, filterCommands, slashContext } from "../src/client/lib/slash";
 import type { SessionInfo } from "../src/server/sessions/session-manager";
@@ -501,6 +501,43 @@ describe("ReplyBar: menu perintah slash", () => {
 
     expect(findByAttr(root, "role", "listbox")).toBeDefined();
     expect(opsiPerintah(root)[0]?.textContent).toContain("/compact");
+  });
+
+  test("sesi agent eksternal memakai skill Jejak, bukan perintah SDK, dengan catatan", async () => {
+    const api = apiPalsu([]) as unknown as Record<string, unknown>;
+    const dimintaSesi: string[] = [];
+    api.listCommands = async () => {
+      throw new Error("perintah SDK tidak boleh dimuat di sesi agent eksternal");
+    };
+    api.listAgentSkills = async (id: string) => {
+      dimintaSesi.push(id);
+      // Tertunda: hasil harus tetap dipakai setelah status "memuat" dirender.
+      await new Promise((selesai) => setTimeout(selesai, 15));
+      return {
+        source: "agent",
+        commands: [{ name: "seo-audit", description: "Audit SEO.", argumentHint: "" }],
+      };
+    };
+    api.getAcpAgentModels = async () => ({ models: [], thoughtLevels: [], state: "siap" });
+    const root = mount(
+      h(ReplyBar, {
+        api: api as unknown as ApiClient,
+        session: { ...SESI, harness: "antigravity" },
+        refresh: async (): Promise<void> => undefined,
+        onInterrupt: () => undefined,
+        interrupting: false,
+      }),
+    );
+
+    isi(root, "/se");
+    await new Promise((selesai) => setTimeout(selesai, 40));
+    await flushEffects();
+
+    expect(dimintaSesi).toEqual([SESI.id]);
+    expect(opsiPerintah(root).map((opsi) => opsi.textContent ?? "")).toEqual([
+      expect.stringContaining("/seo-audit"),
+    ]);
+    expect(root.textContent).toContain(AGENT_SKILL_NOTE);
   });
 
   test("tanpa garis miring tak ada menu", async () => {

@@ -25,6 +25,7 @@ import type { AuditKind, AuditMeta, AuditStore } from "../audit/audit-store";
 import type { ClaudeConfigStore } from "../claude-config/config-store";
 import { enabledPluginPaths } from "../claude-config/plugins";
 import { listSkills } from "../claude-config/skills";
+import { skillUntukAgentEksternal } from "../acp/agy-skills";
 import {
   formatUsd,
   levelFor,
@@ -301,6 +302,8 @@ export interface SessionManagerOptions {
   commandEnv?: CommandEnvStore;
   /** Direktori home pengguna untuk skills `~/.claude`; default `os.homedir()`. */
   home?: string;
+  /** Folder cache salinan skill untuk agent eksternal; bawaan `<jejakHome>/agy-skills`. */
+  agySkillsDir?: string;
   /** Anggaran peringatan; tanpa store fitur dimatikan. */
   budget?: { ledger?: UsageLedger; store: BudgetStore };
   /** Kebijakan penyamaran rahasia pada event sesi. */
@@ -864,6 +867,7 @@ export class SessionManager {
   private readonly sandboxStore: SandboxStore | undefined;
   private readonly sandboxHome: string | undefined;
   private readonly home: string | undefined;
+  private readonly agySkillsDir: string;
   private readonly budgetLedger: UsageLedger | undefined;
   private readonly budgetStore: BudgetStore | undefined;
   /**
@@ -920,6 +924,7 @@ export class SessionManager {
     this.sandboxStore = options.sandbox?.store;
     this.sandboxHome = options.sandbox?.home;
     this.home = options.home;
+    this.agySkillsDir = options.agySkillsDir ?? join(defaultJejakHome(), "agy-skills");
     this.budgetLedger = options.budget?.ledger;
     this.budgetStore = options.budget?.store;
     const requestedMode = options.secrets?.mode;
@@ -1253,6 +1258,43 @@ export class SessionManager {
       return result;
     } catch {
       return undefined;
+    }
+  }
+
+  /**
+   * Skill Jejak yang dibagikan ke sesi agent eksternal, untuk menu slash.
+   * Sesi biasa mengembalikan `undefined` (menu memakai daftar perintah SDK).
+   */
+  agentSkills(id: string): { name: string; description: string }[] | undefined {
+    const record = this.requireRecord(id);
+    if (record.info.harness === undefined) return undefined;
+    const claude = this.claudeForRun(record);
+    if (claude === undefined) return [];
+    return this.skillsForHarness(record, claude.userSettings).map(({ name, description }) => ({
+      name,
+      description,
+    }));
+  }
+
+  /**
+   * Skill Jejak untuk sesi agent eksternal; galat apa pun membuat daftar kosong
+   * supaya giliran tetap berjalan.
+   */
+  private skillsForHarness(
+    record: SessionRecord,
+    userSettings: boolean,
+  ): { name: string; description: string; path: string }[] {
+    try {
+      const cwd = this.cwdForMemory(record);
+      return skillUntukAgentEksternal({
+        cwd,
+        ...(this.home === undefined ? {} : { home: this.home }),
+        userSettings,
+        disabled: this.claudeConfig?.disabledFor(cwd) ?? [],
+        cacheDir: this.agySkillsDir,
+      }).map(({ name, description, path }) => ({ name, description, path }));
+    } catch {
+      return [];
     }
   }
 
@@ -3749,6 +3791,10 @@ export class SessionManager {
     const claude = this.claudeForRun(record);
     if (claude !== undefined) {
       input.claude = claude;
+      if (record.info.harness !== undefined) {
+        const skills = this.skillsForHarness(record, claude.userSettings);
+        if (skills.length > 0) input.agentSkills = skills;
+      }
     }
     if (this.extraDirectories.length > 0) {
       input.extraDirectories = this.extraDirectories;

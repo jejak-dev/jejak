@@ -16,6 +16,9 @@ export interface SlashMenuProps {
   onPick: (command: CommandInfo) => void;
 }
 
+/** Catatan menu slash di sesi agent eksternal. */
+export const AGENT_SKILL_NOTE = "Skill Jejak: agent eksternal membaca SKILL.md-nya sendiri.";
+
 /** Catatan kecil di bawah daftar. */
 function Note({ children }: { children: string }) {
   return <div class="jk-slash-note">{children}</div>;
@@ -55,7 +58,7 @@ export function SlashMenu({
   if (commands.length === 0) {
     return (
       <div class="jk-dd-menu jk-slash-menu" role="listbox" id={id} aria-label="Perintah slash">
-        <Note>Tak ada perintah cocok.</Note>
+        <Note>{source === "agent" ? "Tak ada skill Jejak yang cocok." : "Tak ada perintah cocok."}</Note>
         {source === "bawaan" && <Note>Daftar bawaan</Note>}
       </div>
     );
@@ -82,6 +85,7 @@ export function SlashMenu({
         </button>
       ))}
       {source === "bawaan" && <Note>Daftar bawaan</Note>}
+      {source === "agent" && <Note>{AGENT_SKILL_NOTE}</Note>}
     </div>
   );
 }

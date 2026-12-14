@@ -588,6 +588,16 @@ export function sessionRoutes(options: SessionRoutesOptions): Elysia {
       }
       return { ok: true, interrupted: manager.interrupt(params.id) };
     })
+    .get("/api/sessions/:id/agent-skills", ({ params }) => {
+      if (manager.get(params.id) === undefined) {
+        return jsonResponse(404, { error: `Sesi "${params.id}" tidak ditemukan.` });
+      }
+      const skills = manager.agentSkills(params.id);
+      if (skills === undefined) {
+        return jsonResponse(400, { error: "Sesi ini bukan sesi agent eksternal." });
+      }
+      return { skills };
+    })
     .get("/api/sessions/:id/events", ({ params, query, request }) => {
       const { id } = params;
       if (manager.get(id) === undefined) {

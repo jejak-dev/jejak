@@ -1290,6 +1290,8 @@ export interface ApiClient {
   addMarketplace(source: string): Promise<MarketplaceAddOutcome>;
   /** Daftar perintah slash yang tersedia di folder kerja tertentu. */
   listCommands(cwd: string): Promise<CommandListResult>;
+  /** Skill Jejak yang dibagikan ke sesi agent eksternal, sebagai daftar perintah slash. */
+  listAgentSkills(sessionId: string): Promise<CommandListResult>;
 }
 
 export interface ApiClientOptions {
@@ -2441,7 +2443,7 @@ function commandInfoFrom(value: unknown): CommandInfo {
 function commandListFrom(payload: unknown): CommandListResult {
   if (!isRecord(payload) || !Array.isArray(payload.commands)) throw invalidResponse();
   const source = payload.source;
-  if (source !== "sdk" && source !== "bawaan") throw invalidResponse();
+  if (source !== "sdk" && source !== "bawaan" && source !== "agent") throw invalidResponse();
   return { commands: payload.commands.map(commandInfoFrom), source };
 }
 
@@ -4262,6 +4264,24 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return commandListFrom(
         await request("GET", `/api/commands${queryString([["cwd", cwd]])}`),
       );
+    },
+    async listAgentSkills(sessionId) {
+      const payload = await request(
+        "GET",
+        `/api/sessions/${encodeURIComponent(sessionId)}/agent-skills`,
+      );
+      if (!isRecord(payload) || !Array.isArray(payload.skills)) throw invalidResponse();
+      return {
+        source: "agent",
+        commands: payload.skills.map((item) => {
+          if (!isRecord(item) || typeof item.name !== "string") throw invalidResponse();
+          return {
+            name: item.name,
+            description: typeof item.description === "string" ? item.description : "",
+            argumentHint: "",
+          };
+        }),
+      };
     },
   };
 }

@@ -170,6 +170,11 @@ export interface RunInput {
   mcpServers?: ResolvedMcpServer[];
   /** Pengaturan sumber Claude; tanpa field ini perilaku lama persis. */
   claude?: RunClaudeConfig;
+  /**
+   * Skill Jejak untuk agent eksternal (ACP): nama, deskripsi singkat, dan jalur
+   * SKILL.md yang boleh dibaca agent. Runner SDK mengabaikannya.
+   */
+  agentSkills?: { name: string; description: string; path: string }[];
   /** Folder tambahan yang boleh dibaca agent tanpa kartu izin (mis. lampiran pesan). */
   extraDirectories?: string[];
   /** Opsi `sandbox` SDK (opaque); tanpa field ini perilaku lama persis. */
