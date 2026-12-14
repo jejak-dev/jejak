@@ -20,6 +20,12 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 - Lencana sesi agent eksternal menampilkan nama model yang benar-benar dipakai, termasuk model bawaan.
 - Panel kanan kembali bisa diklik saat sidebar tersembunyi di layar sempit.
 
+## [0.1.0] - 2026-12-14
+
+### Diubah
+
+- Rilis resmi pertama. Isinya sama dengan 0.1.0-beta.33, yang sudah dipakai sehari-hari tanpa masalah; tidak ada perubahan kode sejak beta itu.
+
 ## [0.1.0-beta.33] - 2026-12-11
 
 ### Diperbaiki
