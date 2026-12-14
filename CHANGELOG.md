@@ -6,6 +6,20 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- Laporan akhir sesi: ringkasan berkas yang diubah, perintah dan hasil tes, tindakan yang tersisa (centang tersimpan), dan catatan agent lewat tool `report_note`. Tampil sebagai tab Laporan di panel kanan dan kartu di timeline, bisa diekspor ke Markdown. Butir laporan bisa diserahkan ke agent ("Minta agent kerjakan") atau dilompati ke buktinya di timeline.
+- Deteksi multi-repo otomatis: repo git bersarang di folder kerja dikenali tanpa perlu workspace, dan repo yang ditampilkan bisa dipilih.
+- Antigravity (`agy`) bisa dipilih sebagai mesin sesi biasa di bagian "Agent eksternal" pada pemilih provider, lengkap dengan pilihan model dan upaya yang bisa diganti di tengah sesi. Tool agy tampil seperti tool Claude (Bash, Edit, Write, Read), token per giliran dicatat, memory Jejak dan MCP eksternal tersedia lewat MCP, dan sesi dilanjutkan setelah server restart.
+- Penjaga rahasia menahan perintah dan penulisan berkas agy ke berkas rahasia; agy tetap bisa membaca berkas tanpa kartu izin, dan Jejak memberi peringatan bila itu menyentuh berkas rahasia.
+
+### Diperbaiki
+
+- Repo git bersarang yang belum dilacak tak lagi dihitung sebagai berkas repo induk.
+- Tautan `file://` dari agent eksternal tampil sebagai kode jalur, bukan teks Markdown mentah.
+- Lencana sesi agent eksternal menampilkan nama model yang benar-benar dipakai, termasuk model bawaan.
+- Panel kanan kembali bisa diklik saat sidebar tersembunyi di layar sempit.
+
 ## [0.1.0-beta.33] - 2026-12-11
 
 ### Diperbaiki
