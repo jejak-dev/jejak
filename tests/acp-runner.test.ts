@@ -1313,3 +1313,327 @@ describe("AcpRunner resume dan load sesi antar proses", () => {
     expect(promptDiterima).toEqual(["lanjut saja"]);
   });
 });
+
+describe("AcpRunner penjaga rahasia", () => {
+  const teksDari = (events: AgentEvent[]): string =>
+    hanya(events, "text")
+      .map((e) => e.text)
+      .join("");
+
+  const INFO_BACA_EKSTERNAL =
+    "Agent eksternal dapat membaca berkas tanpa kartu izin; penjaga rahasia Jejak hanya menahan perintah dan penulisan berkas.";
+
+  const guardEnv: NonNullable<RunInput["secretGuard"]> = ({ toolInput }) => {
+    const teks = JSON.stringify(toolInput ?? {});
+    if (teks.includes(".env")) {
+      return { reason: "Berkas .env diblokir kebijakan rahasia.", rule: ".env" };
+    }
+    return undefined;
+  };
+
+  test("agy-rahasia: (a) & (b) ditolak tanpa handler, (d) lewat handler, notice baca (c) & info sesi baru muncul sekali", async () => {
+    const runner = buatRunner(depsUntuk("agy-rahasia"));
+    const diterima: PermissionRequest[] = [];
+    const cwd = process.cwd();
+
+    const g1 = await kumpulkan(
+      runner,
+      masukan({
+        cwd,
+        secretGuard: guardEnv,
+        requestPermission: async (req) => {
+          diterima.push(req);
+          return { behavior: "allow" };
+        },
+      }),
+    );
+
+    expect(teksDari(g1)).toBe("a:tidak|b:tidak|d:ya-sekali");
+    expect(diterima).toEqual([{ toolUseId: "call_d", name: "Bash", input: { command: "ls" } }]);
+
+    const notices = hanya(g1, "notice");
+    const noticeInfo = notices.filter((n) => n.level === "info" && n.text === INFO_BACA_EKSTERNAL);
+    expect(noticeInfo).toHaveLength(1);
+
+    const noticeTolak = notices.filter(
+      (n) => n.level === "warn" && n.text.startsWith("Akses berkas rahasia ditolak: "),
+    );
+    expect(noticeTolak).toHaveLength(2);
+    expect(noticeTolak[0]?.text).toBe(
+      "Akses berkas rahasia ditolak: Berkas .env diblokir kebijakan rahasia.",
+    );
+
+    const noticeBaca = notices.filter(
+      (n) =>
+        n.level === "warn" &&
+        n.text ===
+          `Agent membaca berkas rahasia tanpa kartu izin (${cwd}/.env); Jejak tidak dapat memblokir baca pada agent eksternal.`,
+    );
+    expect(noticeBaca).toHaveLength(1);
+
+    // Giliran kedua (proses hidup): notice info sesi baru tidak muncul lagi.
+    const sid = hanya(g1, "session")[0]?.sessionId;
+    expect(sid).toBeDefined();
+    const g2 = await kumpulkan(
+      runner,
+      masukan({
+        cwd,
+        resumeSessionId: sid,
+        secretGuard: guardEnv,
+        requestPermission: IZINKAN,
+      }),
+    );
+    expect(hanya(g2, "notice").filter((n) => n.text === INFO_BACA_EKSTERNAL)).toHaveLength(0);
+    expect(
+      hanya(g2, "notice").filter((n) => n.text.includes("Agent membaca berkas rahasia tanpa kartu izin")),
+    ).toHaveLength(1);
+  });
+
+  test("mode acceptEdits tetap menolak edit ke berkas rahasia (b) tanpa memanggil handler", async () => {
+    const runner = buatRunner(depsUntuk("agy-rahasia"));
+    const diterima: PermissionRequest[] = [];
+
+    const events = await kumpulkan(
+      runner,
+      masukan({
+        permissionMode: "acceptEdits",
+        secretGuard: guardEnv,
+        requestPermission: async (req) => {
+          diterima.push(req);
+          return { behavior: "allow" };
+        },
+      }),
+    );
+
+    expect(teksDari(events)).toBe("a:tidak|b:tidak|d:ya-sekali");
+    expect(diterima).toEqual([{ toolUseId: "call_d", name: "Bash", input: { command: "ls" } }]);
+    expect(
+      hanya(events, "notice").filter(
+        (n) => n.level === "warn" && n.text.startsWith("Akses berkas rahasia ditolak: "),
+      ),
+    ).toHaveLength(2);
+  });
+
+  test("tanpa secretGuard: perilaku lama (semua izin lewat handler/acceptEdits, tanpa notice rahasia)", async () => {
+    const runner = buatRunner(depsUntuk("agy-rahasia"));
+    const diterima: PermissionRequest[] = [];
+
+    const events = await kumpulkan(
+      runner,
+      masukan({
+        requestPermission: async (req) => {
+          diterima.push(req);
+          return { behavior: "allow" };
+        },
+      }),
+    );
+
+    expect(teksDari(events)).toBe("a:ya-sekali|b:ya-sekali|d:ya-sekali");
+    expect(diterima.map((r) => r.toolUseId)).toEqual(["call_a", "call_b", "call_d"]);
+    expect(hanya(events, "notice")).toEqual([]);
+
+    const runnerAccept = buatRunner(depsUntuk("agy-rahasia"));
+    const diterimaAccept: PermissionRequest[] = [];
+    const eventsAccept = await kumpulkan(
+      runnerAccept,
+      masukan({
+        permissionMode: "acceptEdits",
+        requestPermission: async (req) => {
+          diterimaAccept.push(req);
+          return { behavior: "allow" };
+        },
+      }),
+    );
+    expect(teksDari(eventsAccept)).toBe("a:ya-sekali|b:ya-sekali|d:ya-sekali");
+    expect(diterimaAccept.map((r) => r.toolUseId)).toEqual(["call_a", "call_d"]);
+    expect(hanya(eventsAccept, "notice")).toEqual([]);
+  });
+
+  test("galat dari secretGuard dianggap tidak diblokir dan tidak menggagalkan giliran", async () => {
+    const runner = buatRunner(depsUntuk("agy-rahasia"));
+    const diterima: PermissionRequest[] = [];
+
+    const events = await kumpulkan(
+      runner,
+      masukan({
+        secretGuard: () => {
+          throw new Error("guard rusak");
+        },
+        requestPermission: async (req) => {
+          diterima.push(req);
+          return { behavior: "allow" };
+        },
+      }),
+    );
+
+    expect(hanya(events, "result")[0]?.ok).toBe(true);
+    expect(teksDari(events)).toBe("a:ya-sekali|b:ya-sekali|d:ya-sekali");
+    expect(diterima.map((r) => r.toolUseId)).toEqual(["call_a", "call_b", "call_d"]);
+    expect(hanya(events, "notice").filter((n) => n.level === "warn")).toEqual([]);
+  });
+
+  test("verdict reason dipotong 300 karakter, cadangan reject_always/cancelled, dan baca sama dide-duplikasi per giliran", async () => {
+    let onData: ((chunk: string) => void) | undefined;
+    const hasilIzin: Array<unknown> = [];
+    let reqId = 500;
+    let promptId: unknown;
+    const kirim = (pesan: Record<string, unknown>): void => {
+      queueMicrotask(() => onData?.(`${JSON.stringify(pesan)}\n`));
+    };
+    const transport: AcpTransport = {
+      write: (line: string): void => {
+        const msg = JSON.parse(line) as Record<string, unknown>;
+        if (typeof msg.method === "string") {
+          const id = msg.id;
+          if (msg.method === "initialize") {
+            kirim({ jsonrpc: "2.0", id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: {} } });
+          } else if (msg.method === "session/new") {
+            kirim({ jsonrpc: "2.0", id, result: { sessionId: "s-edge", configOptions: [] } });
+          } else if (msg.method === "session/prompt") {
+            promptId = id;
+            // Baca path rahasia yang sama dua kali + path rahasia lain sekali.
+            kirim({
+              jsonrpc: "2.0",
+              method: "session/update",
+              params: {
+                sessionId: "s-edge",
+                update: {
+                  sessionUpdate: "tool_call",
+                  toolCallId: "r1",
+                  name: "read_file",
+                  kind: "read",
+                  rawInput: { Path: "/tmp/.env" },
+                },
+              },
+            });
+            kirim({
+              jsonrpc: "2.0",
+              method: "session/update",
+              params: {
+                sessionId: "s-edge",
+                update: {
+                  sessionUpdate: "tool_call",
+                  toolCallId: "r2",
+                  name: "read_file",
+                  kind: "read",
+                  rawInput: { Path: "/tmp/.env" },
+                },
+              },
+            });
+            kirim({
+              jsonrpc: "2.0",
+              method: "session/update",
+              params: {
+                sessionId: "s-edge",
+                update: {
+                  sessionUpdate: "tool_call",
+                  toolCallId: "r3",
+                  name: "read_file",
+                  kind: "read",
+                  rawInput: { Path: "/tmp/.env.local" },
+                },
+              },
+            });
+            // Izin 1: hanya punya reject_always.
+            kirim({
+              jsonrpc: "2.0",
+              id: (reqId += 1),
+              method: "session/request_permission",
+              params: {
+                sessionId: "s-edge",
+                toolCall: {
+                  toolCallId: "p1",
+                  name: "run_command",
+                  kind: "execute",
+                  rawInput: { CommandLine: "cat .env" },
+                },
+                options: [
+                  { optionId: "ya", name: "Ya", kind: "allow_once" },
+                  { optionId: "tolak-selalu", name: "Tolak selalu", kind: "reject_always" },
+                ],
+              },
+            });
+          }
+          return;
+        }
+        // Balasan klien atas request_permission.
+        hasilIzin.push((msg.result as Record<string, unknown> | undefined)?.outcome);
+        if (hasilIzin.length === 1) {
+          // Izin 2: tidak punya opsi reject sama sekali -> harus "cancelled".
+          kirim({
+            jsonrpc: "2.0",
+            id: (reqId += 1),
+            method: "session/request_permission",
+            params: {
+              sessionId: "s-edge",
+              toolCall: {
+                toolCallId: "p2",
+                name: "run_command",
+                kind: "execute",
+                rawInput: { CommandLine: "cat .env" },
+              },
+              options: [{ optionId: "ya", name: "Ya", kind: "allow_once" }],
+            },
+          });
+        } else {
+          kirim({ jsonrpc: "2.0", id: promptId, result: { stopReason: "end_turn" } });
+        }
+      },
+      onData: (cb) => {
+        onData = cb;
+      },
+      onExit: () => {},
+      kill: () => {},
+    };
+
+    const alasanPanjang = `alasan token=RAHASIA_BESAR ${"x".repeat(400)}`;
+    const runner = buatRunner({ spawnTransport: () => transport });
+    const events = await kumpulkan(
+      runner,
+      masukan({
+        secretGuard: () => ({ reason: alasanPanjang, rule: ".env" }),
+        requestPermission: IZINKAN,
+      }),
+    );
+
+    expect(hasilIzin).toEqual([
+      { outcome: "selected", optionId: "tolak-selalu" },
+      { outcome: "cancelled" },
+    ]);
+
+    const noticeTolak = hanya(events, "notice").filter((n) =>
+      n.text.startsWith("Akses berkas rahasia ditolak: "),
+    );
+    expect(noticeTolak).toHaveLength(2);
+    const isiAlasan = noticeTolak[0]?.text.slice("Akses berkas rahasia ditolak: ".length) ?? "";
+    expect(isiAlasan.length).toBeLessThanOrEqual(300);
+    expect(isiAlasan).not.toContain("RAHASIA_BESAR");
+
+    const noticeBaca = hanya(events, "notice").filter((n) =>
+      n.text.startsWith("Agent membaca berkas rahasia tanpa kartu izin ("),
+    );
+    expect(noticeBaca.map((n) => n.text)).toEqual([
+      "Agent membaca berkas rahasia tanpa kartu izin (/tmp/.env); Jejak tidak dapat memblokir baca pada agent eksternal.",
+      "Agent membaca berkas rahasia tanpa kartu izin (/tmp/.env.local); Jejak tidak dapat memblokir baca pada agent eksternal.",
+    ]);
+  });
+
+  test("resume antar proses dengan secretGuard tidak memunculkan lagi notice info sesi baru", async () => {
+    const statePath = buatPathState();
+    const runner = buatRunner({
+      env: { FAKE_ACP_MODE: "agy-resume", FAKE_ACP_STATE: statePath },
+    });
+
+    const g1 = await kumpulkan(runner, masukan({ secretGuard: guardEnv, prompt: "awal" }));
+    const sid = hanya(g1, "session")[0]?.sessionId ?? "";
+    expect(hanya(g1, "notice").filter((n) => n.text === INFO_BACA_EKSTERNAL)).toHaveLength(1);
+
+    runner.release(sid);
+
+    const g2 = await kumpulkan(
+      runner,
+      masukan({ resumeSessionId: sid, secretGuard: guardEnv, prompt: "lanjut" }),
+    );
+    expect(hanya(g2, "notice").filter((n) => n.text === INFO_BACA_EKSTERNAL)).toHaveLength(0);
+  });
+});

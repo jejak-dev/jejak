@@ -255,6 +255,27 @@ function samarkan(teks: string): string {
   return teks.replace(POLA_RAHASIA, "$1=[disamarkan]").slice(0, BATAS_PESAN_GALAT);
 }
 
+/** Panggil `secretGuard` dengan aman; galat dianggap tidak diblokir agar giliran tidak gagal. */
+function periksaRahasia(
+  secretGuard: RunInput["secretGuard"],
+  toolName: string,
+  toolInput: unknown,
+): { reason: string; rule?: string } | undefined {
+  if (secretGuard === undefined) return undefined;
+  try {
+    const hasil = secretGuard({ toolName, toolInput });
+    if (isRecord(hasil) && typeof hasil.reason === "string") {
+      return {
+        reason: hasil.reason,
+        ...(typeof hasil.rule === "string" ? { rule: hasil.rule } : {}),
+      };
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
   const t = timer as unknown as { unref?: () => void };
   t.unref?.();
@@ -360,7 +381,10 @@ interface Sink {
 }
 
 /** Penerjemah `session/update` satu giliran menjadi event; buffer teks per blok. */
-function buatSink(push: (e: AgentEvent) => void): Sink {
+function buatSink(
+  push: (e: AgentEvent) => void,
+  secretGuard?: RunInput["secretGuard"],
+): Sink {
   let pesan = "";
   let pikiran = "";
   let terakhir = "";
@@ -368,6 +392,7 @@ function buatSink(push: (e: AgentEvent) => void): Sink {
   let contextTokens: number | undefined;
   let contextWindow: number | undefined;
   const toolDikenal = new Map<string, string>();
+  const bacaRahasiaDilaporkan = new Set<string>();
 
   const flushPikiran = (): void => {
     if (pikiran === "") return;
@@ -440,6 +465,25 @@ function buatSink(push: (e: AgentEvent) => void): Sink {
         const dipetakan = petakanToolAcp(raw);
         toolDikenal.set(id, dipetakan.name);
         push({ type: "tool_call", id, name: dipetakan.name, input: dipetakan.input });
+        if (dipetakan.name === "Read" && secretGuard !== undefined) {
+          const verdict = periksaRahasia(secretGuard, dipetakan.name, dipetakan.input);
+          if (verdict !== undefined) {
+            const path =
+              isRecord(dipetakan.input) &&
+              typeof dipetakan.input.file_path === "string" &&
+              dipetakan.input.file_path !== ""
+                ? sanitizeText(dipetakan.input.file_path)
+                : sanitizeText(namaTool(raw));
+            if (!bacaRahasiaDilaporkan.has(path)) {
+              bacaRahasiaDilaporkan.add(path);
+              push({
+                type: "notice",
+                text: `Agent membaca berkas rahasia tanpa kartu izin (${path}); Jejak tidak dapat memblokir baca pada agent eksternal.`,
+                level: "warn",
+              });
+            }
+          }
+        }
         return;
       }
       case "tool_call_update": {
@@ -654,6 +698,16 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
       return tolak();
     };
 
+    const verdict = periksaRahasia(input?.secretGuard, dipetakan.name, dipetakan.input);
+    if (verdict !== undefined) {
+      turn?.push({
+        type: "notice",
+        text: `Akses berkas rahasia ditolak: ${samarkan(verdict.reason)}`,
+        level: "warn",
+      });
+      return tolak();
+    }
+
     if (mode === "plan") {
       turn?.push({ type: "notice", text: `Mode rencana: aksi ${title} ditolak`, level: "info" });
       const sekali = pilihOpsi(params.options, "reject_once");
@@ -742,6 +796,7 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
 
       let sesiSiap: Sesi | undefined = sesi;
       let sesiSementara: Sesi | undefined;
+      let sesiBaru = false;
       if (sesiSiap === undefined && resumeId !== undefined) {
         const kandidat = buatKlien(input);
         sesi = kandidat;
@@ -812,6 +867,7 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
         });
         sesiSiap = baruSesi;
         sid = baru.sessionId;
+        sesiBaru = resumeId === undefined;
         perbaruiConfigOptions(baruSesi, baru.configOptions);
         sesiMap.set(sid, baruSesi);
         if (!caps.systemPromptAppend && append !== "") {
@@ -851,8 +907,15 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
           level: "warn",
         });
       }
+      if (sesiBaru && input.secretGuard !== undefined) {
+        push({
+          type: "notice",
+          text: "Agent eksternal dapat membaca berkas tanpa kartu izin; penjaga rahasia Jejak hanya menahan perintah dan penulisan berkas.",
+          level: "info",
+        });
+      }
 
-      const sinkAktif = buatSink(push);
+      const sinkAktif = buatSink(push, input.secretGuard);
       sink = sinkAktif;
       sesi.turn = { input, sink: sinkAktif, push };
 

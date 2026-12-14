@@ -122,6 +122,8 @@ let agyMode = "default";
 const riwayatConfig: string[] = [];
 /** Params `session/new` terakhir (mode `agy-mcp`). */
 let paramsSesiBaru: Record<string, unknown> = {};
+/** Folder kerja sesi aktif (mode `agy-rahasia`). */
+let cwdSesi = process.cwd();
 
 function buatConfigOptionsAgy(): Record<string, unknown>[] {
   return [
@@ -419,6 +421,105 @@ async function tanganiPromptAgyIzin(id: number): Promise<void> {
   send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
 }
 
+function ekstrakPilihan(balasan: Balasan): string {
+  const outcome = balasan.result?.outcome;
+  if (typeof outcome === "object" && outcome !== null) {
+    const data = outcome as Record<string, unknown>;
+    if (data.outcome === "selected" && typeof data.optionId === "string") return data.optionId;
+  }
+  return "cancelled";
+}
+
+/** Mode `agy-rahasia`: urutan (a) bash .env, (b) edit .env, (c) read .env, (d) bash ls. */
+async function tanganiPromptAgyRahasia(id: number): Promise<void> {
+  const envPath = `${cwdSesi}/.env`;
+  const opsi = [
+    { optionId: "ya-sekali", name: "Ya sekali", kind: "allow_once" },
+    { optionId: "tidak", name: "Tidak", kind: "reject_once" },
+  ];
+
+  const callA = {
+    toolCallId: "call_a",
+    name: "run_command",
+    kind: "execute",
+    title: "cat .env",
+    rawInput: { CommandLine: "cat .env" },
+  };
+  kirimUpdate({ sessionUpdate: "tool_call", ...callA });
+  const pilihA = ekstrakPilihan(
+    await minta("session/request_permission", { sessionId: "s1", toolCall: callA, options: opsi }),
+  );
+  kirimUpdate({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "call_a",
+    status: pilihA === "ya-sekali" ? "completed" : "failed",
+    rawOutput:
+      pilihA === "ya-sekali"
+        ? { output: "ok", exit_code: 0 }
+        : { output: "ditolak", exit_code: 1 },
+  });
+
+  const callB = {
+    toolCallId: "call_b",
+    name: "edit_file",
+    kind: "edit",
+    title: "File .env",
+    rawInput: { Path: envPath, Target: "A=1", Replacement: "A=2" },
+    locations: [{ path: envPath }],
+  };
+  kirimUpdate({ sessionUpdate: "tool_call", ...callB });
+  const pilihB = ekstrakPilihan(
+    await minta("session/request_permission", { sessionId: "s1", toolCall: callB, options: opsi }),
+  );
+  kirimUpdate({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "call_b",
+    status: pilihB === "ya-sekali" ? "completed" : "failed",
+    rawOutput: {},
+  });
+
+  kirimUpdate({
+    sessionUpdate: "tool_call",
+    toolCallId: "call_c",
+    name: "read_file",
+    kind: "read",
+    title: "File .env",
+    rawInput: { Path: envPath },
+    locations: [{ path: envPath }],
+  });
+  kirimUpdate({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "call_c",
+    status: "completed",
+    content: [{ type: "content", content: { type: "text", text: "A=1\n" } }],
+    rawOutput: {},
+  });
+
+  const callD = {
+    toolCallId: "call_d",
+    name: "run_command",
+    kind: "execute",
+    title: "ls",
+    rawInput: { CommandLine: "ls" },
+  };
+  kirimUpdate({ sessionUpdate: "tool_call", ...callD });
+  const pilihD = ekstrakPilihan(
+    await minta("session/request_permission", { sessionId: "s1", toolCall: callD, options: opsi }),
+  );
+  kirimUpdate({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "call_d",
+    status: pilihD === "ya-sekali" ? "completed" : "failed",
+    rawOutput:
+      pilihD === "ya-sekali"
+        ? { output: "file.txt\n", exit_code: 0 }
+        : { output: "ditolak", exit_code: 1 },
+  });
+
+  kirimTeksChunk("agent_message_chunk", `a:${pilihA}|b:${pilihB}|d:${pilihD}`);
+  send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
+}
+
 async function tanganiPrompt(msg: Record<string, unknown>): Promise<void> {
   const id = msg.id as number;
 
@@ -439,6 +540,11 @@ async function tanganiPrompt(msg: Record<string, unknown>): Promise<void> {
 
   if (mode === "agy-izin") {
     await tanganiPromptAgyIzin(id);
+    return;
+  }
+
+  if (mode === "agy-rahasia") {
+    await tanganiPromptAgyRahasia(id);
     return;
   }
 
@@ -665,6 +771,17 @@ function tanganiRequest(msg: Record<string, unknown>, method: string): void {
         typeof msg.params === "object" && msg.params !== null
           ? (msg.params as Record<string, unknown>)
           : {};
+      balas({ result: { sessionId: "s1", configOptions: [] } });
+      return;
+    }
+    if (mode === "agy-rahasia") {
+      const params =
+        typeof msg.params === "object" && msg.params !== null
+          ? (msg.params as Record<string, unknown>)
+          : {};
+      if (typeof params.cwd === "string" && params.cwd !== "") {
+        cwdSesi = params.cwd;
+      }
       balas({ result: { sessionId: "s1", configOptions: [] } });
       return;
     }
