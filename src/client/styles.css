@@ -3442,6 +3442,25 @@ h2.jk-md-heading {
   scrollbar-width: none;
 }
 
+/* Chip repo di header jendela: boleh menyusut agar strip tab tetap terlihat. */
+.jk-pane-head:has(.jk-pane-repo) .jk-pane-tabs {
+  min-width: 96px;
+}
+
+.jk-pane-head .jk-pane-repo {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+}
+
+.jk-pane-head .jk-pane-repo .jk-select.jk-chip-select {
+  min-width: 0;
+}
+
+.jk-pane-head .jk-pane-repo .jk-select-label {
+  max-width: 100%;
+}
+
 .jk-pane-tabs::-webkit-scrollbar {
   display: none;
 }
@@ -6732,6 +6751,20 @@ h2.jk-md-heading {
   color: var(--warn);
 }
 
+.jk-harness-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--t2);
+  font: 12px var(--mono);
+  white-space: nowrap;
+  overflow: visible;
+}
+
 /* Layar sempit: judul ambil satu baris penuh, path dan lencana turun ke baris
    berikutnya. Blok ini diletakkan setelah aturan badge dan judul supaya
    menimpanya (> 760px tak berubah). */
@@ -6748,7 +6781,8 @@ h2.jk-md-heading {
   .jk-worktree-badge,
   .jk-secret-badge,
   .jk-budget-badge,
-  .jk-sandbox-badge {
+  .jk-sandbox-badge,
+  .jk-harness-badge {
     flex: none;
     max-width: 100%;
   }
@@ -6756,7 +6790,8 @@ h2.jk-md-heading {
   .jk-worktree-badge span,
   .jk-secret-badge span,
   .jk-budget-badge span,
-  .jk-sandbox-badge span {
+  .jk-sandbox-badge span,
+  .jk-harness-badge span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -6798,7 +6833,8 @@ h2.jk-md-heading {
   .jk-worktree-badge,
   .jk-secret-badge,
   .jk-budget-badge,
-  .jk-sandbox-badge {
+  .jk-sandbox-badge,
+  .jk-harness-badge {
     padding: 1px 6px;
   }
 
@@ -9283,6 +9319,12 @@ h2.jk-md-heading {
 
 .jk-chip-plain {
   padding: 0 8px;
+}
+
+.jk-sandbox-na {
+  padding: 0 6px;
+  color: var(--t3);
+  font-size: 12px;
 }
 
 /* Cincin penggunaan context */
@@ -12769,4 +12811,80 @@ h2.jk-md-heading {
   .jk-jump-flash {
     animation: none;
   }
+}
+
+/* Dialog pengatur repo yang ditampilkan. */
+.jk-repo-sel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.jk-repo-sel-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.jk-repo-sel-list {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 45vh;
+  overflow: auto;
+}
+
+.jk-repo-sel-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--t1);
+  cursor: pointer;
+}
+
+.jk-repo-sel-item:hover {
+  background: var(--hover);
+}
+
+.jk-repo-sel-item input[type="checkbox"] {
+  margin: 0;
+  cursor: pointer;
+}
+
+.jk-repo-sel-name {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.jk-repo-sel-tag,
+.jk-repo-sel-count {
+  font-size: 12px;
+  color: var(--t2);
+}
+
+.jk-repo-sel-count {
+  margin-left: auto;
+}
+
+.jk-repo-sel-new {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--add);
+  color: var(--ok);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.jk-repo-sel-actions {
+  flex-wrap: wrap;
+  margin-top: 4px;
 }

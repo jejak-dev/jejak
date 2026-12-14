@@ -719,9 +719,14 @@ function parseInline(
         continue;
       }
       const label = source.slice(i + 1, open);
-      const href = safeHref(source.slice(open + 2, close), relative);
+      const target = source.slice(open + 2, close);
+      const href = safeHref(target, relative);
       flush();
-      if (href === undefined) {
+      if (href === undefined && /^\s*file:/i.test(target)) {
+        // Tautan berkas lokal (mis. dari agent eksternal) tidak bisa dibuka
+        // di peramban; labelnya tampil sebagai kode jalur.
+        out.push({ type: "code", text: label.replace(/^`+|`+$/g, "") });
+      } else if (href === undefined) {
         out.push({ type: "text", text: source.slice(i, close + 1) });
       } else {
         out.push({ type: "link", href, children: parseInline(label, depth + 1, true, relative, images) });

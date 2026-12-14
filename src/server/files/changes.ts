@@ -712,7 +712,9 @@ export async function getChanges(cwd: string, options: GitOptions = {}): Promise
       truncated = truncated || untracked.truncated || untracked.timedOut;
       if (untracked.code === 0) {
         for (const rel of untracked.stdout.split("\0")) {
-          if (rel === "") continue;
+          // Repo git bersarang muncul sebagai satu entri folder berakhiran "/";
+          // perubahannya milik repo itu sendiri, bukan berkas repo induk.
+          if (rel === "" || rel.endsWith("/")) continue;
           const result = await untrackedEntry(cwd, rel);
           if (result.truncated) truncated = true;
           files.push(result.file);

@@ -39,6 +39,27 @@ export interface AcpInitResult {
   agentCapabilities: object;
 }
 
+export interface AcpUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedReadTokens?: number;
+  cachedWriteTokens?: number;
+}
+
+export type AcpMcpServer =
+  | { name: string; command: string; args: string[]; env: { name: string; value: string }[] }
+  | {
+      type: "http";
+      name: string;
+      url: string;
+      headers: { name: string; value: string }[];
+    };
+
+export interface AcpNewSessionOptions {
+  mcpServers?: AcpMcpServer[];
+  systemPromptAppend?: string;
+}
+
 /** Galat JSON-RPC dari agent. Kode -32000 berarti butuh autentikasi. */
 export class AcpError extends Error {
   code: number;
@@ -212,6 +233,24 @@ function toPermissionRequest(params: unknown): PermissionRequest {
   return { sessionId, toolCall: record.toolCall, options };
 }
 
+function parseUsage(raw: unknown): AcpUsage | undefined {
+  if (!isRecord(raw)) return undefined;
+  const usage: AcpUsage = {};
+  if (typeof raw.inputTokens === "number" && Number.isFinite(raw.inputTokens)) {
+    usage.inputTokens = raw.inputTokens;
+  }
+  if (typeof raw.outputTokens === "number" && Number.isFinite(raw.outputTokens)) {
+    usage.outputTokens = raw.outputTokens;
+  }
+  if (typeof raw.cachedReadTokens === "number" && Number.isFinite(raw.cachedReadTokens)) {
+    usage.cachedReadTokens = raw.cachedReadTokens;
+  }
+  if (typeof raw.cachedWriteTokens === "number" && Number.isFinite(raw.cachedWriteTokens)) {
+    usage.cachedWriteTokens = raw.cachedWriteTokens;
+  }
+  return Object.keys(usage).length > 0 ? usage : undefined;
+}
+
 export class AcpClient {
   private readonly transport: AcpTransport;
   private readonly requestTimeoutMs: number;
@@ -222,6 +261,7 @@ export class AcpClient {
   private nextId = 1;
   private closed = false;
   private exitNotified = false;
+  private agentCapabilities: Record<string, unknown> = {};
 
   constructor(transport: AcpTransport, opts?: AcpClientOptions) {
     this.transport = transport;
@@ -255,13 +295,62 @@ export class AcpClient {
     const agentCapabilities = isRecord(record.agentCapabilities)
       ? record.agentCapabilities
       : {};
+    this.agentCapabilities = agentCapabilities;
     return { protocolVersion, authMethods, agentCapabilities };
   }
 
-  async newSession(cwd: string): Promise<{ sessionId: string; configOptions: unknown[] }> {
+  /** Kemampuan agent dari balasan `initialize` terakhir; semua false sebelum initialize. */
+  capabilities(): {
+    mcpHttp: boolean;
+    systemPromptAppend: boolean;
+    resume: boolean;
+    load: boolean;
+  } {
+    const mcpCaps = isRecord(this.agentCapabilities.mcpCapabilities)
+      ? this.agentCapabilities.mcpCapabilities
+      : undefined;
+    const sessionCaps = isRecord(this.agentCapabilities.sessionCapabilities)
+      ? this.agentCapabilities.sessionCapabilities
+      : undefined;
+    const meta = isRecord(this.agentCapabilities._meta)
+      ? this.agentCapabilities._meta
+      : undefined;
+    const antigravity = meta && isRecord(meta.antigravity) ? meta.antigravity : undefined;
+    const systemPrompt =
+      antigravity && isRecord(antigravity.systemPrompt) ? antigravity.systemPrompt : undefined;
+    return {
+      mcpHttp: mcpCaps?.http === true,
+      systemPromptAppend: systemPrompt?.append === true,
+      resume: sessionCaps !== undefined && isRecord(sessionCaps.resume),
+      load: this.agentCapabilities.loadSession === true,
+    };
+  }
+
+  private buatParamsSesi(
+    cwd: string,
+    opsi?: AcpNewSessionOptions,
+    sessionId?: string,
+  ): Record<string, unknown> {
+    const params: Record<string, unknown> = {
+      ...(sessionId !== undefined ? { sessionId } : {}),
+      cwd,
+      mcpServers: opsi?.mcpServers ?? [],
+    };
+    if (opsi?.systemPromptAppend !== undefined && opsi.systemPromptAppend !== "") {
+      params._meta = {
+        antigravity: { systemPrompt: { append: opsi.systemPromptAppend } },
+      };
+    }
+    return params;
+  }
+
+  async newSession(
+    cwd: string,
+    opsi?: AcpNewSessionOptions,
+  ): Promise<{ sessionId: string; configOptions: unknown[] }> {
     const result = await this.request(
       "session/new",
-      { cwd, mcpServers: [] },
+      this.buatParamsSesi(cwd, opsi),
       this.requestTimeoutMs,
     );
     const record = isRecord(result) ? result : {};
@@ -273,24 +362,58 @@ export class AcpClient {
     return { sessionId, configOptions };
   }
 
-  /** Ubah satu opsi sesi (mis. `model`); balasan agent berisi opsi terbaru. */
-  async setConfigOption(sessionId: string, configId: string, value: string): Promise<void> {
-    await this.request(
+  async resumeSession(
+    sessionId: string,
+    cwd: string,
+    opsi?: AcpNewSessionOptions,
+  ): Promise<{ configOptions: unknown[] }> {
+    const result = await this.request(
+      "session/resume",
+      this.buatParamsSesi(cwd, opsi, sessionId),
+      this.requestTimeoutMs,
+    );
+    const record = isRecord(result) ? result : {};
+    const configOptions = Array.isArray(record.configOptions) ? record.configOptions : [];
+    return { configOptions };
+  }
+
+  async loadSession(
+    sessionId: string,
+    cwd: string,
+    opsi?: AcpNewSessionOptions,
+  ): Promise<{ configOptions: unknown[] }> {
+    const result = await this.request(
+      "session/load",
+      this.buatParamsSesi(cwd, opsi, sessionId),
+      this.requestTimeoutMs,
+    );
+    const record = isRecord(result) ? result : {};
+    const configOptions = Array.isArray(record.configOptions) ? record.configOptions : [];
+    return { configOptions };
+  }
+
+  /** Ubah satu opsi sesi (mis. `model`); mengembalikan daftar `configOptions` terbaru. */
+  async setConfigOption(sessionId: string, configId: string, value: string): Promise<unknown[]> {
+    const result = await this.request(
       "session/set_config_option",
       { sessionId, configId, value },
       this.requestTimeoutMs,
     );
+    const record = isRecord(result) ? result : {};
+    return Array.isArray(record.configOptions) ? record.configOptions : [];
   }
 
   /** Giliran agent bisa lama, jadi tanpa timeout. */
-  async prompt(sessionId: string, text: string): Promise<{ stopReason: string }> {
+  async prompt(sessionId: string, text: string): Promise<{ stopReason: string; usage?: AcpUsage }> {
     const result = await this.request(
       "session/prompt",
       { sessionId, prompt: [{ type: "text", text }] },
       null,
     );
     const record = isRecord(result) ? result : {};
-    return { stopReason: typeof record.stopReason === "string" ? record.stopReason : "" };
+    const stopReason = typeof record.stopReason === "string" ? record.stopReason : "";
+    const usage = parseUsage(record.usage);
+    return usage !== undefined ? { stopReason, usage } : { stopReason };
   }
 
   cancel(sessionId: string): void {

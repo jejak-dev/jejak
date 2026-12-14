@@ -1,7 +1,18 @@
 import { buildImpactBriefPrompt, impactBriefTitle } from "../../shared/impact-brief";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { SessionInfo } from "../../server/sessions/session-manager";
+import type { AcpAgentInfo } from "../lib/acp-agents";
 import { ApiError, type ApiClient, type HeldPrompt, type SandboxState, type WorkspaceItem } from "../lib/api";
+import {
+  agyModelLabel,
+  effortUntukMesin,
+  engineEffortSubmenu,
+  engineLabel,
+  engineProviderValue,
+  parseProviderValue,
+  readEngineModel,
+  writeEngineModel,
+} from "../lib/engine";
 import type { RegistryView } from "../lib/registry-view";
 import { folderName } from "../lib/format";
 import { parseGoalCommand } from "../lib/goal";
@@ -30,7 +41,7 @@ import {
   modelChipDetail,
   type EffortChoice,
 } from "../lib/effort";
-import { Dropdown } from "./Dropdown";
+import { Dropdown, type DropdownSection } from "./Dropdown";
 import { Icon } from "./Icon";
 import { useAttachments } from "./useAttachments";
 import { useDictation } from "../lib/use-dictation";
@@ -133,8 +144,20 @@ export function Composer({
   const [cwd, setCwd] = useState(() => readStorage(STORAGE_CWD) ?? defaultCwd ?? "");
   const [workspaceId, setWorkspaceId] = useState("");
   const [repoPath, setRepoPath] = useState("");
-  const [profileId, setProfileId] = useState("");
+  const [providerValue, setProviderValue] = useState("");
+  const [acpAgents, setAcpAgents] = useState<AcpAgentInfo[]>([]);
   const [model, setModel] = useState("");
+  const [engineModel, setEngineModel] = useState("");
+  const [engineModelsState, setEngineModelsState] = useState<
+    | {
+        engine: string;
+        loading: boolean;
+        models: { value: string; name: string }[];
+        state?: string;
+        hint?: string;
+      }
+    | undefined
+  >(undefined);
   const [effort, setEffort] = useState<EffortChoice>(() => effortChoice(readStorage(STORAGE_EFFORT)));
   const [permissionMode, setPermissionMode] = useState<PermissionMode>(readStoredMode);
   const [briefMode, setBriefMode] = useState(false);
@@ -163,6 +186,8 @@ export function Composer({
   const restoredIdRef = useRef<string | undefined>(undefined);
   /** Id preset folder terakhir yang dipasang; klik ulang di folder sama tetap berlaku. */
   const presetIdRef = useRef<number | undefined>(undefined);
+  /** Pengguna sudah memilih provider secara manual; cegah penimpaan saat daftar agent selesai dimuat. */
+  const providerTouchedRef = useRef(false);
 
   /**
    * Folder yang diseret: pakai jalur dari URI (tingkat 1), atau cari lewat
@@ -212,6 +237,33 @@ export function Composer({
 
   const profiles = useMemo(() => registry?.profiles ?? [], [registry]);
   const activeProfileId = registry?.activeProfileId;
+  const antigravityInstalled = useMemo(
+    () => acpAgents.some((agent) => agent.id === "antigravity" && agent.installed),
+    [acpAgents],
+  );
+  const parsedProvider = parseProviderValue(providerValue);
+  const selectedEngine = "engine" in parsedProvider ? parsedProvider.engine : undefined;
+  const selectedProfileId = "profileId" in parsedProvider ? parsedProvider.profileId : "";
+
+  const selectProvider = (next: string): void => {
+    providerTouchedRef.current = true;
+    setProviderValue(next);
+  };
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const agents = await api.getAcpAgents();
+        if (active) setAcpAgents(agents);
+      } catch {
+        // Daftar agent eksternal opsional; kegagalan disembunyikan.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [api]);
 
   useEffect(() => {
     let cancelled = false;
@@ -244,18 +296,86 @@ export function Composer({
 
   useEffect(() => {
     const stored = readStorage(STORAGE_PROVIDER);
-    setProfileId((current) => {
-      const isValid = (id: string): boolean =>
-        profiles.some((profile) => profile.id === id);
-      if (current !== "" && (profiles.length === 0 || isValid(current))) {
-        return current;
+    const isProfileValid = (id: string): boolean => profiles.some((profile) => profile.id === id);
+    const isEngineValid = (id: string): boolean => id === "antigravity" && antigravityInstalled;
+    const isValueValid = (val: string): boolean => {
+      if (val === "") return false;
+      const parsed = parseProviderValue(val);
+      return "engine" in parsed ? isEngineValid(parsed.engine) : isProfileValid(parsed.profileId);
+    };
+
+    setProviderValue((current) => {
+      if (!providerTouchedRef.current && stored !== undefined) {
+        const storedParsed = parseProviderValue(stored);
+        if ("engine" in storedParsed && isEngineValid(storedParsed.engine)) {
+          return stored;
+        }
       }
-      if (stored !== undefined && isValid(stored)) {
+      if (current !== "") {
+        const parsed = parseProviderValue(current);
+        if ("engine" in parsed) {
+          if (isEngineValid(parsed.engine)) return current;
+        } else if (profiles.length === 0 || isProfileValid(parsed.profileId)) {
+          return current;
+        }
+      }
+      if (stored !== undefined && isValueValid(stored)) {
         return stored;
       }
       return activeProfileId ?? profiles[0]?.id ?? "";
     });
-  }, [activeProfileId, profiles]);
+  }, [activeProfileId, profiles, antigravityInstalled]);
+
+  useEffect(() => {
+    if (selectedEngine === undefined) {
+      setEngineModelsState(undefined);
+      return;
+    }
+    const remembered = readEngineModel(selectedEngine);
+    setEngineModel(remembered);
+    let active = true;
+    setEngineModelsState({ engine: selectedEngine, loading: true, models: [] });
+    void (async () => {
+      try {
+        const result = await api.getAcpAgentModels(selectedEngine);
+        if (!active) return;
+        setEngineModelsState({
+          engine: selectedEngine,
+          loading: false,
+          models: result.models,
+          state: result.state,
+          hint: result.hint,
+        });
+        if (result.state !== "siap") {
+          setEngineModel("");
+        } else if (result.models.length > 0) {
+          setEngineModel((current) =>
+            current !== "" && result.models.some((entry) => entry.value === current) ? current : "",
+          );
+        }
+      } catch {
+        if (!active) return;
+        setEngineModelsState({
+          engine: selectedEngine,
+          loading: false,
+          models: [],
+          state: "galat",
+          hint: "Gagal memuat daftar model agent.",
+        });
+        setEngineModel("");
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [api, selectedEngine]);
+
+  useEffect(() => {
+    if (selectedEngine !== undefined && permissionMode === "bypassPermissions") {
+      setPermissionMode("default");
+      setBypassAcknowledged(false);
+    }
+  }, [selectedEngine, permissionMode]);
 
   useEffect(() => {
     const element = promptRef.current;
@@ -360,7 +480,7 @@ export function Composer({
     }
   });
 
-  const selectedProfile = profiles.find((profile) => profile.id === profileId);
+  const selectedProfile = profiles.find((profile) => profile.id === selectedProfileId);
   const models = useMemo(() => selectedProfile?.models ?? [], [selectedProfile]);
   const hasModelList = models.length > 0;
 
@@ -368,7 +488,7 @@ export function Composer({
     setModel((current) =>
       current !== "" && models.some((entry) => entry.id === current) ? current : "",
     );
-  }, [profileId, models]);
+  }, [selectedProfileId, models]);
 
   // Sesi yang ditunggu sudah selesai: pilihan kembali ke "Langsung mulai".
   useEffect(() => {
@@ -444,7 +564,11 @@ export function Composer({
       cwdRef.current?.focus();
       return;
     }
-    const effectiveMode: PermissionMode = briefMode ? "plan" : permissionMode;
+    const safePermissionMode: PermissionMode =
+      selectedEngine !== undefined && permissionMode === "bypassPermissions"
+        ? "default"
+        : permissionMode;
+    const effectiveMode: PermissionMode = briefMode ? "plan" : safePermissionMode;
     if (!canSubmitMode(effectiveMode, bypassAcknowledged)) {
       setApiError("Centang pernyataan risiko dulu untuk memakai mode tanpa izin.");
       return;
@@ -467,12 +591,21 @@ export function Composer({
       } else {
         input.cwd = trimmedCwd;
       }
-      if (profileId !== "") input.profileId = profileId;
-      if (model !== "") input.model = model;
-      if (effort !== "") input.effort = effort;
+      if (selectedEngine !== undefined) {
+        input.engine = selectedEngine;
+        if (engineModel !== "") input.engineModel = engineModel;
+        const engineEffort = effortUntukMesin(effort);
+        if (engineEffort !== "") input.effort = engineEffort;
+      } else {
+        if (selectedProfileId !== "") input.profileId = selectedProfileId;
+        if (model !== "") input.model = model;
+        if (effort !== "") input.effort = effort;
+      }
       if (effectiveMode === "bypassPermissions") input.confirmBypass = true;
       if (!usingWorkspace && useWorktree) input.worktree = true;
-      if (noSandbox && sandboxState?.config.mode === "standar") input.sandbox = "mati";
+      if (selectedEngine === undefined && noSandbox && sandboxState?.config.mode === "standar") {
+        input.sandbox = "mati";
+      }
 
       // Prompt ditahan di server sampai sesi yang dipilih benar-benar selesai.
       const ditahan = waitForId !== "";
@@ -482,9 +615,14 @@ export function Composer({
       if (!usingWorkspace) writeStorage(STORAGE_CWD, trimmedCwd);
       writeStorage(STORAGE_WORKSPACE, usingWorkspace ? selectedWorkspace.id : "");
       writeStorage(STORAGE_WORKTREE, useWorktree ? "1" : "0");
-      writeStorage(STORAGE_PROVIDER, profileId);
+      if (selectedEngine !== undefined) {
+        writeStorage(STORAGE_PROVIDER, engineProviderValue(selectedEngine));
+        writeEngineModel(selectedEngine, engineModel);
+      } else {
+        writeStorage(STORAGE_PROVIDER, selectedProfileId);
+      }
       // Mode rencana paksaan brief tidak menjadi pilihan awal berikutnya.
-      const remembered = briefMode ? undefined : storableMode(permissionMode);
+      const remembered = briefMode ? undefined : storableMode(safePermissionMode);
       if (remembered !== undefined) writeStorage(STORAGE_MODE, remembered);
 
       setPrompt("");
@@ -531,7 +669,51 @@ export function Composer({
     slash.sync(element.value, caretOf(element));
   };
 
-  const providerLabel = selectedProfile?.name ?? "Belum ada profil";
+  const providerLabel =
+    selectedEngine !== undefined
+      ? engineLabel(selectedEngine)
+      : (selectedProfile?.name ?? "Belum ada profil");
+  const providerSections: DropdownSection[] = [];
+  if (profiles.length > 0) {
+    providerSections.push({
+      options: profiles.map((profile) => ({ value: profile.id, label: profile.name })),
+      value: selectedEngine === undefined ? selectedProfileId : undefined,
+      onSelect: selectProvider,
+    });
+  }
+  if (antigravityInstalled) {
+    providerSections.push({
+      title: "Agent eksternal",
+      options: [
+        {
+          value: engineProviderValue("antigravity"),
+          label: engineLabel("antigravity"),
+        },
+      ],
+      value: selectedEngine === undefined ? undefined : providerValue,
+      onSelect: selectProvider,
+    });
+  }
+  const engineModelsLoading =
+    selectedEngine !== undefined &&
+    (engineModelsState === undefined ||
+      engineModelsState.engine !== selectedEngine ||
+      engineModelsState.loading);
+  const engineModels =
+    selectedEngine !== undefined && engineModelsState?.engine === selectedEngine
+      ? engineModelsState.models
+      : [];
+  const engineHint =
+    selectedEngine !== undefined &&
+    engineModelsState !== undefined &&
+    engineModelsState.engine === selectedEngine &&
+    !engineModelsState.loading &&
+    engineModelsState.state !== "siap" &&
+    engineModelsState.hint !== undefined &&
+    engineModelsState.hint !== ""
+      ? engineModelsState.hint
+      : undefined;
+
   const modelEntry = models.find((entry) => entry.id === model);
   const modelLabel = hasModelList
     ? model === ""
@@ -543,14 +725,23 @@ export function Composer({
     setEffort(next);
     writeStorage(STORAGE_EFFORT, next);
   };
+  const visiblePermissionOptions =
+    selectedEngine === undefined
+      ? PERMISSION_OPTIONS
+      : PERMISSION_OPTIONS.filter((option) => option.value !== "bypassPermissions");
+  const activePermissionMode: PermissionMode =
+    selectedEngine !== undefined && permissionMode === "bypassPermissions"
+      ? "default"
+      : permissionMode;
   const modeLabel =
-    PERMISSION_OPTIONS.find((option) => option.value === (briefMode ? "plan" : permissionMode))?.label ?? "";
-  const bypassSelected = !briefMode && permissionMode === "bypassPermissions";
+    PERMISSION_OPTIONS.find((option) => option.value === (briefMode ? "plan" : activePermissionMode))
+      ?.label ?? "";
+  const bypassSelected = !briefMode && activePermissionMode === "bypassPermissions";
   const canSend =
     !busy &&
     att.pending === 0 &&
     (prompt.trim() !== "" || att.items.length > 0) &&
-    canSubmitMode(briefMode ? "plan" : permissionMode, bypassAcknowledged);
+    canSubmitMode(briefMode ? "plan" : activePermissionMode, bypassAcknowledged);
   const suggestions = selectedWorkspace === undefined
     ? recentCwds.filter((path) => path !== cwd.trim()).slice(0, 4)
     : [];
@@ -745,17 +936,41 @@ export function Composer({
             ariaLabel="Provider"
             placement="down"
             align="start"
-            disabled={busy || profiles.length === 0}
-            sections={[
-              {
-                options: profiles.map((profile) => ({ value: profile.id, label: profile.name })),
-                value: profileId,
-                onSelect: setProfileId,
-              },
-            ]}
+            disabled={busy || providerSections.length === 0}
+            sections={providerSections}
           />
 
-          {hasModelList ? (
+          {selectedEngine !== undefined ? (
+            <Dropdown
+              label={
+                engineModelsLoading
+                  ? "Memuat model…"
+                  : agyModelLabel(engineModels, engineModel)
+              }
+              detail={modelChipDetail(undefined, effortUntukMesin(effort))}
+              submenu={engineEffortSubmenu(effort, changeEffort)}
+              ariaLabel="Model"
+              placement="down"
+              align="start"
+              disabled={busy}
+              sections={[
+                {
+                  options: [
+                    { value: "", label: "Model bawaan agent" },
+                    ...engineModels.map((entry) => ({
+                      value: entry.value,
+                      label: entry.name !== "" ? entry.name : entry.value,
+                    })),
+                  ],
+                  value: engineModel,
+                  onSelect: (value) => {
+                    setEngineModel(value);
+                    writeEngineModel(selectedEngine, value);
+                  },
+                },
+              ]}
+            />
+          ) : hasModelList ? (
             <Dropdown
               label={modelLabel ?? "Model bawaan"}
               detail={modelChipDetail(undefined, effort)}
@@ -791,7 +1006,7 @@ export function Composer({
             </label>
           )}
 
-          {!hasModelList && (
+          {selectedEngine === undefined && !hasModelList && (
             <Dropdown
               label="Upaya"
               detail={effortLabel(effort)}
@@ -812,12 +1027,12 @@ export function Composer({
             disabled={busy || briefMode}
             sections={[
               {
-                options: PERMISSION_OPTIONS.map((option) => ({
+                options: visiblePermissionOptions.map((option) => ({
                   value: option.value,
                   label: option.label,
                   danger: option.value === "bypassPermissions",
                 })),
-                value: briefMode ? "plan" : permissionMode,
+                value: briefMode ? "plan" : activePermissionMode,
                 onSelect: (value) => {
                   setPermissionMode(value as PermissionMode);
                   setBypassAcknowledged(false);
@@ -865,7 +1080,7 @@ export function Composer({
         </p>
       )}
 
-      <details class="jk-advanced" open={useWorktree || briefMode || noSandbox}>
+      <details class="jk-advanced" open={useWorktree || briefMode || (selectedEngine === undefined && noSandbox)}>
         <summary>Opsi lanjutan</summary>
       {selectedWorkspace === undefined && (
         <div class="jk-worktree-option">
@@ -907,11 +1122,11 @@ export function Composer({
         </p>
       </div>
 
-      {sandboxState !== undefined && sandboxState.config.mode === "mati" && (
+      {selectedEngine === undefined && sandboxState !== undefined && sandboxState.config.mode === "mati" && (
         <p class="jk-note">Sandbox mati secara global (lihat Pengaturan).</p>
       )}
 
-      {sandboxState !== undefined && sandboxState.config.mode === "standar" && (
+      {selectedEngine === undefined && sandboxState !== undefined && sandboxState.config.mode === "standar" && (
         <div class="jk-sandbox-option">
           <label class="jk-bypass-check">
             <input
@@ -967,6 +1182,11 @@ export function Composer({
       {cwdError !== undefined && (
         <p class="jk-error-line" id="jk-cwd-error" role="alert">
           {cwdError}
+        </p>
+      )}
+      {engineHint !== undefined && (
+        <p class="jk-error-line" role="status">
+          {engineHint}
         </p>
       )}
       {apiError !== undefined && (

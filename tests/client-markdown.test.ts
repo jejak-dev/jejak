@@ -471,3 +471,24 @@ describe("Markdown: render Preact", () => {
     expect(textOf(vnode)).toBe(text);
   });
 });
+
+describe("tautan file:// dari agent eksternal", () => {
+  test("label tampil sebagai kode jalur, bukan teks mentah", () => {
+    const blocks = parseMarkdown("Lihat [`harga.ts`](file:///tmp/ws/harga.ts#L5-L7) ya");
+    expect(blocks).toEqual([
+      {
+        type: "paragraph",
+        children: [
+          { type: "text", text: "Lihat " },
+          { type: "code", text: "harga.ts" },
+          { type: "text", text: " ya" },
+        ],
+      },
+    ]);
+  });
+
+  test("skema berbahaya lain tetap tampil mentah", () => {
+    const blocks = parseMarkdown("[x](javascript:alert(1))");
+    expect(JSON.stringify(blocks)).toContain("javascript:alert(1)");
+  });
+});

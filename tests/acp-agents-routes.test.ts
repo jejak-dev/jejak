@@ -172,4 +172,127 @@ describe("rute agent ACP", () => {
     expect(isi.state).toBe("tidak-terpasang");
     audit.close();
   });
+
+  test("GET models memakai cache siap (probe dipanggil sekali untuk dua GET)", async () => {
+    let dipanggil = 0;
+    const { req, audit } = setup({
+      probe: async (id) => {
+        dipanggil += 1;
+        return {
+          id,
+          label: "Antigravity",
+          state: "siap",
+          models: 2,
+          modelOptions: [
+            { value: "gemini-4-neon", name: "Gemini 4 Neon" },
+            { value: "gemini-4-carbon", name: "Gemini 4 Carbon" },
+          ],
+          thoughtLevels: ["low", "medium", "high"],
+        };
+      },
+    });
+
+    const pertama = await req("GET", "/api/acp/agents/antigravity/models");
+    expect(pertama.status).toBe(200);
+    expect(await pertama.json()).toEqual({
+      models: [
+        { value: "gemini-4-neon", name: "Gemini 4 Neon" },
+        { value: "gemini-4-carbon", name: "Gemini 4 Carbon" },
+      ],
+      thoughtLevels: ["low", "medium", "high"],
+      state: "siap",
+    });
+
+    const kedua = await req("GET", "/api/acp/agents/antigravity/models");
+    expect(kedua.status).toBe(200);
+    expect(await kedua.json()).toEqual({
+      models: [
+        { value: "gemini-4-neon", name: "Gemini 4 Neon" },
+        { value: "gemini-4-carbon", name: "Gemini 4 Carbon" },
+      ],
+      thoughtLevels: ["low", "medium", "high"],
+      state: "siap",
+    });
+    expect(dipanggil).toBe(1);
+    audit.close();
+  });
+
+  test("POST probe memperbarui cache yang dipakai GET models", async () => {
+    let versi = 0;
+    const { req, audit } = setup({
+      probe: async (id) => {
+        versi += 1;
+        return {
+          id,
+          label: "Antigravity",
+          state: "siap",
+          models: 1,
+          modelOptions: [{ value: `model-${versi}`, name: `Model ${versi}` }],
+          thoughtLevels: ["high"],
+        };
+      },
+    });
+
+    const awal = await req("GET", "/api/acp/agents/antigravity/models");
+    expect((await awal.json() as { models: { value: string }[] }).models[0]?.value).toBe("model-1");
+
+    const probed = await req("POST", "/api/acp/agents/antigravity/probe");
+    expect(probed.status).toBe(200);
+    expect(versi).toBe(2);
+
+    const setelah = await req("GET", "/api/acp/agents/antigravity/models");
+    expect(await setelah.json()).toEqual({
+      models: [{ value: "model-2", name: "Model 2" }],
+      thoughtLevels: ["high"],
+      state: "siap",
+    });
+    expect(versi).toBe(2);
+    audit.close();
+  });
+
+  test("GET models status belum-login mengembalikan hint dan tidak disimpan ke cache", async () => {
+    let dipanggil = 0;
+    const { req, audit } = setup({
+      probe: async (id) => {
+        dipanggil += 1;
+        return {
+          id,
+          label: "Antigravity",
+          state: "belum-login",
+          hint: "login dulu",
+        };
+      },
+    });
+
+    const satu = await req("GET", "/api/acp/agents/antigravity/models");
+    expect(satu.status).toBe(200);
+    expect(await satu.json()).toEqual({
+      models: [],
+      thoughtLevels: [],
+      state: "belum-login",
+      hint: "login dulu",
+    });
+
+    await req("GET", "/api/acp/agents/antigravity/models");
+    expect(dipanggil).toBe(2);
+    audit.close();
+  });
+
+  test("GET models id asing mengembalikan 404", async () => {
+    let dipanggil = 0;
+    const { req, audit } = setup({
+      probe: async () => {
+        dipanggil += 1;
+        return undefined;
+      },
+    });
+    for (const id of ["asing", "__proto__", "constructor"]) {
+      const jawaban = await req("GET", `/api/acp/agents/${id}/models`);
+      expect(jawaban.status).toBe(404);
+      const isi = (await jawaban.json()) as { error: string };
+      expect(isi.error).toContain("tidak dikenal");
+    }
+    expect(dipanggil).toBe(0);
+    audit.close();
+  });
 });

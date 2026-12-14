@@ -13,6 +13,7 @@ import {
   type PermissionRequest,
   type ResolvedMcpServer,
   type RunClaudeConfig,
+  type RunMemory,
   type RunWorkspace,
 } from "../agent";
 import type { ModelPrice, ProviderSelection, ResolvedProvider } from "../provider";
@@ -96,6 +97,9 @@ export type SessionStatus = "berjalan" | "selesai" | "gagal" | "dibatalkan";
 
 export type SessionPermissionMode = "default" | "acceptEdits" | "plan" | "bypassPermissions";
 
+/** Pola validasi nama model untuk sesi agent eksternal (harness). */
+export const HARNESS_MODEL_RE = /^[A-Za-z0-9._:-]{1,100}$/;
+
 export interface SessionInfo {
   id: string;
   title: string;
@@ -105,9 +109,15 @@ export interface SessionInfo {
   model?: string;
   /**
    * Id agent eksternal ACP (mis. "antigravity") untuk sesi ber-harness; tak ada
-   * untuk sesi Claude biasa. Hanya jalur internal tim yang bisa mengisinya.
+   * untuk sesi Claude biasa. Bisa diisi jalur internal tim maupun HTTP lewat `engine`.
    */
   harness?: string;
+  /**
+   * Model yang benar-benar dipakai agent eksternal pada giliran terakhir
+   * (termasuk bawaan agent saat `model` kosong), beserta nama tampilannya.
+   */
+  harnessActiveModel?: string;
+  harnessActiveModelLabel?: string;
   /** Tingkat upaya pilihan pengguna; tak ada berarti bawaan model. */
   effort?: EffortLevel;
   permissionMode: SessionPermissionMode;
@@ -183,7 +193,7 @@ export interface CreateSessionInput {
   cwd?: string;
   title?: string;
   selection?: ProviderSelection;
-  /** Tingkat upaya model; diabaikan untuk sesi ber-harness. */
+  /** Tingkat upaya model; untuk sesi ber-harness diteruskan sebagai thought_level. */
   effort?: EffortLevel;
   permissionMode?: string;
   /** Wajib `true` untuk `permissionMode: "bypassPermissions"`; tidak disimpan di info. */
@@ -407,6 +417,8 @@ interface SessionRecord {
   flushPending?: () => void;
   /** Kunci tambahan yang ikut disanitasi dari event (kunci profil asal saat fallback). */
   extraApiKeys?: readonly string[];
+  /** Memory yang bertahan selama sesi ber-harness hidup; ditutup di `dropSession`. */
+  harnessMemory?: { memory: RunMemory; close: () => void };
 }
 
 /** Status giliran yang sedang berjalan; dipakai loop Goal. */
@@ -1530,6 +1542,15 @@ export class SessionManager {
         // Penutupan proses agent tak boleh menggagalkan penghapusan sesi.
       }
     }
+    if (record.harnessMemory !== undefined) {
+      const harnessMemory = record.harnessMemory;
+      record.harnessMemory = undefined;
+      try {
+        harnessMemory.close();
+      } catch {
+        // Pencabutan token tidak boleh menggagalkan penghapusan sesi.
+      }
+    }
     // Anak tidak ikut dihapus; mereka dilepas menjadi sesi biasa. Lakukan
     // sebelum induk dibuang agar `childrenOf` induk tak tersisa.
     this.detachChildren(id);
@@ -1597,9 +1618,9 @@ export class SessionManager {
   }
 
   /**
-   * Buat sesi. Parameter `internal` hanya diisi jalur server (mis. `spawnChild`);
-   * rute HTTP tidak pernah mengisinya sehingga `team`/`harness` tak bisa
-   * disuntik klien.
+   * Buat sesi. `harness`/`harnessModel` pada `internal` bisa berasal dari jalur
+   * server (mis. `spawnChild`) maupun rute HTTP lewat field `engine` yang sudah
+   * divalidasi; `team` tetap hanya diisi oleh server.
    */
   async create(
     input: CreateSessionInput,
@@ -1699,7 +1720,8 @@ export class SessionManager {
       }
       if (harness !== undefined) {
         info.harness = harness;
-      } else if (validated.effort !== undefined) {
+      }
+      if (validated.effort !== undefined) {
         info.effort = validated.effort;
       }
       if (validated.workspaceId !== undefined) {
@@ -1755,12 +1777,13 @@ export class SessionManager {
       }
 
       if (harness !== undefined) {
-        // Sandbox Bash, pelindung rahasia, dan memory Jejak adalah mekanisme sisi
-        // Claude; agent eksternal berjalan di luarnya. Beri tahu pengguna sejak awal.
+        // Sandbox Bash adalah mekanisme sisi SDK Claude; agent eksternal berjalan
+        // di luarnya. Memory Jejak tersedia lewat MCP, penjaga rahasia hanya pada
+        // kartu izin. Beri tahu pengguna sejak awal.
         this.append(record, {
           type: "notice",
           text:
-            "Agent eksternal: sandbox Bash, pelindung rahasia, dan memory Jejak tidak berlaku. Hanya kartu izin yang menjaga aksinya.",
+            "Agent eksternal: sandbox Bash Jejak tidak berlaku. Perintah dan penulisan berkas tetap lewat kartu izin; memory Jejak tersedia lewat MCP.",
           level: "warn",
         });
       }
@@ -1931,7 +1954,7 @@ export class SessionManager {
       if (input.selection !== undefined && input.harness === undefined) {
         createInput.selection = input.selection;
       }
-      // Anak mewarisi upaya induk (diabaikan bila anaknya ber-harness).
+      // Anak mewarisi upaya induk (diteruskan sebagai thought_level untuk anak ber-harness).
       if (parentRecord.info.effort !== undefined) createInput.effort = parentRecord.info.effort;
       // Workspace hanya diwarisi untuk sesi non-worktree; worktree belum
       // didukung untuk sesi workspace (lihat `validate`).
@@ -2199,7 +2222,36 @@ export class SessionManager {
    */
   async setProvider(id: string, selection: { profileId?: string; model?: string }): Promise<SessionInfo> {
     const record = this.requireRecord(id);
-    this.assertSdkSession(record);
+    const harness = record.info.harness;
+    if (harness !== undefined) {
+      if (selection.profileId !== undefined && selection.profileId !== harness) {
+        throw new SessionError("Mesin sesi tidak bisa diganti.", "tidak-valid");
+      }
+      if (selection.model !== undefined) {
+        const trimmed = selection.model.trim();
+        if (trimmed === "") {
+          delete record.info.model;
+        } else {
+          if (!HARNESS_MODEL_RE.test(trimmed)) {
+            throw new SessionError(
+              "Field model harus 1-100 karakter (huruf, angka, ., _, :, -).",
+              "tidak-valid",
+            );
+          }
+          record.info.model = trimmed;
+        }
+        // Model aktif lama tak berlaku lagi sampai giliran berikut melaporkannya.
+        delete record.info.harnessActiveModel;
+        delete record.info.harnessActiveModelLabel;
+      }
+      record.resolved =
+        record.info.model === undefined
+          ? { profileId: harness }
+          : { profileId: harness, model: record.info.model };
+      this.persistSession(record);
+      this.notify(record);
+      return this.viewInfo(record);
+    }
     let resolved: ResolvedProvider;
     try {
       resolved = await this.resolveProvider({
@@ -2226,7 +2278,6 @@ export class SessionManager {
    */
   setEffort(id: string, effort: unknown): SessionInfo {
     const record = this.requireRecord(id);
-    this.assertSdkSession(record);
     if (effort !== "" && !isEffortLevel(effort)) {
       throw new SessionError(EFFORT_INVALID_MESSAGE, "tidak-valid");
     }
@@ -3802,21 +3853,33 @@ export class SessionManager {
     let closeMemory: (() => void) | undefined;
     const bridge = this.memoryBridge;
     if (bridge !== undefined) {
-      try {
-        const opened = await bridge.open({
-          sessionId: record.info.id,
-          // Memory proyek memakai repo asli + subdir asal agar sesi worktree berbagi memory.
-          cwd: this.cwdForMemory(record),
-          ...(record.info.workspaceId === undefined
-            ? {}
-            : { workspaceId: record.info.workspaceId }),
-        });
-        input.memory = opened.memory;
-        closeMemory = opened.close;
-      } catch {
-        if (!this.memoryWarned) {
-          this.memoryWarned = true;
-          console.warn("Memory sesi tidak tersedia; sesi lanjut tanpa memory.");
+      const pakaiHarness = record.info.harness !== undefined;
+      if (pakaiHarness && record.harnessMemory !== undefined) {
+        input.memory = record.harnessMemory.memory;
+      } else {
+        try {
+          const opened = await bridge.open({
+            sessionId: record.info.id,
+            // Memory proyek memakai repo asli + subdir asal agar sesi worktree berbagi memory.
+            cwd: this.cwdForMemory(record),
+            ...(record.info.workspaceId === undefined
+              ? {}
+              : { workspaceId: record.info.workspaceId }),
+          });
+          input.memory = opened.memory;
+          if (pakaiHarness) {
+            record.harnessMemory = {
+              memory: opened.memory,
+              close: () => opened.close(),
+            };
+          } else {
+            closeMemory = opened.close;
+          }
+        } catch {
+          if (!this.memoryWarned) {
+            this.memoryWarned = true;
+            console.warn("Memory sesi tidak tersedia; sesi lanjut tanpa memory.");
+          }
         }
       }
     }
@@ -4125,7 +4188,24 @@ export class SessionManager {
    * Event `session`: sesi SDK pertama dicatat. Setelah mundur, sesi hasil
    * fork menimpa `sdkSessionId` dan target mundur dibersihkan.
    */
-  private handleSessionEvent(record: SessionRecord, sessionId: string): void {
+  private handleSessionEvent(
+    record: SessionRecord,
+    event: Extract<AgentEvent, { type: "session" }>,
+  ): void {
+    const sessionId = event.sessionId;
+    if (record.info.harness !== undefined && event.model !== undefined) {
+      const label = event.modelLabel;
+      if (
+        record.info.harnessActiveModel !== event.model ||
+        record.info.harnessActiveModelLabel !== label
+      ) {
+        record.info.harnessActiveModel = event.model;
+        if (label === undefined) delete record.info.harnessActiveModelLabel;
+        else record.info.harnessActiveModelLabel = label;
+        this.persistSession(record);
+        this.notify(record);
+      }
+    }
     if (record.rewindTo !== undefined) {
       record.sdkSessionId = sessionId;
       record.rewindTo = undefined;
@@ -4221,7 +4301,7 @@ export class SessionManager {
           continue;
         }
         if (event.type === "session") {
-          this.handleSessionEvent(record, event.sessionId);
+          this.handleSessionEvent(record, event);
         }
         if (event.type === "result") {
           sawResult = true;
@@ -4289,7 +4369,7 @@ export class SessionManager {
         }
 
         if (event.type === "session") {
-          this.handleSessionEvent(record, event.sessionId);
+          this.handleSessionEvent(record, event);
           // Event sesi diteruskan langsung, bukan bagian buffer fallback.
           this.append(record, event);
           continue;

@@ -1,24 +1,126 @@
 import { realpath } from "node:fs/promises";
-import type { SessionInfo, WorkspaceResolver } from "../sessions/session-manager";
+import { basename } from "node:path";
+import type {
+  SessionInfo,
+  WorkspaceResolver,
+  WorkspaceResolverRepo,
+} from "../sessions/session-manager";
+import { detectNestedRepos } from "./nested-repos";
 import { FileError } from "./path";
+import { applyRepoSelection, type RepoSelectionStore } from "./repo-selection";
 
 /** Bagian SessionInfo yang dibutuhkan pemilihan akar repo. */
 export type RepoRootSession = Pick<SessionInfo, "cwd" | "workspaceId">;
+
+/** Sumber daftar repo milik sebuah sesi: workspace manual atau deteksi otomatis. */
+export type SessionRepoSource = "workspace" | "otomatis";
+
+/** Opsi tambahan untuk `sessionRepoView`. */
+export interface SessionRepoViewOptions {
+  selection?: RepoSelectionStore;
+}
+
+/** Satu sumber daftar repo sesi untuk panel, rute berkas, dan laporan. */
+export interface SessionRepoView {
+  source: SessionRepoSource;
+  repos: WorkspaceResolverRepo[];
+  truncated: boolean;
+  filtered: boolean;
+  shown: Set<string>;
+  newNames: Set<string>;
+}
 
 const NO_WORKSPACE = "Sesi ini tidak punya workspace.";
 const UNKNOWN_REPO = "Repo tidak ada di workspace.";
 const MISSING_REPO = "Folder repo tidak ditemukan.";
 const INVALID_REPO = "Parameter repo tidak valid.";
+const FALLBACK_CWD_REPO_NAME = "(folder sesi)";
 
 function invalid(message: string): FileError {
   return new FileError(message, "tidak-valid");
 }
 
 /**
+ * Mengembalikan daftar repo milik sebuah sesi: dari workspace bila sesi memakai
+ * `workspaceId`, atau dari deteksi otomatis folder repo git di bawah `cwd`.
+ */
+export async function sessionRepoView(
+  session: RepoRootSession,
+  resolver: WorkspaceResolver | undefined,
+  options?: SessionRepoViewOptions,
+): Promise<SessionRepoView | undefined> {
+  const workspaceId = session.workspaceId;
+  if (workspaceId !== undefined) {
+    if (resolver === undefined) return undefined;
+    try {
+      const view = await resolver.get(workspaceId);
+      if (view === undefined) return undefined;
+      return {
+        source: "workspace",
+        repos: view.repos,
+        truncated: false,
+        filtered: false,
+        shown: new Set(view.repos.map((repo) => repo.name)),
+        newNames: new Set(),
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
+  const scan = await detectNestedRepos(session.cwd);
+  if (scan.repos.length === 0) return undefined;
+
+  let cwdReal: string;
+  try {
+    cwdReal = await realpath(session.cwd);
+  } catch {
+    return undefined;
+  }
+
+  const repos: WorkspaceResolverRepo[] = [];
+  if (scan.cwdIsRepo) {
+    const base = basename(cwdReal);
+    const collision = base === "" || scan.repos.some((repo) => repo.name === base);
+    repos.push({
+      name: collision ? FALLBACK_CWD_REPO_NAME : base,
+      path: cwdReal,
+      kind: "git",
+      missing: false,
+    });
+  }
+  for (const repo of scan.repos) {
+    repos.push({
+      name: repo.name,
+      path: repo.path,
+      kind: "git",
+      missing: false,
+    });
+  }
+
+  const stored =
+    options?.selection === undefined ? undefined : await options.selection.get(cwdReal);
+  const applied = applyRepoSelection(
+    repos.map((repo) => repo.name),
+    stored,
+  );
+
+  return {
+    source: "otomatis",
+    repos,
+    truncated: scan.truncated,
+    filtered: applied.filtered,
+    shown: applied.shown,
+    newNames: applied.newNames,
+  };
+}
+
+/**
  * Akar folder untuk panel berkas/perubahan.
  * Tanpa `repo` perilaku lama dipertahankan: cwd sesi apa adanya. Dengan `repo`,
- * nama dicari di workspace sesi dan yang dipakai selalu path dari workspace
- * (hasil realpath), tidak pernah nilai `repo` itu sendiri.
+ * nama dicari di daftar repo sesi (workspace atau deteksi otomatis) dan yang
+ * dipakai selalu path dari daftar (hasil realpath), tidak pernah nilai `repo`
+ * itu sendiri.
  */
 export async function resolveRepoRoot(
   session: RepoRootSession,
@@ -32,17 +134,7 @@ export async function resolveRepoRoot(
     throw invalid(INVALID_REPO);
   }
 
-  const workspaceId = session.workspaceId;
-  if (workspaceId === undefined || resolver === undefined) {
-    throw invalid(NO_WORKSPACE);
-  }
-
-  let view;
-  try {
-    view = await resolver.get(workspaceId);
-  } catch {
-    view = undefined;
-  }
+  const view = await sessionRepoView(session, resolver);
   if (view === undefined) {
     throw invalid(NO_WORKSPACE);
   }

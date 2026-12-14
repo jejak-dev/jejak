@@ -167,6 +167,9 @@ export interface SessionRepo {
   name: string;
   primary: boolean;
   missing: boolean;
+  shown?: boolean;
+  isNew?: boolean;
+  files?: number;
 }
 
 export interface PanelRepoOption {
@@ -175,23 +178,64 @@ export interface PanelRepoOption {
   missing: boolean;
 }
 
-/** Daftar repo untuk pilihan; repo utama diberi label "(utama)". */
-export function panelRepoOptions(repos: readonly SessionRepo[]): PanelRepoOption[] {
-  return repos.map((repo) => ({
-    value: repo.name,
-    label: repo.primary ? `${repo.name} (utama)` : repo.name,
-    missing: repo.missing,
-  }));
+/** Nilai khusus opsi pengatur daftar repo pada pemilih repo otomatis. */
+export const REPO_MANAGE_VALUE = "__atur-repo__";
+
+/** Label opsi pengatur daftar repo: menyertakan jumlah repo baru dan tanda terpotong bila ada. */
+export function repoManageLabel(
+  repos: readonly SessionRepo[],
+  truncated = false,
+): string {
+  const newCount = repos.filter((repo) => repo.isNew === true).length;
+  let label = "Atur repo…";
+  if (newCount > 0) label += ` (${newCount} baru)`;
+  if (truncated) label += " · daftar mungkin tak lengkap";
+  return label;
 }
 
-/** Nama repo yang efektif dipakai: pilihan bila masih ada dan tidak hilang, selain itu repo utama. */
+/** True bila pemilih repo perlu tampil: lebih dari satu repo, atau satu repo bukan utama. */
+export function hasRepoChoice(repos: readonly SessionRepo[]): boolean {
+  return repos.length > 1 || (repos.length === 1 && repos[0]?.primary === false);
+}
+
+/** Daftar repo untuk pilihan (hanya yang `shown !== false`); repo utama berlabel "(utama)" dan akhiran jumlah berkas bila ada. */
+export function panelRepoOptions(repos: readonly SessionRepo[]): PanelRepoOption[] {
+  return repos
+    .filter((repo) => repo.shown !== false)
+    .map((repo) => {
+      const base = repo.primary ? `${repo.name} (utama)` : repo.name;
+      const suffix =
+        repo.files === undefined
+          ? ""
+          : repo.files > 0
+            ? ` · ${repo.files} berkas`
+            : " · bersih";
+      return {
+        value: repo.name,
+        label: `${base}${suffix}`,
+        missing: repo.missing,
+      };
+    });
+}
+
+/**
+ * Nama repo yang efektif dipakai dari daftar repo yang ditampilkan: pilihan
+ * bila masih tampil dan tidak hilang, lalu repo utama, lalu repo pertama yang
+ * tidak hilang dan punya berkas berubah, lalu repo pertama yang tidak hilang.
+ */
 export function effectivePanelRepo(
   repos: readonly SessionRepo[],
   selected: string | undefined,
 ): string | undefined {
-  const chosen = repos.find((repo) => repo.name === selected && !repo.missing);
+  const visible = repos.filter((repo) => repo.shown !== false);
+  const pool = visible.length > 0 ? visible : repos;
+  const chosen = pool.find((repo) => repo.name === selected && !repo.missing);
   if (chosen !== undefined) return chosen.name;
-  return repos.find((repo) => repo.primary)?.name;
+  const primary = pool.find((repo) => repo.primary);
+  if (primary !== undefined) return primary.name;
+  const dirty = pool.find((repo) => !repo.missing && repo.files !== undefined && repo.files > 0);
+  if (dirty !== undefined) return dirty.name;
+  return pool.find((repo) => !repo.missing)?.name;
 }
 
 /**

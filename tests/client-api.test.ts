@@ -2148,3 +2148,65 @@ describe("perintah slash", () => {
     await expect(api.listCommands("/tmp/proyek")).rejects.toBeInstanceOf(ApiError);
   });
 });
+
+describe("mesin agent eksternal (ACP)", () => {
+  test("createSession meneruskan engine dan engineModel", async () => {
+    const { fetch, calls } = fakeFetch(() =>
+      jsonResponse({ session: { ...SESSION, harness: "antigravity", model: "gemini-4-carbon" } }),
+    );
+    const api = createApiClient({ fetch });
+
+    const session = await api.createSession({
+      prompt: "Halo",
+      cwd: "/tmp",
+      engine: "antigravity",
+      engineModel: "gemini-4-carbon",
+      effort: "high",
+    });
+
+    expect(session.harness).toBe("antigravity");
+    expect(session.model).toBe("gemini-4-carbon");
+    expect(calls[0]?.url).toBe("/api/sessions");
+    expect(calls[0]?.init.method).toBe("POST");
+    expect(JSON.parse(calls[0]?.init.body as string)).toEqual({
+      prompt: "Halo",
+      cwd: "/tmp",
+      engine: "antigravity",
+      engineModel: "gemini-4-carbon",
+      effort: "high",
+    });
+  });
+
+  test("getAcpAgentModels GET /api/acp/agents/:id/models dan memvalidasi bentuk", async () => {
+    const payload = {
+      models: [{ value: "gemini-4-carbon", name: "Gemini 4 Carbon" }],
+      thoughtLevels: ["low", "high"],
+      state: "siap",
+    };
+    const { fetch, calls } = fakeFetch(() => jsonResponse(payload));
+    const api = createApiClient({ fetch });
+
+    const hasil = await api.getAcpAgentModels("antigravity");
+
+    expect(hasil).toEqual(payload);
+    expect(calls[0]?.url).toBe("/api/acp/agents/antigravity/models");
+    expect(calls[0]?.init.method).toBe("GET");
+  });
+
+  test("getAcpAgentModels meneruskan hint dan menolak respons rusak", async () => {
+    const { fetch } = fakeFetch(() =>
+      jsonResponse({ models: [], thoughtLevels: [], state: "belum-login", hint: "login dulu" }),
+    );
+    const api = createApiClient({ fetch });
+    expect(await api.getAcpAgentModels("antigravity")).toEqual({
+      models: [],
+      thoughtLevels: [],
+      state: "belum-login",
+      hint: "login dulu",
+    });
+
+    const rusak = fakeFetch(() => jsonResponse({ models: "bukan-array", thoughtLevels: [], state: "siap" }));
+    const apiRusak = createApiClient({ fetch: rusak.fetch });
+    await expect(apiRusak.getAcpAgentModels("antigravity")).rejects.toBeInstanceOf(ApiError);
+  });
+});

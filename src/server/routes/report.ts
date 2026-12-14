@@ -91,6 +91,7 @@ export function reportRoutes(options: ReportRoutesOptions): Elysia {
   const now = options.now ?? (() => new Date());
   const sourceDeps: Omit<ReportSourceDeps, "manager"> = {
     ...(options.workspaces === undefined ? {} : { workspaces: options.workspaces }),
+    ...(options.repoSelection === undefined ? {} : { repoSelection: options.repoSelection }),
     ...(options.audit === undefined ? {} : { audit: options.audit }),
     ...(options.budget === undefined ? {} : { budget: options.budget }),
     ...(options.ledger === undefined ? {} : { ledger: options.ledger }),

@@ -309,7 +309,49 @@ describe("Sesi ber-harness", () => {
     expect(mgr.list()).toEqual([]);
   });
 
-  test("setProvider, aside, rewind, dan mode Goal ditolak", async () => {
+  test("ganti mesin ditolak, ganti model diterima", async () => {
+    const mgr = manager(runnerUtama());
+    const induk = await indukSelesai(mgr);
+    const anak = await mgr.spawnChild(induk, {
+      prompt: "tugas",
+      worktree: false,
+      harness: HARNESS,
+    });
+    await tungguSelesai(mgr, anak.id);
+
+    const galat = await galatDari(mgr.setProvider(anak.id, { profileId: "lain", model: "m" }));
+    expect(galat).toBeInstanceOf(SessionError);
+    expect((galat as SessionError).message).toBe("Mesin sesi tidak bisa diganti.");
+
+    const info = await mgr.setProvider(anak.id, { model: "model-baru" });
+    expect(info.model).toBe("model-baru");
+    expect(info.harness).toBe(HARNESS);
+  });
+
+  test("model aktif dan labelnya dari agent tercatat di info, dihapus saat model diganti", async () => {
+    const penangkap: AgentRunner = {
+      async *run() {
+        yield { type: "session", sessionId: "acp-aktif", model: "gemini-4-neon", modelLabel: "Gemini 4 Neon" };
+        yield { type: "text", text: "ok" };
+        yield { type: "result", ok: true };
+      },
+    };
+    const mgr = manager(runnerUtama(), { harnessRunners: { [HARNESS]: penangkap } });
+    const induk = await indukSelesai(mgr);
+    const anak = await mgr.spawnChild(induk, { prompt: "tugas", worktree: false, harness: HARNESS });
+    await tungguSelesai(mgr, anak.id);
+
+    const info = mgr.get(anak.id);
+    expect(info?.model).toBeUndefined();
+    expect(info?.harnessActiveModel).toBe("gemini-4-neon");
+    expect(info?.harnessActiveModelLabel).toBe("Gemini 4 Neon");
+
+    const sesudah = await mgr.setProvider(anak.id, { model: "claude-sonnet-5-5" });
+    expect(sesudah.harnessActiveModel).toBeUndefined();
+    expect(sesudah.harnessActiveModelLabel).toBeUndefined();
+  });
+
+  test("aside, rewind, dan mode Goal ditolak", async () => {
     const mgr = manager(runnerUtama());
     const induk = await indukSelesai(mgr);
     const anak = await mgr.spawnChild(induk, {
@@ -320,7 +362,6 @@ describe("Sesi ber-harness", () => {
     await tungguSelesai(mgr, anak.id);
 
     for (const janji of [
-      mgr.setProvider(anak.id, { profileId: "lain", model: "m" }),
       mgr.askAside(anak.id, "tanya"),
       mgr.rewindConversation(anak.id, 1),
     ]) {

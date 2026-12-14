@@ -9,10 +9,13 @@ import {
   AcpClient,
   AcpError,
   spawnTransport,
+  type AcpMcpServer,
   type AcpUpdate,
+  type AcpUsage,
   type PermissionRequest as AcpPermissionRequest,
 } from "./acp-client";
 import type { AcpAgentDef } from "./agent-defs";
+import type { EffortLevel } from "../agent/effort";
 import type { AgentEvent, AgentRunner, RunInput } from "../agent/events";
 import { resolveCommand } from "./command-path";
 
@@ -40,37 +43,174 @@ const BATAS_RINGKASAN = 4_000;
 const BATAS_KELUARAN_TOOL = 20_000;
 const BATAS_TUNGGU_BATAL_MS = 3_000;
 const POLA_RAHASIA = /(key|token|secret|password)\s*[=:]\s*\S+/gi;
+const NAMA_MCP_MEMORY = "jejak-memory";
+
+function sanitizeText(text: string): string {
+  return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ");
+}
+
+function pasanganDariRecord(record: Record<string, string>): { name: string; value: string }[] {
+  return Object.entries(record).map(([name, value]) => ({ name, value }));
+}
+
+/**
+ * Susun daftar server MCP untuk `session/new` ACP: memory Jejak (HTTP) bila
+ * didukung dan aktif, diikuti server MCP eksternal. Nama `jejak-memory`
+ * dicadangkan dan nama duplikat mengambil entri pertama.
+ */
+export function mcpUntukAcp(input: RunInput, dukungHttp: boolean): AcpMcpServer[] {
+  if (input.noTools === true) return [];
+  const hasil: AcpMcpServer[] = [];
+  const dipakai = new Set<string>([NAMA_MCP_MEMORY]);
+
+  const url = input.memory?.url;
+  const token = input.memory?.token;
+  if (dukungHttp && url !== undefined && url !== "" && token !== undefined && token !== "") {
+    hasil.push({
+      type: "http",
+      name: NAMA_MCP_MEMORY,
+      url,
+      headers: [{ name: "Authorization", value: `Bearer ${token}` }],
+    });
+  }
+
+  for (const server of input.mcpServers ?? []) {
+    if (server.name === "" || dipakai.has(server.name)) continue;
+    if (server.transport === "stdio") {
+      dipakai.add(server.name);
+      hasil.push({
+        name: server.name,
+        command: server.command,
+        args: [...server.args],
+        env: pasanganDariRecord(server.env),
+      });
+    } else if (dukungHttp) {
+      dipakai.add(server.name);
+      hasil.push({
+        type: "http",
+        name: server.name,
+        url: server.url,
+        headers: pasanganDariRecord(server.headers),
+      });
+    }
+  }
+  return hasil;
+}
+
+/**
+ * Susun teks tambahan system prompt satu paragraf untuk sesi ACP.
+ * Karakter kontrol diganti spasi agar tetap satu paragraf bersih.
+ */
+export function appendUntukAcp(input: RunInput): string {
+  const cwd = sanitizeText(input.cwd);
+  const bagian: string[] = [
+    `Folder kerja sesi ini adalah ${cwd}. Semua path relatif merujuk ke folder itu.`,
+  ];
+
+  const memory = input.memory;
+  const indexLine = memory !== undefined ? sanitizeText(memory.indexLine).trim() : "";
+  if (indexLine !== "") {
+    bagian.push(indexLine);
+  }
+  if (
+    memory?.url !== undefined &&
+    memory.url !== "" &&
+    memory.token !== undefined &&
+    memory.token !== ""
+  ) {
+    bagian.push(
+      'Tool memory, catatan laporan (report_note), dan tool Jejak lain tersedia lewat server MCP "jejak-memory"; panggil lewat call_mcp_tool.',
+    );
+  }
+
+  const workspace = input.workspace;
+  if (workspace !== undefined) {
+    const repos = workspace.repos
+      .map(
+        (repo) =>
+          `${sanitizeText(repo.name)} (${sanitizeText(repo.kind)}) di ${sanitizeText(repo.path)}`,
+      )
+      .join(", ");
+    bagian.push(
+      `Sesi ini bagian dari workspace "${sanitizeText(workspace.name)}" dengan repo: ${repos}; folder kerja utama tetap ${cwd}.`,
+    );
+  }
+
+  if (input.permissionMode === "plan") {
+    bagian.push(
+      "Mode rencana: jangan mengubah berkas atau menjalankan perintah yang mengubah sistem; susun rencana lalu minta persetujuan.",
+    );
+  }
+
+  bagian.push("Antarmuka ini adalah Jejak; balas dalam bahasa yang dipakai pengguna.");
+  return bagian.join(" ");
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Nilai opsi bertipe select dari `configOptions` ACP (`id` atau `category` "model"). */
-function opsiModel(configOptions: unknown[]): { id: string; values: string[] } | undefined {
+export interface ToolKanonik {
+  name: string;
+  input: unknown;
+}
+
+interface OpsiSelect {
+  id: string;
+  values: string[];
+  currentValue?: string;
+}
+
+/** Nilai opsi bertipe select dari `configOptions` ACP (`id` atau `category` cocok `kunci`). */
+function opsiSelect(configOptions: unknown[], kunci: string): OpsiSelect | undefined {
   for (const item of configOptions) {
     if (!isRecord(item)) continue;
-    if (item.id !== "model" && item.category !== "model") continue;
+    if (item.id !== kunci && item.category !== kunci) continue;
     if (typeof item.id !== "string" || !Array.isArray(item.options)) continue;
     const values = item.options
       .map((o) => (isRecord(o) && typeof o.value === "string" ? o.value : undefined))
       .filter((v): v is string => v !== undefined);
-    return { id: item.id, values };
+    const currentValue =
+      typeof item.currentValue === "string" && item.currentValue !== ""
+        ? item.currentValue
+        : undefined;
+    return { id: item.id, values, ...(currentValue !== undefined ? { currentValue } : {}) };
   }
   return undefined;
 }
 
+/** Nama tampilan nilai model dari `configOptions` ACP; tak ada bila agent tak memberi nama. */
+export function labelModelAcp(configOptions: unknown[], value: string): string | undefined {
+  for (const item of configOptions) {
+    if (!isRecord(item)) continue;
+    if (item.id !== "model" && item.category !== "model") continue;
+    if (!Array.isArray(item.options)) continue;
+    for (const o of item.options) {
+      if (isRecord(o) && o.value === value && typeof o.name === "string" && o.name.trim() !== "") {
+        return o.name.trim();
+      }
+    }
+  }
+  return undefined;
+}
+
+function perbaruiConfigOptions(sesi: Sesi, configOptions: unknown[]): void {
+  sesi.configOptions = configOptions;
+  sesi.model = opsiSelect(configOptions, "model")?.currentValue;
+  sesi.thought = opsiSelect(configOptions, "thought_level")?.currentValue;
+}
+
 /**
- * Pasang model yang diminta pada sesi ACP baru. Mengembalikan catatan peringatan
+ * Pasang model yang diminta pada sesi ACP. Mengembalikan catatan peringatan
  * bila model tak dikenal atau gagal dipasang; giliran tetap jalan dengan bawaan agent.
  */
 async function pilihModel(
-  client: AcpClient,
+  sesi: Sesi,
   sessionId: string,
-  configOptions: unknown[],
   diminta: string | undefined,
 ): Promise<string | undefined> {
   if (diminta === undefined || diminta === "") return undefined;
-  const opsi = opsiModel(configOptions);
+  const opsi = opsiSelect(sesi.configOptions, "model");
   if (opsi === undefined) {
     return "Agent ini tidak menyediakan pilihan model; memakai model bawaan agent.";
   }
@@ -79,10 +219,45 @@ async function pilihModel(
     return `Model "${samarkan(diminta)}" tidak dikenal agent; memakai model bawaan. Tersedia: ${daftar}.`;
   }
   try {
-    await client.setConfigOption(sessionId, opsi.id, diminta);
+    const terbaru = await sesi.client.setConfigOption(sessionId, opsi.id, diminta);
+    if (terbaru.length > 0) {
+      perbaruiConfigOptions(sesi, terbaru);
+    }
+    if (terbaru.length === 0 || sesi.model === undefined) {
+      sesi.model = diminta;
+    }
     return undefined;
   } catch (error) {
     return `Gagal memasang model "${samarkan(diminta)}": ${samarkan(pesanGalat(error))}. Memakai model bawaan.`;
+  }
+}
+
+/**
+ * Pasang tingkat upaya (`thought_level`) bila agent menyediakannya.
+ * Bila opsi tak ada atau nilai tak tersedia, abaikan diam-diam.
+ */
+async function pilihEffort(
+  sesi: Sesi,
+  sessionId: string,
+  effort: EffortLevel | undefined,
+): Promise<string | undefined> {
+  if (effort === undefined) return undefined;
+  const opsi = opsiSelect(sesi.configOptions, "thought_level");
+  if (opsi === undefined) return undefined;
+  const nilai = effort === "max" ? "xhigh" : effort;
+  if (!opsi.values.includes(nilai)) return undefined;
+  if (nilai === sesi.thought) return undefined;
+  try {
+    const terbaru = await sesi.client.setConfigOption(sessionId, opsi.id, nilai);
+    if (terbaru.length > 0) {
+      perbaruiConfigOptions(sesi, terbaru);
+    }
+    if (terbaru.length === 0 || sesi.thought === undefined) {
+      sesi.thought = nilai;
+    }
+    return undefined;
+  } catch (error) {
+    return `Gagal memasang tingkat upaya "${samarkan(nilai)}": ${samarkan(pesanGalat(error))}. Memakai bawaan agent.`;
   }
 }
 
@@ -93,6 +268,27 @@ function pesanGalat(error: unknown): string {
 /** Buang string mirip rahasia lalu potong panjangnya. */
 function samarkan(teks: string): string {
   return teks.replace(POLA_RAHASIA, "$1=[disamarkan]").slice(0, BATAS_PESAN_GALAT);
+}
+
+/** Panggil `secretGuard` dengan aman; galat dianggap tidak diblokir agar giliran tidak gagal. */
+function periksaRahasia(
+  secretGuard: RunInput["secretGuard"],
+  toolName: string,
+  toolInput: unknown,
+): { reason: string; rule?: string } | undefined {
+  if (secretGuard === undefined) return undefined;
+  try {
+    const hasil = secretGuard({ toolName, toolInput });
+    if (isRecord(hasil) && typeof hasil.reason === "string") {
+      return {
+        reason: hasil.reason,
+        ...(typeof hasil.rule === "string" ? { rule: hasil.rule } : {}),
+      };
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
@@ -116,19 +312,102 @@ function namaTool(toolCall: Record<string, unknown>): string {
   return "tool";
 }
 
+function pathLokasiPertama(toolCall: Record<string, unknown>): string | undefined {
+  if (!Array.isArray(toolCall.locations) || toolCall.locations.length === 0) return undefined;
+  const pertama = toolCall.locations[0];
+  if (isRecord(pertama) && typeof pertama.path === "string" && pertama.path !== "") {
+    return pertama.path;
+  }
+  return undefined;
+}
+
+/**
+ * Petakan `toolCall` ACP (mis. dari `agy acp`) ke nama dan bentuk input kanonik
+ * Jejak (`Bash`, `Write`, `Edit`, `Read`, `mcp__<server>__<tool>`).
+ */
+export function petakanToolAcp(toolCall: Record<string, unknown>): ToolKanonik {
+  const name = typeof toolCall.name === "string" ? toolCall.name : "";
+  const kind = typeof toolCall.kind === "string" ? toolCall.kind : "";
+  const masukan = isRecord(toolCall.rawInput)
+    ? toolCall.rawInput
+    : isRecord(toolCall.args)
+      ? toolCall.args
+      : {};
+
+  if (name === "run_command" && typeof masukan.CommandLine === "string" && masukan.CommandLine !== "") {
+    const input: Record<string, string> = { command: masukan.CommandLine };
+    if (typeof masukan.toolSummary === "string") input.description = masukan.toolSummary;
+    return { name: "Bash", input };
+  }
+
+  if (name === "write_file") {
+    const input: Record<string, string> = {};
+    if (typeof masukan.Path === "string") input.file_path = masukan.Path;
+    if (typeof masukan.Content === "string") input.content = masukan.Content;
+    return { name: "Write", input };
+  }
+
+  if (name === "edit_file") {
+    const input: Record<string, string> = {};
+    if (typeof masukan.Path === "string") input.file_path = masukan.Path;
+    if (typeof masukan.Target === "string") input.old_string = masukan.Target;
+    if (typeof masukan.Replacement === "string") input.new_string = masukan.Replacement;
+    return { name: "Edit", input };
+  }
+
+  if (name === "read_file") {
+    const input: Record<string, string> = {};
+    if (typeof masukan.Path === "string") input.file_path = masukan.Path;
+    return { name: "Read", input };
+  }
+
+  if (
+    name === "call_mcp_tool" &&
+    typeof masukan.ServerName === "string" &&
+    masukan.ServerName !== "" &&
+    typeof masukan.ToolName === "string" &&
+    masukan.ToolName !== ""
+  ) {
+    return {
+      name: `mcp__${masukan.ServerName}__${masukan.ToolName}`,
+      input: masukan.Arguments ?? {},
+    };
+  }
+
+  const lokasi = pathLokasiPertama(toolCall);
+  if (kind === "edit" && lokasi !== undefined) {
+    return { name: "Edit", input: { file_path: lokasi } };
+  }
+  if (kind === "read" && lokasi !== undefined) {
+    return { name: "Read", input: { file_path: lokasi } };
+  }
+
+  return {
+    name: namaTool(toolCall),
+    input: toolCall.rawInput ?? (isRecord(toolCall.args) ? toolCall.args : {}),
+  };
+}
+
 interface Sink {
   handleUpdate(u: AcpUpdate): void;
   flush(): void;
   teksTerakhir(): string;
+  konteksTerakhir(): { contextTokens?: number; contextWindow?: number };
 }
 
 /** Penerjemah `session/update` satu giliran menjadi event; buffer teks per blok. */
-function buatSink(push: (e: AgentEvent) => void): Sink {
+function buatSink(
+  push: (e: AgentEvent) => void,
+  secretGuard?: RunInput["secretGuard"],
+): Sink {
   let pesan = "";
   let pikiran = "";
   let terakhir = "";
   let counter = 0;
-  const toolDikenal = new Set<string>();
+  let contextTokens: number | undefined;
+  let contextWindow: number | undefined;
+  const toolDikenal = new Map<string, string>();
+  const bacaRahasiaDilaporkan = new Set<string>();
 
   const flushPikiran = (): void => {
     if (pikiran === "") return;
@@ -149,17 +428,25 @@ function buatSink(push: (e: AgentEvent) => void): Sink {
     const bagian: string[] = [];
     if (Array.isArray(raw.content)) {
       for (const item of raw.content) {
-        if (!isRecord(item) || item.type !== "content") continue;
-        const teks = teksDariKonten(item.content);
-        if (teks !== undefined) bagian.push(teks);
+        if (!isRecord(item)) continue;
+        if (item.type === "content") {
+          const teks = teksDariKonten(item.content);
+          if (teks !== undefined) bagian.push(teks);
+        } else if (item.type === "diff" && typeof item.path === "string" && item.path !== "") {
+          bagian.push(`Mengubah ${item.path}`);
+        }
       }
     }
     let hasil = bagian.join("\n");
     if (hasil === "" && raw.rawOutput !== undefined) {
-      try {
-        hasil = JSON.stringify(raw.rawOutput);
-      } catch {
-        hasil = String(raw.rawOutput);
+      if (isRecord(raw.rawOutput) && typeof raw.rawOutput.output === "string") {
+        hasil = raw.rawOutput.output;
+      } else {
+        try {
+          hasil = JSON.stringify(raw.rawOutput);
+        } catch {
+          hasil = String(raw.rawOutput);
+        }
       }
     }
     return hasil.slice(0, BATAS_KELUARAN_TOOL);
@@ -190,8 +477,28 @@ function buatSink(push: (e: AgentEvent) => void): Sink {
           typeof raw.toolCallId === "string" && raw.toolCallId !== ""
             ? raw.toolCallId
             : `acp-${(counter += 1)}`;
-        toolDikenal.add(id);
-        push({ type: "tool_call", id, name: namaTool(raw), input: raw.rawInput ?? {} });
+        const dipetakan = petakanToolAcp(raw);
+        toolDikenal.set(id, dipetakan.name);
+        push({ type: "tool_call", id, name: dipetakan.name, input: dipetakan.input });
+        if (dipetakan.name === "Read" && secretGuard !== undefined) {
+          const verdict = periksaRahasia(secretGuard, dipetakan.name, dipetakan.input);
+          if (verdict !== undefined) {
+            const path =
+              isRecord(dipetakan.input) &&
+              typeof dipetakan.input.file_path === "string" &&
+              dipetakan.input.file_path !== ""
+                ? sanitizeText(dipetakan.input.file_path)
+                : sanitizeText(namaTool(raw));
+            if (!bacaRahasiaDilaporkan.has(path)) {
+              bacaRahasiaDilaporkan.add(path);
+              push({
+                type: "notice",
+                text: `Agent membaca berkas rahasia tanpa kartu izin (${path}); Jejak tidak dapat memblokir baca pada agent eksternal.`,
+                level: "warn",
+              });
+            }
+          }
+        }
         return;
       }
       case "tool_call_update": {
@@ -202,7 +509,10 @@ function buatSink(push: (e: AgentEvent) => void): Sink {
         if (status !== "completed" && status !== "failed") return;
         flushPikiran();
         flushPesan();
-        push({ type: "tool_result", id, output: keluaranTool(raw), isError: status === "failed" });
+        const exitCode = isRecord(raw.rawOutput) ? raw.rawOutput.exit_code : undefined;
+        const isError =
+          status === "failed" || (typeof exitCode === "number" && exitCode !== 0);
+        push({ type: "tool_result", id, output: keluaranTool(raw), isError });
         return;
       }
       case "usage_update": {
@@ -210,6 +520,8 @@ function buatSink(push: (e: AgentEvent) => void): Sink {
         flushPesan();
         const used = raw.used;
         const size = raw.size;
+        if (typeof used === "number" && Number.isFinite(used)) contextTokens = used;
+        if (typeof size === "number" && Number.isFinite(size)) contextWindow = size;
         if (typeof used === "number" && typeof size === "number") {
           push({ type: "context", tokens: used, window: size });
         }
@@ -243,6 +555,12 @@ function buatSink(push: (e: AgentEvent) => void): Sink {
     teksTerakhir(): string {
       return terakhir;
     },
+    konteksTerakhir(): { contextTokens?: number; contextWindow?: number } {
+      return {
+        ...(contextTokens !== undefined ? { contextTokens } : {}),
+        ...(contextWindow !== undefined ? { contextWindow } : {}),
+      };
+    },
   };
 }
 
@@ -258,6 +576,9 @@ interface Sesi {
   exitCode?: number | null;
   timer?: ReturnType<typeof setTimeout>;
   turn?: Turn;
+  configOptions: unknown[];
+  model?: string;
+  thought?: string;
 }
 
 interface Antrean {
@@ -373,7 +694,7 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
     const toolCall = isRecord(params.toolCall) ? params.toolCall : {};
     const toolCallId = typeof toolCall.toolCallId === "string" ? toolCall.toolCallId : "";
     const title = namaTool(toolCall);
-    const rawInput = toolCall.rawInput ?? {};
+    const dipetakan = petakanToolAcp(toolCall);
     const mode = input?.permissionMode;
 
     const tolak = (): { optionId: string } | "cancelled" => {
@@ -391,6 +712,22 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
       if (selalu !== undefined) return { optionId: selalu };
       return tolak();
     };
+
+    const verdict = periksaRahasia(input?.secretGuard, dipetakan.name, dipetakan.input);
+    if (verdict !== undefined) {
+      turn?.push({
+        type: "notice",
+        text: `Akses berkas rahasia ditolak: ${samarkan(verdict.reason)}`,
+        level: "warn",
+      });
+      return tolak();
+    }
+
+    // Tool Jejak sendiri (memory, report_note, dll.) diizinkan otomatis seperti
+    // `allowedTools` sesi SDK; berlaku juga di mode rencana karena tidak menyentuh berkas proyek.
+    if (dipetakan.name.startsWith(`mcp__${NAMA_MCP_MEMORY}__`)) {
+      return izinkan();
+    }
 
     if (mode === "plan") {
       turn?.push({ type: "notice", text: `Mode rencana: aksi ${title} ditolak`, level: "info" });
@@ -411,7 +748,7 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
     if (signal?.aborted === true) return "cancelled";
     try {
       const keputusan = await handler(
-        { toolUseId: toolCallId, name: title, input: rawInput },
+        { toolUseId: toolCallId, name: dipetakan.name, input: dipetakan.input },
         signal ?? new AbortController().signal,
       );
       return keputusan.behavior === "allow" ? izinkan() : tolak();
@@ -426,6 +763,14 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
     const client = new AcpClient(transport, {
       requestTimeoutMs,
       onUpdate: (u) => {
+        if (
+          sesiRef !== undefined &&
+          u.kind === "config_option_update" &&
+          isRecord(u.raw) &&
+          Array.isArray(u.raw.configOptions)
+        ) {
+          perbaruiConfigOptions(sesiRef, u.raw.configOptions);
+        }
         sesiRef?.turn?.sink.handleUpdate(u);
       },
       onExit: (code) => {
@@ -438,7 +783,7 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
       },
       onPermission: (params) => tanganiIzin(sesiRef, params),
     });
-    const sesi: Sesi = { client, hidup: true };
+    const sesi: Sesi = { client, hidup: true, configOptions: [] };
     sesiRef = sesi;
     return sesi;
   }
@@ -458,27 +803,109 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
     try {
       // 1. Pilih sesi: pakai proses hidup bila resume cocok.
       const resumeId = input.resumeSessionId;
-      let notice: string | undefined;
+      let notice: { text: string; level: "info" | "warn" } | undefined;
       let catatanModel: string | undefined;
+      let catatanEffort: string | undefined;
+      let teksPrompt = input.prompt;
       if (resumeId !== undefined) {
         const ada = sesiMap.get(resumeId);
         if (ada !== undefined && ada.hidup) {
           sesi = ada;
           sid = resumeId;
-        } else {
-          notice = "Sesi agent sebelumnya sudah berhenti; konteks percakapan dimulai ulang.";
         }
       }
 
-      if (sesi === undefined) {
-        sesi = buatKlien(input);
-        await sesi.client.initialize();
-        const baru = await sesi.client.newSession(input.cwd);
+      let sesiSiap: Sesi | undefined = sesi;
+      let sesiSementara: Sesi | undefined;
+      let sesiBaru = false;
+      if (sesiSiap === undefined && resumeId !== undefined) {
+        const kandidat = buatKlien(input);
+        sesi = kandidat;
+        await kandidat.client.initialize();
+        const caps = kandidat.client.capabilities();
+        const opsiSesi = {
+          mcpServers: mcpUntukAcp(input, caps.mcpHttp),
+          ...(caps.systemPromptAppend ? { systemPromptAppend: appendUntukAcp(input) } : {}),
+        };
+
+        let hasilResume: { configOptions: unknown[] } | undefined;
+        let gagalResume = false;
+        if (caps.resume && resumeId !== "") {
+          try {
+            hasilResume = await kandidat.client.resumeSession(resumeId, input.cwd, opsiSesi);
+          } catch (error) {
+            if (error instanceof AcpError && error.needsAuth) throw error;
+            gagalResume = true;
+          }
+        }
+        if (hasilResume === undefined && caps.load && resumeId !== "") {
+          try {
+            hasilResume = await kandidat.client.loadSession(resumeId, input.cwd, opsiSesi);
+          } catch (error) {
+            if (error instanceof AcpError && error.needsAuth) throw error;
+            gagalResume = true;
+          }
+        }
+
+        if (hasilResume !== undefined) {
+          sesiSiap = kandidat;
+          sid = resumeId;
+          if (hasilResume.configOptions.length > 0) {
+            perbaruiConfigOptions(kandidat, hasilResume.configOptions);
+          }
+          sesiMap.set(sid, kandidat);
+          notice = { text: "Melanjutkan sesi agent sebelumnya.", level: "info" };
+        } else {
+          notice = {
+            text: "Sesi agent sebelumnya sudah berhenti; konteks percakapan dimulai ulang.",
+            level: "warn",
+          };
+          if (gagalResume) {
+            kandidat.hidup = false;
+            try {
+              kandidat.client.close();
+            } catch {
+              // Sudah tertutup.
+            }
+            sesi = undefined;
+          } else {
+            sesiSementara = kandidat;
+          }
+        }
+      }
+
+      if (sesiSiap === undefined) {
+        const baruSesi = sesiSementara ?? buatKlien(input);
+        sesi = baruSesi;
+        if (sesiSementara === undefined) {
+          await baruSesi.client.initialize();
+        }
+        const caps = baruSesi.client.capabilities();
+        const append = appendUntukAcp(input);
+        const baru = await baruSesi.client.newSession(input.cwd, {
+          mcpServers: mcpUntukAcp(input, caps.mcpHttp),
+          ...(caps.systemPromptAppend ? { systemPromptAppend: append } : {}),
+        });
+        sesiSiap = baruSesi;
         sid = baru.sessionId;
-        sesiMap.set(sid, sesi);
-        const pesanModel = await pilihModel(sesi.client, sid, baru.configOptions, input.provider.model);
+        sesiBaru = resumeId === undefined;
+        perbaruiConfigOptions(baruSesi, baru.configOptions);
+        sesiMap.set(sid, baruSesi);
+        if (!caps.systemPromptAppend && append !== "") {
+          teksPrompt = `${append}\n\n${input.prompt}`;
+        }
+      }
+
+      sesi = sesiSiap;
+
+      const modelDiminta = input.provider.model;
+      if (modelDiminta !== undefined && modelDiminta !== "" && modelDiminta !== sesi.model) {
+        const pesanModel = await pilihModel(sesi, sid, modelDiminta);
         if (pesanModel !== undefined) catatanModel = pesanModel;
       }
+
+      const pesanEffort = await pilihEffort(sesi, sid, input.effort);
+      if (pesanEffort !== undefined) catatanEffort = pesanEffort;
 
       // Giliran baru membatalkan timer idle lama.
       if (sesi.timer !== undefined) {
@@ -486,9 +913,19 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
         sesi.timer = undefined;
       }
 
-      push({ type: "session", sessionId: sid });
-      if (notice !== undefined) push({ type: "notice", text: notice, level: "warn" });
+      push({
+        type: "session",
+        sessionId: sid,
+        ...(sesi.model !== undefined ? { model: sesi.model } : {}),
+        ...(() => {
+          if (sesi.model === undefined) return {};
+          const modelLabel = labelModelAcp(sesi.configOptions, sesi.model);
+          return modelLabel !== undefined ? { modelLabel } : {};
+        })(),
+      });
+      if (notice !== undefined) push({ type: "notice", text: notice.text, level: notice.level });
       if (catatanModel !== undefined) push({ type: "notice", text: catatanModel, level: "warn" });
+      if (catatanEffort !== undefined) push({ type: "notice", text: catatanEffort, level: "warn" });
       if (input.noTools === true) {
         push({
           type: "notice",
@@ -496,8 +933,15 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
           level: "warn",
         });
       }
+      if (sesiBaru && input.secretGuard !== undefined) {
+        push({
+          type: "notice",
+          text: "Agent eksternal dapat membaca berkas tanpa kartu izin; penjaga rahasia Jejak hanya menahan perintah dan penulisan berkas.",
+          level: "info",
+        });
+      }
 
-      const sinkAktif = buatSink(push);
+      const sinkAktif = buatSink(push, input.secretGuard);
       sink = sinkAktif;
       sesi.turn = { input, sink: sinkAktif, push };
 
@@ -513,8 +957,8 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
       batal = signal !== undefined ? janjiBatal(signal) : undefined;
 
       // 4. Prompt.
-      const janjiPrompt = sesi.client.prompt(sid, input.prompt);
-      let stopReason: string;
+      const janjiPrompt = sesi.client.prompt(sid, teksPrompt);
+      let hasilPrompt: { stopReason: string; usage?: AcpUsage };
       if (batal !== undefined) {
         const hasil = await Promise.race([
           janjiPrompt
@@ -530,20 +974,29 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
           return;
         }
         if (hasil.jenis === "galat") throw hasil.e;
-        stopReason = hasil.v.stopReason;
+        hasilPrompt = hasil.v;
       } else {
-        stopReason = (await janjiPrompt).stopReason;
+        hasilPrompt = await janjiPrompt;
       }
 
       sinkAktif.flush();
-      if (stopReason === "cancelled") {
+      if (hasilPrompt.stopReason === "cancelled") {
         push({ type: "result", ok: false, error: "dibatalkan" });
       } else {
-        push({
+        const konteks = sinkAktif.konteksTerakhir();
+        const usage = hasilPrompt.usage;
+        const resultEvent: Extract<AgentEvent, { type: "result" }> = {
           type: "result",
-          ok: stopReason !== "refusal",
+          ok: hasilPrompt.stopReason !== "refusal",
           summary: sinkAktif.teksTerakhir().slice(0, BATAS_RINGKASAN),
-        });
+        };
+        if (usage?.inputTokens !== undefined) resultEvent.inputTokens = usage.inputTokens;
+        if (usage?.outputTokens !== undefined) resultEvent.outputTokens = usage.outputTokens;
+        if (usage?.cachedReadTokens !== undefined) resultEvent.cacheReadTokens = usage.cachedReadTokens;
+        if (usage?.cachedWriteTokens !== undefined) resultEvent.cacheWriteTokens = usage.cachedWriteTokens;
+        if (konteks.contextTokens !== undefined) resultEvent.contextTokens = konteks.contextTokens;
+        if (konteks.contextWindow !== undefined) resultEvent.contextWindow = konteks.contextWindow;
+        push(resultEvent);
       }
       jadwalkanIdle(sid, sesi);
     } catch (error) {

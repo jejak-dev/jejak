@@ -251,6 +251,29 @@ export interface WorkspaceRepoItem extends WorkspaceRepo {
   missing: boolean;
 }
 
+/** Asal daftar repo milik sebuah sesi; null bila sesi tanpa daftar repo. */
+export type SessionReposSource = "workspace" | "otomatis" | null;
+
+/** Ringkasan satu repo milik sesi dari `GET /api/sessions/:id/repos`. */
+export interface SessionRepoSummary {
+  name: string;
+  primary: boolean;
+  missing: boolean;
+  shown?: boolean;
+  isNew?: boolean;
+  files?: number;
+  additions?: number;
+  deletions?: number;
+}
+
+/** Respons daftar repo sesi dari GET `/repos` dan PUT `/repos/selection`. */
+export interface SessionReposResponse {
+  source: SessionReposSource;
+  truncated: boolean;
+  filtered: boolean;
+  repos: SessionRepoSummary[];
+}
+
 export type ServiceCardItem = ServiceCard;
 
 export type WorkspaceItem = Omit<WorkspaceView, "repos"> & {
@@ -786,6 +809,10 @@ export interface SessionCreateInput {
   profileId?: string;
   model?: string;
   lightModel?: string;
+  /** Id mesin agent eksternal (mis. "antigravity"); tak dikirim untuk sesi biasa. */
+  engine?: string;
+  /** Model mesin agent eksternal; hanya berlaku bersama `engine`. */
+  engineModel?: string;
   /** Tingkat upaya model; tak dikirim berarti bawaan model. */
   effort?: EffortLevel;
   permissionMode?: "default" | "acceptEdits" | "plan" | "bypassPermissions";
@@ -796,6 +823,14 @@ export interface SessionCreateInput {
   worktree?: boolean;
   /** Hanya dikirim saat pengguna memilih sesi tanpa sandbox. */
   sandbox?: SandboxMode;
+}
+
+/** Daftar model dan tingkat upaya milik satu agent ACP. */
+export interface AcpAgentModelsResult {
+  models: { value: string; name: string }[];
+  thoughtLevels: string[];
+  state: string;
+  hint?: string;
 }
 
 /** Status prompt tertahan. */
@@ -892,6 +927,8 @@ export interface ApiClient {
   deleteTunnelToken(): Promise<TunnelStatus>;
   listSessions(): Promise<SessionInfo[]>;
   getSession(id: string): Promise<SessionInfo>;
+  getSessionRepos(id: string): Promise<SessionReposResponse>;
+  setRepoSelection(id: string, shown: string[] | null): Promise<SessionReposResponse>;
   renameSession(id: string, title: string): Promise<SessionInfo>;
   archiveSession(id: string, archived: boolean): Promise<SessionInfo>;
   setSessionPermissionMode(
@@ -1188,6 +1225,8 @@ export interface ApiClient {
   getAcpAgents(): Promise<AcpAgentInfo[]>;
   /** Periksa satu agent eksternal (terpasang, login, siap). */
   probeAcpAgent(id: string): Promise<AcpAgentStatus>;
+  /** Daftar model dan tingkat upaya satu agent eksternal (memakai cache server). */
+  getAcpAgentModels(id: string): Promise<AcpAgentModelsResult>;
   /** Status SDK yang dipasang pengguna. */
   getSdk(): Promise<SdkStatus>;
   /** Periksa versi terbaru di registry npm; tidak memasang apa pun. */
@@ -2084,6 +2123,36 @@ function createSessionBody(input: SessionCreateInput): Record<string, unknown> {
   return body;
 }
 
+function acpAgentModelsFrom(payload: unknown): AcpAgentModelsResult {
+  if (!isRecord(payload) || typeof payload.state !== "string") {
+    throw new ApiError("respons server tidak valid", 200);
+  }
+  if (!Array.isArray(payload.models) || !Array.isArray(payload.thoughtLevels)) {
+    throw new ApiError("respons server tidak valid", 200);
+  }
+  const models: { value: string; name: string }[] = [];
+  for (const item of payload.models) {
+    if (!isRecord(item) || typeof item.value !== "string" || typeof item.name !== "string") {
+      throw new ApiError("respons server tidak valid", 200);
+    }
+    models.push({ value: item.value, name: item.name });
+  }
+  const thoughtLevels: string[] = [];
+  for (const item of payload.thoughtLevels) {
+    if (typeof item !== "string") {
+      throw new ApiError("respons server tidak valid", 200);
+    }
+    thoughtLevels.push(item);
+  }
+  const result: AcpAgentModelsResult = {
+    models,
+    thoughtLevels,
+    state: payload.state,
+  };
+  if (typeof payload.hint === "string") result.hint = payload.hint;
+  return result;
+}
+
 function connectionTestFrom(payload: unknown): ConnectionTestView {
   const result = field(payload, "result");
   if (!isRecord(result)) {
@@ -2514,6 +2583,27 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     return parsed;
   }
 
+  function parseSessionRepos(data: unknown): SessionReposResponse {
+    const source = field(data, "source");
+    const repos = field(data, "repos");
+    const truncated = field(data, "truncated");
+    const filtered = field(data, "filtered");
+    if (
+      (source !== "workspace" && source !== "otomatis" && source !== null) ||
+      !Array.isArray(repos) ||
+      (truncated !== undefined && typeof truncated !== "boolean") ||
+      (filtered !== undefined && typeof filtered !== "boolean")
+    ) {
+      throw new ApiError("respons server tidak valid", 200);
+    }
+    return {
+      source,
+      truncated: truncated === true,
+      filtered: filtered === true,
+      repos: repos as SessionRepoSummary[],
+    };
+  }
+
   return {
     async getInfo() {
       return (await request("GET", "/api/info")) as {
@@ -2637,6 +2727,20 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
     async getSession(id) {
       return sessionFrom(await request("GET", `/api/sessions/${encodeURIComponent(id)}`));
+    },
+
+    async getSessionRepos(id) {
+      return parseSessionRepos(
+        await request("GET", `/api/sessions/${encodeURIComponent(id)}/repos`),
+      );
+    },
+
+    async setRepoSelection(id, shown) {
+      return parseSessionRepos(
+        await request("PUT", `/api/sessions/${encodeURIComponent(id)}/repos/selection`, {
+          shown,
+        }),
+      );
     },
 
     async renameSession(id, title) {
@@ -3961,6 +4065,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async probeAcpAgent(id) {
       return parseAcpAgentStatus(
         await request("POST", `/api/acp/agents/${encodeURIComponent(id)}/probe`, {}),
+      );
+    },
+
+    async getAcpAgentModels(id) {
+      return acpAgentModelsFrom(
+        await request("GET", `/api/acp/agents/${encodeURIComponent(id)}/models`),
       );
     },
 
