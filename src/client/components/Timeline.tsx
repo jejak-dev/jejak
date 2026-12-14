@@ -20,6 +20,8 @@ import { PermissionCard } from "./PermissionCard";
 import { ReportCardView } from "./ReportCard";
 import { TeamItemView } from "./TeamItem";
 import { nearestSeqTarget, type ReportCardData } from "../lib/report";
+import { activeTurn, turnEntries } from "../lib/turn-nav";
+import { TurnNav } from "./TurnNav";
 
 export interface TimelineProps {
   items: TimelineItem[];
@@ -55,12 +57,16 @@ export interface TimelineProps {
   onOpenReport?: () => void;
   /** Permintaan lompat dan sorot item terdekat dengan seq <= target. */
   jumpRequest?: { seq: number; nonce: number };
+  /** Waktu sesi dibuat (ms epoch), untuk pesan pertama di navigasi pesan. */
+  startedAt?: number;
 }
 
 const MAX_INPUT_CHARS = 2000;
 const MAX_OUTPUT_CHARS = 20000;
 const PIN_THRESHOLD_PX = 80;
 const JUMP_FLASH_MS = 1600;
+/** Jarak garis baca dari atas timeline untuk menentukan pesan yang sedang dibaca. */
+const TURN_READ_LINE_PX = 120;
 
 function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
@@ -192,6 +198,8 @@ export interface UserItemProps {
   item: Extract<TimelineItem, { kind: "user" }>;
   /** Nomor giliran otomatis (pesan lanjutan mode Goal). */
   turn?: number;
+  /** Urutan pesan untuk navigasi (`data-turn`); pesan Goal otomatis tak punya. */
+  turnIndex?: number;
   /** Pesan boleh dimundurkan. */
   canRewind: boolean;
   /** Mundur percakapan sedang berjalan. */
@@ -208,6 +216,7 @@ export interface UserItemProps {
 export function UserItem({
   item,
   turn,
+  turnIndex,
   canRewind,
   rewinding,
   onRequestRewind,
@@ -231,7 +240,11 @@ export function UserItem({
   const parsed = splitAttachments(item.text);
   const seq = item.seq;
   return (
-    <div class="jk-user" {...(seq === undefined ? {} : { "data-seq": seq })}>
+    <div
+      class="jk-user"
+      {...(seq === undefined ? {} : { "data-seq": seq })}
+      {...(turnIndex === undefined ? {} : { "data-turn": turnIndex })}
+    >
       {parsed.body}
       {parsed.files.length > 0 && (
         <div class="jk-user-atts">
@@ -317,6 +330,7 @@ export function Timeline({
   reportCard,
   onOpenReport,
   jumpRequest,
+  startedAt,
 }: TimelineProps) {
   // Sesi sudah berhenti (gagal, selesai, server restart): izin yang masih "menunggu"
   // tidak bisa diputuskan lagi, jadi tampilkan sebagai dihentikan.
@@ -340,6 +354,12 @@ export function Timeline({
       autoTurns.set(position, autoTotal);
     }
   });
+  // Urutan pesan pengguna untuk rel navigasi (pesan Goal otomatis tak dihitung).
+  const turnOf = new Map<TimelineItem, number>();
+  for (const entry of visibleItems) {
+    if (entry.kind === "user" && entry.auto !== "goal") turnOf.set(entry, turnOf.size);
+  }
+  const turns = turnEntries(visibleItems, startedAt);
   // Setelah baris hasil, giliran sudah selesai walau status sesi belum diperbarui.
   const finished = items[items.length - 1]?.kind === "result";
   const lastItem = items[items.length - 1];
@@ -451,11 +471,57 @@ export function Timeline({
     element.scrollTop = element.scrollHeight;
   }, [items, pinned]);
 
+  const [currentTurn, setCurrentTurn] = useState(0);
+  const turnFrameRef = useRef<number | undefined>(undefined);
+  const measureCurrentTurn = (): void => {
+    const root = scrollRef.current;
+    if (root === null) return;
+    const nodes = Array.from(root.querySelectorAll<HTMLElement>("[data-turn]"));
+    const atBottom = root.scrollHeight - root.scrollTop - root.clientHeight <= PIN_THRESHOLD_PX;
+    if (atBottom && nodes.length > 0) {
+      setCurrentTurn(nodes.length - 1);
+      return;
+    }
+    const tops = nodes.map((node) => node.getBoundingClientRect().top);
+    setCurrentTurn(activeTurn(tops, root.getBoundingClientRect().top + TURN_READ_LINE_PX));
+  };
+  // Diukur sekali per bingkai saat menggulir. Tanpa requestAnimationFrame
+  // (lingkungan tes yang sudah dibongkar) pengukuran dilewati.
+  const updateCurrentTurn = (): void => {
+    if (turnFrameRef.current !== undefined) return;
+    if (typeof requestAnimationFrame !== "function") return;
+    turnFrameRef.current = requestAnimationFrame(() => {
+      turnFrameRef.current = undefined;
+      measureCurrentTurn();
+    });
+  };
+  useEffect(() => {
+    updateCurrentTurn();
+  }, [turns.length]);
+  useEffect(
+    () => () => {
+      if (turnFrameRef.current !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(turnFrameRef.current);
+      }
+    },
+    [],
+  );
+
+  const jumpToTurn = (turn: number): void => {
+    const root = scrollRef.current;
+    const target = root?.querySelector<HTMLElement>(`[data-turn="${turn}"]`);
+    if (target === null || target === undefined) return;
+    setPinned(false);
+    target.scrollIntoView({ block: "start" });
+    setCurrentTurn(turn);
+  };
+
   const onScroll = (): void => {
     const element = scrollRef.current;
     if (element === null) return;
     const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
     setPinned(distance <= PIN_THRESHOLD_PX);
+    updateCurrentTurn();
   };
 
   const pending = items.filter(
@@ -618,7 +684,7 @@ export function Timeline({
   };
 
   return (
-    <div class="jk-timeline">
+    <div class={turns.length >= 2 ? "jk-timeline has-turnnav" : "jk-timeline"}>
       <div
         class="jk-timeline-scroll"
         ref={scrollRef}
@@ -682,6 +748,7 @@ export function Timeline({
                     key={index}
                     item={item}
                     turn={autoTurns.get(index)}
+                    turnIndex={turnOf.get(item)}
                     canRewind={canRewind}
                     rewinding={rewinding}
                     onRequestRewind={(value) => setConfirmSeq(value)}
@@ -787,6 +854,8 @@ export function Timeline({
           )}
         </div>
       </div>
+
+      <TurnNav entries={turns} active={currentTurn} onJump={jumpToTurn} />
 
       <div class="jk-timeline-foot">
         <ResumeBannerView

@@ -1429,6 +1429,7 @@ export function App() {
                   reportCard={reportCard}
                   onOpenReport={openReportTab}
                   jumpRequest={jumpRequest}
+                  startedAt={Date.parse(selected.createdAt)}
                 />
                 {goalVisible && sessionGoal !== undefined && sessionGoal !== null && (
                   <div class="jk-goal-slot">

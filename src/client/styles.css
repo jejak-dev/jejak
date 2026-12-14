@@ -12888,3 +12888,128 @@ h2.jk-md-heading {
   flex-wrap: wrap;
   margin-top: 4px;
 }
+
+/* Rel navigasi pesan: satu titik per pesan pengguna di tepi kiri timeline. */
+.jk-turnnav {
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  z-index: 3;
+  transform: translateY(-50%);
+}
+
+.jk-turnnav-rail {
+  display: flex;
+  flex-direction: column;
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.jk-turnnav-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.jk-turnnav-dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.jk-turnnav-dot i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line-2);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.jk-turnnav-dot.is-hover i,
+.jk-turnnav-dot:focus-visible i {
+  background: var(--t2);
+  transform: scale(1.4);
+}
+
+.jk-turnnav-dot.is-active i {
+  background: var(--ink);
+}
+
+.jk-turnnav-dot:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.jk-turnnav-card {
+  position: absolute;
+  left: 34px;
+  width: 300px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.jk-turnnav-card p {
+  margin: 0;
+}
+
+.jk-turnnav-prompt {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--t1);
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.jk-turnnav-reply {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 6px !important;
+  color: var(--t2);
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.jk-turnnav-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px !important;
+  color: var(--t3);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.jk-col [data-turn] {
+  scroll-margin-top: 16px;
+}
+
+/* Ruang untuk rel supaya titik tak menimpa teks di jendela sempit. */
+.jk-timeline.has-turnnav .jk-timeline-scroll {
+  padding-left: 30px;
+}
+
+@media (max-width: 760px), (hover: none) {
+  .jk-turnnav {
+    display: none;
+  }
+
+  .jk-timeline.has-turnnav .jk-timeline-scroll {
+    padding-left: 0;
+  }
+}
