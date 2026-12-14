@@ -1,12 +1,14 @@
 import { EFFORT_INVALID_MESSAGE, isEffortLevel, type EffortLevel } from "../agent/effort";
 import { Elysia } from "elysia";
 import { realpath } from "node:fs/promises";
+import { getAcpAgent } from "../acp/agent-defs";
 import type { ProviderSelection } from "../provider";
 import type { AuditStore } from "../audit/audit-store";
 import { recordAudit } from "../audit/record";
 import { sessionRepoView, type SessionRepoSource } from "../files/repo-root";
 import type { RepoSelectionStore } from "../files/repo-selection";
 import {
+  HARNESS_MODEL_RE,
   SessionError,
   type CreateSessionInput,
   type SessionInfo,
@@ -65,7 +67,16 @@ export function parseEffort(value: unknown): EffortLevel | "" | undefined {
   throw invalid(EFFORT_INVALID_MESSAGE);
 }
 
-export function parseCreateBody(body: unknown): CreateSessionInput {
+export interface ParsedCreateEngine {
+  id: string;
+  model?: string;
+}
+
+export type ParsedCreateBody = CreateSessionInput & {
+  engine?: ParsedCreateEngine;
+};
+
+export function parseCreateBody(body: unknown): ParsedCreateBody {
   const parsed = parseJsonBody(body);
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw invalid("Body permintaan harus berupa objek.");
@@ -83,10 +94,40 @@ export function parseCreateBody(body: unknown): CreateSessionInput {
     if (trimmed !== "") selection[key] = trimmed;
   }
 
-  const input: CreateSessionInput = {
+  let engine: ParsedCreateEngine | undefined;
+  if (record.engine !== undefined) {
+    if (typeof record.engine !== "string") {
+      throw invalid("Field engine harus berupa string.");
+    }
+    const trimmed = record.engine.trim();
+    const def = getAcpAgent(trimmed);
+    if (def === undefined) {
+      throw invalid(`Mesin "${trimmed}" tidak dikenal.`);
+    }
+    if (Object.keys(selection).length > 0) {
+      throw invalid("Sesi dengan mesin agent eksternal tidak memakai profil/model provider.");
+    }
+    engine = { id: def.id };
+  }
+
+  if (record.engineModel !== undefined) {
+    if (typeof record.engineModel !== "string") {
+      throw invalid("Field engineModel harus berupa string.");
+    }
+    if (engine === undefined) {
+      throw invalid("Field engineModel hanya bisa dipakai bersama engine.");
+    }
+    const trimmed = record.engineModel.trim();
+    if (!HARNESS_MODEL_RE.test(trimmed)) {
+      throw invalid("Field engineModel harus 1-100 karakter (huruf, angka, ., _, :, -).");
+    }
+    engine.model = trimmed;
+  }
+
+  const input: ParsedCreateBody = {
     prompt: record.prompt as string,
     cwd: record.cwd as string,
-    selection,
+    ...(engine === undefined ? { selection } : { engine }),
   };
   if (typeof record.title === "string") {
     input.title = record.title;
@@ -322,8 +363,16 @@ export function sessionRoutes(options: SessionRoutesOptions): Elysia {
       "/api/sessions",
       async ({ body }) => {
         try {
-          const input = parseCreateBody(body);
-          const session = await manager.create(input);
+          const { engine, ...input } = parseCreateBody(body);
+          const session = await manager.create(
+            input,
+            engine === undefined
+              ? undefined
+              : {
+                  harness: engine.id,
+                  ...(engine.model === undefined ? {} : { harnessModel: engine.model }),
+                },
+          );
           if (session.worktree !== undefined) {
             recordAudit(audit, {
               kind: "git",

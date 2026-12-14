@@ -74,11 +74,29 @@ describe("probeAgent dengan agent palsu", () => {
     expect(catatan.kill).toBe(1);
   });
 
-  test("mode models: siap dengan jumlah opsi model", async () => {
+  test("mode models: siap dengan jumlah opsi model, modelOptions, dan thoughtLevels", async () => {
     const catatan = catatanBaru();
     const status = await probeAgent(DEF, process.cwd(), depsUntuk("models", catatan));
     expect(status.state).toBe("siap");
     expect(status.models).toBe(2);
+    expect(status.modelOptions).toEqual([
+      { value: "model-a", name: "Model A" },
+      { value: "model-b", name: "model-b" },
+    ]);
+    expect(status.thoughtLevels).toEqual(["low", "medium", "high"]);
+    expect(catatan.kill).toBe(1);
+  });
+
+  test("mode agy-tools: modelOptions dan thoughtLevels terisi dari configOptions", async () => {
+    const catatan = catatanBaru();
+    const status = await probeAgent(DEF, process.cwd(), depsUntuk("agy-tools", catatan));
+    expect(status.state).toBe("siap");
+    expect(status.models).toBe(2);
+    expect(status.modelOptions).toEqual([
+      { value: "gemini-4-neon", name: "Gemini 4 Neon" },
+      { value: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+    ]);
+    expect(status.thoughtLevels).toEqual(["low", "medium", "high", "xhigh"]);
     expect(catatan.kill).toBe(1);
   });
 

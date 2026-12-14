@@ -809,6 +809,10 @@ export interface SessionCreateInput {
   profileId?: string;
   model?: string;
   lightModel?: string;
+  /** Id mesin agent eksternal (mis. "antigravity"); tak dikirim untuk sesi biasa. */
+  engine?: string;
+  /** Model mesin agent eksternal; hanya berlaku bersama `engine`. */
+  engineModel?: string;
   /** Tingkat upaya model; tak dikirim berarti bawaan model. */
   effort?: EffortLevel;
   permissionMode?: "default" | "acceptEdits" | "plan" | "bypassPermissions";
@@ -819,6 +823,14 @@ export interface SessionCreateInput {
   worktree?: boolean;
   /** Hanya dikirim saat pengguna memilih sesi tanpa sandbox. */
   sandbox?: SandboxMode;
+}
+
+/** Daftar model dan tingkat upaya milik satu agent ACP. */
+export interface AcpAgentModelsResult {
+  models: { value: string; name: string }[];
+  thoughtLevels: string[];
+  state: string;
+  hint?: string;
 }
 
 /** Status prompt tertahan. */
@@ -1213,6 +1225,8 @@ export interface ApiClient {
   getAcpAgents(): Promise<AcpAgentInfo[]>;
   /** Periksa satu agent eksternal (terpasang, login, siap). */
   probeAcpAgent(id: string): Promise<AcpAgentStatus>;
+  /** Daftar model dan tingkat upaya satu agent eksternal (memakai cache server). */
+  getAcpAgentModels(id: string): Promise<AcpAgentModelsResult>;
   /** Status SDK yang dipasang pengguna. */
   getSdk(): Promise<SdkStatus>;
   /** Periksa versi terbaru di registry npm; tidak memasang apa pun. */
@@ -2107,6 +2121,36 @@ function createSessionBody(input: SessionCreateInput): Record<string, unknown> {
   if (body["worktree"] !== true) delete body["worktree"];
   if (body["sandbox"] !== "mati" && body["sandbox"] !== "standar") delete body["sandbox"];
   return body;
+}
+
+function acpAgentModelsFrom(payload: unknown): AcpAgentModelsResult {
+  if (!isRecord(payload) || typeof payload.state !== "string") {
+    throw new ApiError("respons server tidak valid", 200);
+  }
+  if (!Array.isArray(payload.models) || !Array.isArray(payload.thoughtLevels)) {
+    throw new ApiError("respons server tidak valid", 200);
+  }
+  const models: { value: string; name: string }[] = [];
+  for (const item of payload.models) {
+    if (!isRecord(item) || typeof item.value !== "string" || typeof item.name !== "string") {
+      throw new ApiError("respons server tidak valid", 200);
+    }
+    models.push({ value: item.value, name: item.name });
+  }
+  const thoughtLevels: string[] = [];
+  for (const item of payload.thoughtLevels) {
+    if (typeof item !== "string") {
+      throw new ApiError("respons server tidak valid", 200);
+    }
+    thoughtLevels.push(item);
+  }
+  const result: AcpAgentModelsResult = {
+    models,
+    thoughtLevels,
+    state: payload.state,
+  };
+  if (typeof payload.hint === "string") result.hint = payload.hint;
+  return result;
 }
 
 function connectionTestFrom(payload: unknown): ConnectionTestView {
@@ -4021,6 +4065,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async probeAcpAgent(id) {
       return parseAcpAgentStatus(
         await request("POST", `/api/acp/agents/${encodeURIComponent(id)}/probe`, {}),
+      );
+    },
+
+    async getAcpAgentModels(id) {
+      return acpAgentModelsFrom(
+        await request("GET", `/api/acp/agents/${encodeURIComponent(id)}/models`),
       );
     },
 

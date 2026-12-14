@@ -9,6 +9,11 @@ import { findCommand, resolveCommand } from "./command-path";
 
 export type AcpAgentState = "tidak-terpasang" | "belum-login" | "siap" | "galat";
 
+export interface AcpModelOption {
+  value: string;
+  name: string;
+}
+
 export interface AcpAgentStatus {
   id: string;
   label: string;
@@ -16,6 +21,8 @@ export interface AcpAgentStatus {
   hint?: string;
   authMethods?: { id: string; name: string }[];
   models?: number;
+  modelOptions?: AcpModelOption[];
+  thoughtLevels?: string[];
   detail?: string;
 }
 
@@ -39,13 +46,50 @@ function pesanGalat(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Jumlah opsi pada config option ber-kategori model; undefined bila tak ada. */
-function hitungModel(configOptions: unknown[]): number | undefined {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function nilaiOpsi(opt: Record<string, unknown>): string | undefined {
+  if (typeof opt.value === "string" && opt.value !== "") return opt.value;
+  if (typeof opt.optionId === "string" && opt.optionId !== "") return opt.optionId;
+  return undefined;
+}
+
+/** Opsi dan jumlah model pada config option berkategori/id `model`; undefined bila tak ada. */
+function ekstrakModel(
+  configOptions: unknown[],
+): { count: number; options: AcpModelOption[] } | undefined {
   for (const item of configOptions) {
-    if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
-    const record = item as Record<string, unknown>;
-    if (record.category !== "model") continue;
-    return Array.isArray(record.options) ? record.options.length : undefined;
+    if (!isRecord(item)) continue;
+    if (item.category !== "model" && item.id !== "model") continue;
+    if (!Array.isArray(item.options)) return undefined;
+    const options: AcpModelOption[] = [];
+    for (const raw of item.options) {
+      if (!isRecord(raw)) continue;
+      const value = nilaiOpsi(raw);
+      if (value === undefined) continue;
+      const name = typeof raw.name === "string" && raw.name !== "" ? raw.name : value;
+      options.push({ value, name });
+    }
+    return { count: item.options.length, options };
+  }
+  return undefined;
+}
+
+/** Daftar tingkat upaya (`thought_level`) dari configOptions; undefined bila tak ada. */
+function ekstrakThoughtLevels(configOptions: unknown[]): string[] | undefined {
+  for (const item of configOptions) {
+    if (!isRecord(item)) continue;
+    if (item.id !== "thought_level" && item.category !== "thought_level") continue;
+    if (!Array.isArray(item.options)) return undefined;
+    const levels: string[] = [];
+    for (const raw of item.options) {
+      if (!isRecord(raw)) continue;
+      const value = nilaiOpsi(raw);
+      if (value !== undefined) levels.push(value);
+    }
+    return levels;
   }
   return undefined;
 }
@@ -86,10 +130,19 @@ export async function probeAgent(
     const init = await client.initialize();
     authMethods = init.authMethods;
     const sesi = await client.newSession(cwd);
-    const models = hitungModel(sesi.configOptions);
-    return models === undefined
-      ? { ...dasar, state: "siap" }
-      : { ...dasar, state: "siap", models };
+    const hasil: AcpAgentStatus = { ...dasar, state: "siap" };
+    const modelConfig = ekstrakModel(sesi.configOptions);
+    if (modelConfig !== undefined) {
+      hasil.models = modelConfig.count;
+      if (modelConfig.options.length > 0) {
+        hasil.modelOptions = modelConfig.options;
+      }
+    }
+    const thoughtLevels = ekstrakThoughtLevels(sesi.configOptions);
+    if (thoughtLevels !== undefined && thoughtLevels.length > 0) {
+      hasil.thoughtLevels = thoughtLevels;
+    }
+    return hasil;
   } catch (error) {
     if (error instanceof AcpError && error.needsAuth) {
       return authMethods === undefined

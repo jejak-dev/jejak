@@ -97,6 +97,9 @@ export type SessionStatus = "berjalan" | "selesai" | "gagal" | "dibatalkan";
 
 export type SessionPermissionMode = "default" | "acceptEdits" | "plan" | "bypassPermissions";
 
+/** Pola validasi nama model untuk sesi agent eksternal (harness). */
+export const HARNESS_MODEL_RE = /^[A-Za-z0-9._:-]{1,100}$/;
+
 export interface SessionInfo {
   id: string;
   title: string;
@@ -106,7 +109,7 @@ export interface SessionInfo {
   model?: string;
   /**
    * Id agent eksternal ACP (mis. "antigravity") untuk sesi ber-harness; tak ada
-   * untuk sesi Claude biasa. Hanya jalur internal tim yang bisa mengisinya.
+   * untuk sesi Claude biasa. Bisa diisi jalur internal tim maupun HTTP lewat `engine`.
    */
   harness?: string;
   /** Tingkat upaya pilihan pengguna; tak ada berarti bawaan model. */
@@ -184,7 +187,7 @@ export interface CreateSessionInput {
   cwd?: string;
   title?: string;
   selection?: ProviderSelection;
-  /** Tingkat upaya model; diabaikan untuk sesi ber-harness. */
+  /** Tingkat upaya model; untuk sesi ber-harness diteruskan sebagai thought_level. */
   effort?: EffortLevel;
   permissionMode?: string;
   /** Wajib `true` untuk `permissionMode: "bypassPermissions"`; tidak disimpan di info. */
@@ -1609,9 +1612,9 @@ export class SessionManager {
   }
 
   /**
-   * Buat sesi. Parameter `internal` hanya diisi jalur server (mis. `spawnChild`);
-   * rute HTTP tidak pernah mengisinya sehingga `team`/`harness` tak bisa
-   * disuntik klien.
+   * Buat sesi. `harness`/`harnessModel` pada `internal` bisa berasal dari jalur
+   * server (mis. `spawnChild`) maupun rute HTTP lewat field `engine` yang sudah
+   * divalidasi; `team` tetap hanya diisi oleh server.
    */
   async create(
     input: CreateSessionInput,
@@ -1711,7 +1714,8 @@ export class SessionManager {
       }
       if (harness !== undefined) {
         info.harness = harness;
-      } else if (validated.effort !== undefined) {
+      }
+      if (validated.effort !== undefined) {
         info.effort = validated.effort;
       }
       if (validated.workspaceId !== undefined) {
@@ -1943,7 +1947,7 @@ export class SessionManager {
       if (input.selection !== undefined && input.harness === undefined) {
         createInput.selection = input.selection;
       }
-      // Anak mewarisi upaya induk (diabaikan bila anaknya ber-harness).
+      // Anak mewarisi upaya induk (diteruskan sebagai thought_level untuk anak ber-harness).
       if (parentRecord.info.effort !== undefined) createInput.effort = parentRecord.info.effort;
       // Workspace hanya diwarisi untuk sesi non-worktree; worktree belum
       // didukung untuk sesi workspace (lihat `validate`).
@@ -2211,7 +2215,33 @@ export class SessionManager {
    */
   async setProvider(id: string, selection: { profileId?: string; model?: string }): Promise<SessionInfo> {
     const record = this.requireRecord(id);
-    this.assertSdkSession(record);
+    const harness = record.info.harness;
+    if (harness !== undefined) {
+      if (selection.profileId !== undefined && selection.profileId !== harness) {
+        throw new SessionError("Mesin sesi tidak bisa diganti.", "tidak-valid");
+      }
+      if (selection.model !== undefined) {
+        const trimmed = selection.model.trim();
+        if (trimmed === "") {
+          delete record.info.model;
+        } else {
+          if (!HARNESS_MODEL_RE.test(trimmed)) {
+            throw new SessionError(
+              "Field model harus 1-100 karakter (huruf, angka, ., _, :, -).",
+              "tidak-valid",
+            );
+          }
+          record.info.model = trimmed;
+        }
+      }
+      record.resolved =
+        record.info.model === undefined
+          ? { profileId: harness }
+          : { profileId: harness, model: record.info.model };
+      this.persistSession(record);
+      this.notify(record);
+      return this.viewInfo(record);
+    }
     let resolved: ResolvedProvider;
     try {
       resolved = await this.resolveProvider({
@@ -2238,7 +2268,6 @@ export class SessionManager {
    */
   setEffort(id: string, effort: unknown): SessionInfo {
     const record = this.requireRecord(id);
-    this.assertSdkSession(record);
     if (effort !== "" && !isEffortLevel(effort)) {
       throw new SessionError(EFFORT_INVALID_MESSAGE, "tidak-valid");
     }

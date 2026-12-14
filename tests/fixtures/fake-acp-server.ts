@@ -686,8 +686,17 @@ function tanganiRequest(msg: Record<string, unknown>, method: string): void {
               id: "model",
               category: "model",
               options: [
-                { optionId: "model-a", name: "Model A" },
-                { optionId: "model-b", name: "Model B" },
+                { value: "model-a", name: "Model A" },
+                { value: "model-b" },
+              ],
+            },
+            {
+              id: "thought_level",
+              type: "select",
+              options: [
+                { value: "low" },
+                { value: "medium" },
+                { value: "high" },
               ],
             },
             { id: "mode", category: "mode" },
