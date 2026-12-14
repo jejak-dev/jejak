@@ -708,6 +708,12 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
       return tolak();
     }
 
+    // Tool Jejak sendiri (memory, report_note, dll.) diizinkan otomatis seperti
+    // `allowedTools` sesi SDK; berlaku juga di mode rencana karena tidak menyentuh berkas proyek.
+    if (dipetakan.name.startsWith(`mcp__${NAMA_MCP_MEMORY}__`)) {
+      return izinkan();
+    }
+
     if (mode === "plan") {
       turn?.push({ type: "notice", text: `Mode rencana: aksi ${title} ditolak`, level: "info" });
       const sekali = pilihOpsi(params.options, "reject_once");

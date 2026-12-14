@@ -1771,12 +1771,13 @@ export class SessionManager {
       }
 
       if (harness !== undefined) {
-        // Sandbox Bash, pelindung rahasia, dan memory Jejak adalah mekanisme sisi
-        // Claude; agent eksternal berjalan di luarnya. Beri tahu pengguna sejak awal.
+        // Sandbox Bash adalah mekanisme sisi SDK Claude; agent eksternal berjalan
+        // di luarnya. Memory Jejak tersedia lewat MCP, penjaga rahasia hanya pada
+        // kartu izin. Beri tahu pengguna sejak awal.
         this.append(record, {
           type: "notice",
           text:
-            "Agent eksternal: sandbox Bash, pelindung rahasia, dan memory Jejak tidak berlaku. Hanya kartu izin yang menjaga aksinya.",
+            "Agent eksternal: sandbox Bash Jejak tidak berlaku. Perintah dan penulisan berkas tetap lewat kartu izin; memory Jejak tersedia lewat MCP.",
           level: "warn",
         });
       }

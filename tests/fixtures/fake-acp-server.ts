@@ -386,13 +386,23 @@ function tanganiPromptAgyExitGagal(id: number): void {
 
 /** Mode `agy-izin`: meminta izin untuk run_command lalu melanjutkan sesuai jawaban. */
 async function tanganiPromptAgyIzin(id: number): Promise<void> {
-  const toolCall = {
-    toolCallId: "call_izin",
-    name: "run_command",
-    kind: "execute",
-    title: "rm x",
-    rawInput: { CommandLine: "rm x" },
-  };
+  // FAKE_ACP_IZIN_TOOL=memory: izin untuk tool MCP memory Jejak, bukan run_command.
+  const toolCall =
+    process.env.FAKE_ACP_IZIN_TOOL === "memory"
+      ? {
+          toolCallId: "call_izin",
+          name: "call_mcp_tool",
+          kind: "execute",
+          title: "MCP Tool memory_search",
+          rawInput: { ServerName: "jejak-memory", ToolName: "memory_search", Arguments: { query: "x" } },
+        }
+      : {
+          toolCallId: "call_izin",
+          name: "run_command",
+          kind: "execute",
+          title: "rm x",
+          rawInput: { CommandLine: "rm x" },
+        };
   kirimUpdate({ sessionUpdate: "tool_call", ...toolCall });
   const balasan = await minta("session/request_permission", {
     sessionId: "s1",

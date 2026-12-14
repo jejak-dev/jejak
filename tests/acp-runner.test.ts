@@ -710,6 +710,25 @@ describe("AcpRunner mode agy", () => {
     expect(teksDari(eventsPlan)).toContain("dipilih:tidak");
   });
 
+  test("tool MCP memory Jejak diizinkan otomatis tanpa kartu izin, juga di mode rencana", async () => {
+    for (const permissionMode of [undefined, "plan"] as const) {
+      const runner = buatRunner({ env: { FAKE_ACP_MODE: "agy-izin", FAKE_ACP_IZIN_TOOL: "memory" } });
+      const diterima: PermissionRequest[] = [];
+      const events = await kumpulkan(
+        runner,
+        masukan({
+          ...(permissionMode === undefined ? {} : { permissionMode }),
+          requestPermission: async (req) => {
+            diterima.push(req);
+            return { behavior: "deny", message: "tidak" };
+          },
+        }),
+      );
+      expect(diterima).toEqual([]);
+      expect(teksDari(events)).toContain("dipilih:ya-sekali");
+    }
+  });
+
   test("config_option_update memperbarui model sesi untuk giliran berikutnya", async () => {
     let onData: ((chunk: string) => void) | undefined;
     const setDipanggil: Array<{ configId: string; value: string }> = [];
