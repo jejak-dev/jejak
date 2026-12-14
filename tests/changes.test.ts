@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,6 +46,18 @@ function byPath(files: ChangedFile[], path: string): ChangedFile | undefined {
 }
 
 describe("getChanges", () => {
+  test("repo git bersarang yang belum dilacak tidak muncul sebagai berkas induk", async () => {
+    await initRepo();
+    const anak = join(dir, "anak");
+    await mkdir(anak);
+    await git(anak, ["init", "-q", "."]);
+    await writeFile(join(anak, "x.ts"), "export const x = 1;\n");
+    await writeFile(join(dir, "baru.txt"), "halo\n");
+
+    const changes = await getChanges(dir);
+    expect(changes.files.map((file) => file.path)).toEqual(["baru.txt"]);
+  });
+
   test("bukan repo git mengembalikan isRepo false", async () => {
     await writeFile(join(dir, "a.txt"), "x");
     expect(await getChanges(dir)).toEqual({ isRepo: false, files: [], truncated: false });
