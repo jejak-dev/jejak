@@ -5,6 +5,8 @@ import { join } from "node:path";
 import type { AuditEntry, AuditQuery } from "../src/server/audit/audit-store";
 import { localDayStartIso } from "../src/server/budget/budget";
 import type { ChangedFile } from "../src/server/files/changes";
+import { clearNestedRepoCache } from "../src/server/files/nested-repos";
+import { createRepoSelectionStore } from "../src/server/files/repo-selection";
 import type { AgentNote } from "../src/server/report/types";
 import { buildSessionReport } from "../src/server/report/build-report";
 import { collectReportInput, type ReportSourceDeps } from "../src/server/report/source";
@@ -21,6 +23,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  clearNestedRepoCache();
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -145,6 +148,73 @@ describe("collectReportInput", () => {
 
     expect(visited).toEqual([realA, realB]);
     expect(input.changes).toEqual([{ repo: "api", files: [fileA] }]);
+    expect(input.uncommitted).toBe(true);
+  });
+
+  test("sesi polyrepo tanpa workspace mengelompokkan berkas berubah per repo terdeteksi", async () => {
+    const poly = join(dir, "poly");
+    const repoApi = join(poly, "api");
+    const repoWeb = join(poly, "web");
+    const repoClean = join(poly, "libs", "core");
+    await mkdir(join(repoApi, ".git"), { recursive: true });
+    await mkdir(join(repoWeb, ".git"), { recursive: true });
+    await mkdir(join(repoClean, ".git"), { recursive: true });
+    const realApi = await realpath(repoApi);
+    const realWeb = await realpath(repoWeb);
+    const realClean = await realpath(repoClean);
+
+    const fileApi = sampleFile("src/handler.ts");
+    const fileWeb = sampleFile("src/app.tsx");
+    const visited: string[] = [];
+
+    const input = await collectReportInput("sesi-1", {
+      manager: fakeManager({ info: { cwd: poly } }),
+      getChanges: async (root) => {
+        visited.push(root);
+        if (root === realApi) return { files: [fileApi] };
+        if (root === realWeb) return { files: [fileWeb], truncated: true };
+        return { files: [] };
+      },
+    });
+
+    expect(visited).toEqual([realApi, realClean, realWeb]);
+    expect(input.changes).toEqual([
+      { repo: "api", files: [fileApi] },
+      { repo: "web", files: [fileWeb], truncated: true },
+    ]);
+    expect(input.uncommitted).toBe(true);
+  });
+
+  test("sesi otomatis dengan pilihan repo hanya menghitung perubahan repo yang ditampilkan", async () => {
+    const poly = join(dir, "poly-filtered");
+    const repoApi = join(poly, "api");
+    const repoWeb = join(poly, "web");
+    await mkdir(join(repoApi, ".git"), { recursive: true });
+    await mkdir(join(repoWeb, ".git"), { recursive: true });
+    const realPoly = await realpath(poly);
+    const realApi = await realpath(repoApi);
+    const realWeb = await realpath(repoWeb);
+
+    const repoSelection = createRepoSelectionStore(join(dir, "repo-pilihan.json"));
+    await repoSelection.set(realPoly, ["web"], ["api", "web"]);
+
+    const fileApi = sampleFile("src/api.ts");
+    const fileWeb = sampleFile("src/web.tsx");
+    const visited: string[] = [];
+
+    const input = await collectReportInput("sesi-1", {
+      manager: fakeManager({ info: { cwd: poly } }),
+      repoSelection,
+      getChanges: async (root) => {
+        visited.push(root);
+        if (root === realApi) return { files: [fileApi] };
+        if (root === realWeb) return { files: [fileWeb] };
+        return { files: [] };
+      },
+    });
+
+    expect(visited).toEqual([realWeb]);
+    expect(input.changes).toEqual([{ repo: "web", files: [fileWeb] }]);
     expect(input.uncommitted).toBe(true);
   });
 

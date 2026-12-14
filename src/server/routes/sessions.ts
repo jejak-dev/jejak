@@ -4,6 +4,8 @@ import { realpath } from "node:fs/promises";
 import type { ProviderSelection } from "../provider";
 import type { AuditStore } from "../audit/audit-store";
 import { recordAudit } from "../audit/record";
+import { sessionRepoView, type SessionRepoSource } from "../files/repo-root";
+import type { RepoSelectionStore } from "../files/repo-selection";
 import {
   SessionError,
   type CreateSessionInput,
@@ -16,6 +18,8 @@ export interface SessionRoutesOptions {
   manager: SessionManager;
   /** Dipakai untuk menghitung `workspaceRepos` saat satu sesi dibaca. */
   workspaces?: WorkspaceResolver;
+  /** Penyimpanan pilihan repo per folder untuk menyaring `workspaceRepos` otomatis. */
+  repoSelection?: RepoSelectionStore;
   /** Penyimpanan log audit; tanpa opsi ini tidak ada pencatatan. */
   audit?: AuditStore;
 }
@@ -251,20 +255,13 @@ function frame(seq: number, event: unknown): Uint8Array {
   return encoder.encode(`id: ${seq}\nevent: agent\ndata: ${JSON.stringify(event)}\n\n`);
 }
 
-/** `workspaceRepos` dihitung saat dibaca; workspace atau resolver hilang berarti tanpa field. */
+/** `workspaceRepos` dihitung saat dibaca; tanpa workspace/deteksi berarti tanpa field. */
 async function withWorkspaceRepos(
   session: SessionInfo,
   resolver: WorkspaceResolver | undefined,
-): Promise<SessionInfo> {
-  const workspaceId = session.workspaceId;
-  if (workspaceId === undefined || resolver === undefined) return session;
-
-  let view;
-  try {
-    view = await resolver.get(workspaceId);
-  } catch {
-    return session;
-  }
+  repoSelection: RepoSelectionStore | undefined,
+): Promise<SessionInfo & { reposSource?: SessionRepoSource }> {
+  const view = await sessionRepoView(session, resolver, { selection: repoSelection });
   if (view === undefined) return session;
 
   let cwdReal: string | undefined;
@@ -274,8 +271,9 @@ async function withWorkspaceRepos(
     cwdReal = undefined;
   }
 
+  const visibleRepos = view.repos.filter((repo) => view.shown.has(repo.name));
   const repos = await Promise.all(
-    view.repos.map(async (repo) => {
+    visibleRepos.map(async (repo) => {
       let repoReal: string | undefined;
       if (!repo.missing) {
         try {
@@ -291,7 +289,7 @@ async function withWorkspaceRepos(
       };
     }),
   );
-  return { ...session, workspaceRepos: repos };
+  return { ...session, workspaceRepos: repos, reposSource: view.source };
 }
 
 function endFrame(status: string): Uint8Array {
@@ -349,7 +347,9 @@ export function sessionRoutes(options: SessionRoutesOptions): Elysia {
       if (session === undefined) {
         return jsonResponse(404, { error: `Sesi "${params.id}" tidak ditemukan.` });
       }
-      return { session: await withWorkspaceRepos(session, options.workspaces) };
+      return {
+        session: await withWorkspaceRepos(session, options.workspaces, options.repoSelection),
+      };
     })
     .patch(
       "/api/sessions/:id",

@@ -39,10 +39,13 @@ import { computeTelemetry, type Telemetry } from "../lib/telemetry";
 import { extractPlans, pendingPlans, type PlanEntry } from "../lib/plans";
 import { latestTodos, todoProgress, type TodoItem } from "../lib/todos";
 import {
+  REPO_MANAGE_VALUE,
   effectivePanelRepo,
   checkpointRepoNote,
+  hasRepoChoice,
   panelRepoOptions,
   repoForRequest,
+  repoManageLabel,
 } from "../lib/workspace";
 import { useSessionRepos } from "../hooks";
 import { ChangesTab } from "./ChangesTab";
@@ -58,6 +61,7 @@ import { PanelRail } from "./PanelRail";
 import { PaneDivider } from "./PaneDivider";
 import { PaneWindow } from "./PaneWindow";
 import { PlanTab } from "./PlanTab";
+import { RepoSelectionDialog } from "./RepoSelectionDialog";
 import { ReportTab } from "./ReportTab";
 import { RunnerTab } from "./RunnerTab";
 import { SecretsTab } from "./SecretsTab";
@@ -411,6 +415,7 @@ export function Panel({
   // Pilihan repo hanya disimpan di state; panel dipasang ulang per sesi, jadi
   // pindah sesi kembali ke repo utama.
   const [repoChoice, setRepoChoice] = useState<string | undefined>(undefined);
+  const [repoDialogOpen, setRepoDialogOpen] = useState(false);
   // Terminal yang dibuat peluncur perintah; tab Terminal menempel ke sana.
   const [terminalToAttach, setTerminalToAttach] = useState<string | undefined>(undefined);
   // Permintaan buka & sorot berkas di tab Perubahan dari tab Laporan.
@@ -422,12 +427,43 @@ export function Panel({
   // Tombol tab per jendela; dipakai untuk memfokuskan tab yang berpindah.
   const tabRefs = useRef<Record<string, Record<string, HTMLButtonElement | null>>>({});
 
-  const repos = useSessionRepos(api, sessionId, status).repos;
-  const multiRepo = repos !== undefined && repos.length > 1;
+  const {
+    repos,
+    source,
+    truncated: reposTruncated,
+    reload: reloadRepos,
+  } = useSessionRepos(api, sessionId, status);
+  const multiRepo = repos !== undefined && hasRepoChoice(repos);
   const effective = multiRepo ? effectivePanelRepo(repos, repoChoice) : undefined;
   const repo = multiRepo ? repoForRequest(repos, repoChoice) : undefined;
-  const repoOptions = multiRepo ? panelRepoOptions(repos) : [];
+  const repoOptions = multiRepo
+    ? [
+        ...panelRepoOptions(repos),
+        ...(source === "otomatis"
+          ? [
+              {
+                value: REPO_MANAGE_VALUE,
+                label: repoManageLabel(repos, reposTruncated),
+                missing: false,
+              },
+            ]
+          : []),
+      ]
+    : [];
+  const repoTitle = source === "otomatis" ? "Repo terdeteksi di folder ini" : undefined;
   const checkpointNote = checkpointRepoNote(repos);
+
+  useEffect(() => {
+    setRepoDialogOpen(false);
+  }, [sessionId]);
+
+  const handleRepoChange = (value: string): void => {
+    if (value === REPO_MANAGE_VALUE) {
+      setRepoDialogOpen(true);
+      return;
+    }
+    setRepoChoice(value);
+  };
 
   // Daftar langkah agent berasal dari tool TodoWrite di timeline berjalan.
   const todos = useMemo(() => latestTodos(timelineItems ?? []), [timelineItems]);
@@ -709,7 +745,9 @@ export function Panel({
                 showRepo={multiRepo && TABS_WITH_REPO.includes(pane.active)}
                 repoLabel={effective}
                 repoOptions={repoOptions}
-                onRepoChange={setRepoChoice}
+                repoTitle={repoTitle}
+                onRepoChange={handleRepoChange}
+                onManageRepos={() => setRepoDialogOpen(true)}
                 showRefresh={TABS_WITH_REFRESH.includes(pane.active)}
                 narrow={sempit}
                 maximized={layout.maximized === pane.id}
@@ -785,6 +823,18 @@ export function Panel({
         railRefs={railRefs.current}
         groups={railGroups}
       />
+
+      {source === "otomatis" && repos !== undefined && (
+        <RepoSelectionDialog
+          api={api}
+          sessionId={sessionId}
+          open={repoDialogOpen}
+          repos={repos}
+          truncated={reposTruncated}
+          onClose={() => setRepoDialogOpen(false)}
+          onSaved={reloadRepos}
+        />
+      )}
     </aside>
   );
 }

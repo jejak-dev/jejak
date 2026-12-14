@@ -9,7 +9,7 @@ import {
   panelTabLabel,
   type PanelRailTab,
 } from "../lib/panel-rail";
-import type { PanelRepoOption } from "../lib/workspace";
+import { REPO_MANAGE_VALUE, type PanelRepoOption } from "../lib/workspace";
 import { Icon } from "./Icon";
 import { Select } from "./Select";
 
@@ -32,8 +32,12 @@ export interface PaneWindowViewProps {
   repoLabel?: string;
   /** Daftar repo untuk pemilih. */
   repoOptions?: readonly PanelRepoOption[];
+  /** Title dan aria-label untuk pemilih repo; default "Repo". */
+  repoTitle?: string;
   /** Dipanggil saat repo diganti. */
   onRepoChange?: (value: string) => void;
+  /** Dipanggil saat opsi pengatur daftar repo dipilih. */
+  onManageRepos?: () => void;
   /** Tampilkan tombol muat ulang. */
   showRefresh?: boolean;
   /** Menu tambah tab sedang terbuka. */
@@ -107,7 +111,9 @@ export function PaneWindowView(props: PaneWindowViewProps) {
     showRepo,
     repoLabel,
     repoOptions,
+    repoTitle,
     onRepoChange,
+    onManageRepos,
     showRefresh,
     menuOpen,
     optionsOpen,
@@ -236,19 +242,24 @@ export function PaneWindowView(props: PaneWindowViewProps) {
         )}
 
         {showRepo === true && repoOptions !== undefined && (
-          <label class="jk-chip" title="Repo">
+          <label class="jk-chip jk-pane-repo" title={repoTitle ?? "Repo"}>
             <Icon name="folder" />
-            <span>{repoLabel}</span>
             <Select
               class="jk-chip-select"
-              ariaLabel="Repo"
+              ariaLabel={repoTitle ?? "Repo"}
               value={repoLabel ?? ""}
               options={repoOptions.map((option) => ({
                 value: option.value,
                 label: option.missing ? `${option.label} (hilang)` : option.label,
                 disabled: option.missing,
               }))}
-              onChange={(value) => onRepoChange?.(value)}
+              onChange={(value) => {
+                if (value === REPO_MANAGE_VALUE) {
+                  onManageRepos?.();
+                  return;
+                }
+                onRepoChange?.(value);
+              }}
             />
           </label>
         )}

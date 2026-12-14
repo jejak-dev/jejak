@@ -5,12 +5,13 @@ import { localDayStartIso } from "../budget/budget";
 import type { BudgetStore } from "../budget/budget-store";
 import type { UsageLedger } from "../budget/usage-ledger";
 import { getChanges, type Changes } from "../files/changes";
+import { sessionRepoView } from "../files/repo-root";
+import type { RepoSelectionStore } from "../files/repo-selection";
 import type {
   SequencedEvent,
   SessionInfo,
   SessionManager,
   WorkspaceResolver,
-  WorkspaceResolverView,
 } from "../sessions/session-manager";
 import type { AgentNote, RepoChanges, ReportInput } from "./types";
 
@@ -33,6 +34,8 @@ export interface ReportSourceData {
 export interface ReportSourceDeps {
   manager: Pick<SessionManager, "reportSource" | "reportDone">;
   workspaces?: WorkspaceResolver;
+  /** Penyimpanan pilihan repo per folder untuk menyaring repo otomatis pada laporan. */
+  repoSelection?: RepoSelectionStore;
   audit?: Pick<AuditStore, "list">;
   budget?: Pick<BudgetStore, "get">;
   ledger?: Pick<UsageLedger, "sumSince">;
@@ -58,19 +61,14 @@ export async function collectReportInputFromSource(
   const firstEvent = source.events[0];
   const truncated = firstEvent !== undefined && firstEvent.seq > 1;
 
-  let workspace: WorkspaceResolverView | undefined;
-  if (source.info.workspaceId !== undefined && deps.workspaces !== undefined) {
-    try {
-      workspace = await deps.workspaces.get(source.info.workspaceId);
-    } catch {
-      workspace = undefined;
-    }
-  }
+  const repoView = await sessionRepoView(source.info, deps.workspaces, {
+    ...(deps.repoSelection === undefined ? {} : { selection: deps.repoSelection }),
+  });
 
   const changes: RepoChanges[] = [];
-  if (workspace !== undefined) {
-    for (const repo of workspace.repos) {
-      if (repo.missing) continue;
+  if (repoView !== undefined) {
+    for (const repo of repoView.repos) {
+      if (!repoView.shown.has(repo.name) || repo.missing) continue;
       try {
         const root = await realpath(repo.path);
         const result = await fetchChanges(root);

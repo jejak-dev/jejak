@@ -5,11 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp, type CreateAppOptions } from "../src/server";
 import type { AgentRunner } from "../src/server/agent";
+import { clearNestedRepoCache } from "../src/server/files/nested-repos";
 import { FileError } from "../src/server/files/path";
 import {
   repoSnapshotName,
   resolveRepoRoot,
+  sessionRepoView,
 } from "../src/server/files/repo-root";
+import { createRepoSelectionStore } from "../src/server/files/repo-selection";
 import type {
   WorkspaceResolver,
   WorkspaceResolverView,
@@ -54,6 +57,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  clearNestedRepoCache();
   await rm(root, { recursive: true, force: true });
   await rm(outside, { recursive: true, force: true });
   await rm(undoDir, { recursive: true, force: true });
@@ -249,6 +253,75 @@ describe("resolveRepoRoot", () => {
     expect(
       await repoSnapshotName({ cwd: repoA, workspaceId: "ws-1" }, undefined, repoA),
     ).toBeUndefined();
+  });
+
+  test("sesi tanpa workspace dengan cwd polyrepo memakai deteksi otomatis", async () => {
+    const poly = join(root, "poly");
+    const polyApi = join(poly, "api");
+    const polyCore = join(poly, "libs", "core");
+    await mkdir(join(polyApi, ".git"), { recursive: true });
+    await mkdir(join(polyCore, ".git"), { recursive: true });
+
+    const view = await sessionRepoView({ cwd: poly }, undefined);
+    expect(view).toEqual({
+      source: "otomatis",
+      repos: [
+        { name: "api", path: await realpath(polyApi), kind: "git", missing: false },
+        { name: "libs/core", path: await realpath(polyCore), kind: "git", missing: false },
+      ],
+      truncated: false,
+      filtered: false,
+      shown: new Set(["api", "libs/core"]),
+      newNames: new Set(),
+    });
+
+    expect(await resolveRepoRoot({ cwd: poly }, "api", undefined)).toBe(await realpath(polyApi));
+    expect(await resolveRepoRoot({ cwd: poly }, "libs/core", undefined)).toBe(
+      await realpath(polyCore),
+    );
+    expect(await resolveRepoRoot({ cwd: poly }, undefined, undefined)).toBe(poly);
+
+    for (const bad of ["tidak-ada", "../api", "/etc/passwd", polyApi]) {
+      await expect(resolveRepoRoot({ cwd: poly }, bad, undefined)).rejects.toMatchObject({
+        message: "Repo tidak ada di workspace.",
+        code: "tidak-valid",
+      });
+    }
+  });
+
+  test("cwd yang sendiri repo git memasukkan repo cwd di awal, menangani bentrok nama, dan resolveRepoRoot tetap membuka repo tersembunyi", async () => {
+    const induk = join(root, "siakad");
+    const anakA = join(induk, "pmb");
+    const anakBentrok = join(induk, "siakad");
+    await mkdir(join(induk, ".git"), { recursive: true });
+    await mkdir(join(anakA, ".git"), { recursive: true });
+
+    const selection = createRepoSelectionStore(join(home, "repo-pilihan.json"));
+    const realInduk = await realpath(induk);
+    await selection.set(realInduk, ["pmb"], ["siakad", "pmb"]);
+
+    const view = await sessionRepoView({ cwd: induk }, undefined, { selection });
+    expect(view).toEqual({
+      source: "otomatis",
+      repos: [
+        { name: "siakad", path: realInduk, kind: "git", missing: false },
+        { name: "pmb", path: await realpath(anakA), kind: "git", missing: false },
+      ],
+      truncated: false,
+      filtered: true,
+      shown: new Set(["pmb"]),
+      newNames: new Set(),
+    });
+
+    // Repo tersembunyi ("siakad") tetap bisa dibuka lewat resolveRepoRoot.
+    expect(await resolveRepoRoot({ cwd: induk }, "siakad", undefined)).toBe(realInduk);
+
+    // Bila ada anak bernama sama dengan basename cwd, repo cwd memakai "(folder sesi)".
+    await mkdir(join(anakBentrok, ".git"), { recursive: true });
+    clearNestedRepoCache();
+    const collisionView = await sessionRepoView({ cwd: induk }, undefined);
+    expect(collisionView?.repos.map((r) => r.name)).toEqual(["(folder sesi)", "pmb", "siakad"]);
+    expect(collisionView?.repos[0]?.path).toBe(realInduk);
   });
 });
 
@@ -574,5 +647,35 @@ describe("workspaceRepos pada GET /api/sessions/:id", () => {
     expect(
       "workspaceRepos" in ((await plainDetail.json()) as { session: object }).session,
     ).toBe(false);
+  });
+
+  test("sesi polyrepo tanpa workspace mendapat workspaceRepos otomatis dan reposSource", async () => {
+    const poly = join(root, "poly");
+    await mkdir(join(poly, "api", ".git"), { recursive: true });
+    await mkdir(join(poly, "web", ".git"), { recursive: true });
+
+    const plain = createApp({
+      providersPath: providersFile,
+      env: { MOCK: "true", JEJAK_HOME: home },
+      runner: completedRunner(),
+      undoDir,
+    });
+    const created = await req(plain, "POST", "/api/sessions", { prompt: "Halo", cwd: poly });
+    expect(created.status).toBe(201);
+    const id = ((await created.json()) as { session: { id: string } }).session.id;
+
+    const detail = await req(plain, "GET", `/api/sessions/${id}`);
+    expect(detail.status).toBe(200);
+    const body = (await detail.json()) as {
+      session: {
+        workspaceRepos?: Array<{ name: string; primary: boolean; missing: boolean }>;
+        reposSource?: string;
+      };
+    };
+    expect(body.session.reposSource).toBe("otomatis");
+    expect(body.session.workspaceRepos).toEqual([
+      { name: "api", primary: false, missing: false },
+      { name: "web", primary: false, missing: false },
+    ]);
   });
 });

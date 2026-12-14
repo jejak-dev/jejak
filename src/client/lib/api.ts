@@ -251,6 +251,29 @@ export interface WorkspaceRepoItem extends WorkspaceRepo {
   missing: boolean;
 }
 
+/** Asal daftar repo milik sebuah sesi; null bila sesi tanpa daftar repo. */
+export type SessionReposSource = "workspace" | "otomatis" | null;
+
+/** Ringkasan satu repo milik sesi dari `GET /api/sessions/:id/repos`. */
+export interface SessionRepoSummary {
+  name: string;
+  primary: boolean;
+  missing: boolean;
+  shown?: boolean;
+  isNew?: boolean;
+  files?: number;
+  additions?: number;
+  deletions?: number;
+}
+
+/** Respons daftar repo sesi dari GET `/repos` dan PUT `/repos/selection`. */
+export interface SessionReposResponse {
+  source: SessionReposSource;
+  truncated: boolean;
+  filtered: boolean;
+  repos: SessionRepoSummary[];
+}
+
 export type ServiceCardItem = ServiceCard;
 
 export type WorkspaceItem = Omit<WorkspaceView, "repos"> & {
@@ -892,6 +915,8 @@ export interface ApiClient {
   deleteTunnelToken(): Promise<TunnelStatus>;
   listSessions(): Promise<SessionInfo[]>;
   getSession(id: string): Promise<SessionInfo>;
+  getSessionRepos(id: string): Promise<SessionReposResponse>;
+  setRepoSelection(id: string, shown: string[] | null): Promise<SessionReposResponse>;
   renameSession(id: string, title: string): Promise<SessionInfo>;
   archiveSession(id: string, archived: boolean): Promise<SessionInfo>;
   setSessionPermissionMode(
@@ -2514,6 +2539,27 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     return parsed;
   }
 
+  function parseSessionRepos(data: unknown): SessionReposResponse {
+    const source = field(data, "source");
+    const repos = field(data, "repos");
+    const truncated = field(data, "truncated");
+    const filtered = field(data, "filtered");
+    if (
+      (source !== "workspace" && source !== "otomatis" && source !== null) ||
+      !Array.isArray(repos) ||
+      (truncated !== undefined && typeof truncated !== "boolean") ||
+      (filtered !== undefined && typeof filtered !== "boolean")
+    ) {
+      throw new ApiError("respons server tidak valid", 200);
+    }
+    return {
+      source,
+      truncated: truncated === true,
+      filtered: filtered === true,
+      repos: repos as SessionRepoSummary[],
+    };
+  }
+
   return {
     async getInfo() {
       return (await request("GET", "/api/info")) as {
@@ -2637,6 +2683,20 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
     async getSession(id) {
       return sessionFrom(await request("GET", `/api/sessions/${encodeURIComponent(id)}`));
+    },
+
+    async getSessionRepos(id) {
+      return parseSessionRepos(
+        await request("GET", `/api/sessions/${encodeURIComponent(id)}/repos`),
+      );
+    },
+
+    async setRepoSelection(id, shown) {
+      return parseSessionRepos(
+        await request("PUT", `/api/sessions/${encodeURIComponent(id)}/repos/selection`, {
+          shown,
+        }),
+      );
     },
 
     async renameSession(id, title) {

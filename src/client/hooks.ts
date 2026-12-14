@@ -7,6 +7,8 @@ import {
   type CommandListResult,
   type CommandSource,
   type HeldPrompt,
+  type SessionRepoSummary,
+  type SessionReposSource,
   type WorkspaceItem,
 } from "./lib/api";
 import {
@@ -673,22 +675,32 @@ export function useWorkspaces(api: ApiClient): WorkspacesState {
 }
 
 export interface SessionReposState {
-  repos?: Array<{ name: string; primary: boolean; missing: boolean }>;
+  repos?: SessionRepoSummary[];
+  source?: SessionReposSource;
+  truncated: boolean;
+  filtered: boolean;
+  reload: () => void;
 }
 
 const DONE_STATUSES: readonly string[] = ["selesai", "gagal", "dibatalkan"];
 
 /**
- * Daftar repo workspace sesi dari `GET /api/sessions/:id`. Dimuat ulang saat
- * sesi berganti dan saat sesi selesai/gagal/dibatalkan. Galat apa pun
- * menghasilkan `undefined` tanpa pesan.
+ * Daftar repo sesi beserta ringkasan perubahan dari `GET /api/sessions/:id/repos`.
+ * Dimuat ulang saat sesi berganti, saat sesi selesai/gagal/dibatalkan, atau saat
+ * `reload()` dipanggil. Galat apa pun menghasilkan daftar kosong (`undefined`) tanpa pesan.
  */
 export function useSessionRepos(
   api: ApiClient,
   sessionId: string,
   status: string,
 ): SessionReposState {
-  const [repos, setRepos] = useState<SessionReposState["repos"]>(undefined);
+  const [state, setState] = useState<{
+    repos?: SessionRepoSummary[];
+    source?: SessionReposSource;
+    truncated: boolean;
+    filtered: boolean;
+  }>({ truncated: false, filtered: false });
+  const [reloadTick, setReloadTick] = useState(0);
   const requestRef = useRef(0);
   // Hanya perubahan ke status akhir yang memicu muat ulang, bukan tiap detak status.
   const doneKey = DONE_STATUSES.includes(status) ? status : "";
@@ -697,18 +709,27 @@ export function useSessionRepos(
     requestRef.current += 1;
     const ticket = requestRef.current;
     void api
-      .getSession(sessionId)
-      .then((session) => {
+      .getSessionRepos(sessionId)
+      .then((result) => {
         if (ticket !== requestRef.current) return;
-        setRepos(session.workspaceRepos);
+        setState({
+          repos: result.repos.length > 0 ? result.repos : undefined,
+          source: result.source,
+          truncated: result.truncated,
+          filtered: result.filtered,
+        });
       })
       .catch(() => {
         if (ticket !== requestRef.current) return;
-        setRepos(undefined);
+        setState({ truncated: false, filtered: false });
       });
-  }, [api, sessionId, doneKey]);
+  }, [api, sessionId, doneKey, reloadTick]);
 
-  return useMemo(() => ({ repos }), [repos]);
+  const reload = useCallback((): void => {
+    setReloadTick((tick) => tick + 1);
+  }, []);
+
+  return useMemo(() => ({ ...state, reload }), [state, reload]);
 }
 
 /**

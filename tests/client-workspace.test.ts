@@ -5,6 +5,7 @@ import {
   CARD_ENTRY_MAX,
   CARD_LIST_MAX,
   KIND_OPTIONS,
+  REPO_MANAGE_VALUE,
   REPO_NAME_PATTERN,
   WORKSPACE_NAME_MAX,
   WORKSPACE_REPOS_MAX,
@@ -13,6 +14,7 @@ import {
   kindLabel,
   linesToList,
   listToLines,
+  repoManageLabel,
   repoNameFromPath,
   sessionContextLabel,
   sessionSubtitle,
@@ -21,6 +23,7 @@ import {
   workspaceRepoOptions,
   checkpointRepoNote,
   effectivePanelRepo,
+  hasRepoChoice,
   panelRepoOptions,
   repoForRequest,
   type SessionRepo,
@@ -304,8 +307,61 @@ describe("panelRepoOptions", () => {
     ]);
   });
 
+  test("akhiran jumlah berkas, bersih, atau tanpa akhiran sesuai nilai files", () => {
+    const repos: SessionRepo[] = [
+      { name: "api", primary: true, missing: false, files: 3 },
+      { name: "web", primary: false, missing: false, files: 0 },
+      { name: "worker", primary: true, missing: false, files: 0 },
+      { name: "libs/core", primary: false, missing: false, files: 2 },
+      { name: "plain", primary: false, missing: false },
+    ];
+    expect(panelRepoOptions(repos)).toEqual([
+      { value: "api", label: "api (utama) · 3 berkas", missing: false },
+      { value: "web", label: "web · bersih", missing: false },
+      { value: "worker", label: "worker (utama) · bersih", missing: false },
+      { value: "libs/core", label: "libs/core · 2 berkas", missing: false },
+      { value: "plain", label: "plain", missing: false },
+    ]);
+  });
+
   test("daftar kosong menghasilkan opsi kosong", () => {
     expect(panelRepoOptions([])).toEqual([]);
+  });
+
+  test("hanya memuat repo dengan shown !== false", () => {
+    const repos: SessionRepo[] = [
+      { name: "induk", primary: true, missing: false, shown: false },
+      { name: "siakad", primary: false, missing: false, shown: true, files: 2 },
+      { name: "pmb", primary: false, missing: false, files: 0 },
+    ];
+    expect(panelRepoOptions(repos)).toEqual([
+      { value: "siakad", label: "siakad · 2 berkas", missing: false },
+      { value: "pmb", label: "pmb · bersih", missing: false },
+    ]);
+  });
+});
+
+describe("repoManageLabel dan REPO_MANAGE_VALUE", () => {
+  test("konstanta nilai opsi atur repo sesuai spesifikasi", () => {
+    expect(REPO_MANAGE_VALUE).toBe("__atur-repo__");
+  });
+
+  test("label menyertakan jumlah repo baru dan tanda daftar tak lengkap bila berlaku", () => {
+    const plain: SessionRepo[] = [
+      { name: "api", primary: false, missing: false, shown: true, isNew: false },
+    ];
+    const withNew: SessionRepo[] = [
+      { name: "api", primary: false, missing: false, shown: true, isNew: false },
+      { name: "lppm", primary: false, missing: false, shown: false, isNew: true },
+      { name: "portal", primary: false, missing: false, shown: false, isNew: true },
+    ];
+
+    expect(repoManageLabel(plain, false)).toBe("Atur repo…");
+    expect(repoManageLabel(withNew, false)).toBe("Atur repo… (2 baru)");
+    expect(repoManageLabel(plain, true)).toBe("Atur repo… · daftar mungkin tak lengkap");
+    expect(repoManageLabel(withNew, true)).toBe(
+      "Atur repo… (2 baru) · daftar mungkin tak lengkap",
+    );
   });
 });
 
@@ -323,13 +379,59 @@ describe("effectivePanelRepo", () => {
     expect(effectivePanelRepo(SESSION_REPOS, "tidak-ada")).toBe("api");
   });
 
-  test("tanpa repo utama menghasilkan undefined", () => {
+  test("tanpa repo utama memilih repo pertama tidak missing yang punya perubahan, lalu tidak missing pertama", () => {
+    expect(
+      effectivePanelRepo(
+        [
+          { name: "api", primary: false, missing: false, files: 0 },
+          { name: "hilang", primary: false, missing: true, files: 5 },
+          { name: "web", primary: false, missing: false, files: 2 },
+          { name: "core", primary: false, missing: false, files: 1 },
+        ],
+        undefined,
+      ),
+    ).toBe("web");
+
+    expect(
+      effectivePanelRepo(
+        [
+          { name: "hilang", primary: false, missing: true },
+          { name: "api", primary: false, missing: false, files: 0 },
+          { name: "web", primary: false, missing: false },
+        ],
+        undefined,
+      ),
+    ).toBe("api");
+
     expect(effectivePanelRepo([{ name: "web", primary: false, missing: false }], "web")).toBe(
       "web",
     );
-    expect(effectivePanelRepo([{ name: "web", primary: false, missing: false }], undefined))
+    expect(effectivePanelRepo([{ name: "web", primary: false, missing: false }], undefined)).toBe(
+      "web",
+    );
+    expect(effectivePanelRepo([{ name: "hilang", primary: false, missing: true }], undefined))
       .toBeUndefined();
     expect(effectivePanelRepo([], "api")).toBeUndefined();
+  });
+
+  test("pilihan aktif atau repo utama yang tersembunyi (shown: false) jatuh ke repo yang tampil", () => {
+    const repos: SessionRepo[] = [
+      { name: "induk", primary: true, missing: false, shown: false },
+      { name: "siakad", primary: false, missing: false, shown: true, files: 0 },
+      { name: "pmb", primary: false, missing: false, shown: true, files: 2 },
+    ];
+    expect(effectivePanelRepo(repos, "induk")).toBe("pmb");
+    expect(effectivePanelRepo(repos, undefined)).toBe("pmb");
+    expect(effectivePanelRepo(repos, "siakad")).toBe("siakad");
+  });
+});
+
+describe("hasRepoChoice", () => {
+  test("true bila lebih dari satu repo atau satu repo bukan utama", () => {
+    expect(hasRepoChoice([])).toBe(false);
+    expect(hasRepoChoice([{ name: "api", primary: true, missing: false }])).toBe(false);
+    expect(hasRepoChoice([{ name: "api", primary: false, missing: false }])).toBe(true);
+    expect(hasRepoChoice(SESSION_REPOS)).toBe(true);
   });
 });
 

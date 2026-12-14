@@ -31,6 +31,7 @@ import {
   DESKTOP_SESSION_TTL_MS,
 } from "./desktop";
 import { removeSessionUndo } from "./files/revert";
+import { createRepoSelectionStore, repoSelectionPath } from "./files/repo-selection";
 import { localGuard, DEFAULT_ALLOWED_HOSTS } from "./guard";
 import { isAllowedNetworkHost, isLoopbackHostname } from "./network/network-host";
 import { mainFetch } from "./network/network-fetch";
@@ -222,6 +223,8 @@ export interface CreateAppOptions {
   client?: ClientRoutesOptions;
   /** Direktori snapshot undo; default `<jejakHome(env)>/undo`. */
   undoDir?: string;
+  /** Lokasi berkas pilihan repo; default `<jejakHome(env)>/repo-pilihan.json`. */
+  repoSelectionPath?: string;
   /** Layanan memory; tanpa opsi ini semua rute `/api/memory*` menjawab 503. */
   memory?: MemoryService;
   /** URL publik `/mcp` yang dipakai agent untuk menjangkau tool memory. */
@@ -567,6 +570,9 @@ export function createApp(options: CreateAppOptions = {}) {
           },
         };
 
+  const repoSelection = createRepoSelectionStore(
+    options.repoSelectionPath ?? repoSelectionPath(env),
+  );
   const worktrees =
     options.worktrees ??
     (env.JEJAK_WORKTREES?.trim() === "0"
@@ -909,7 +915,14 @@ export function createApp(options: CreateAppOptions = {}) {
         audit: options.audit,
       }),
     )
-    .use(sessionRoutes({ manager, workspaces: workspaceResolver, audit: options.audit }))
+    .use(
+      sessionRoutes({
+        manager,
+        workspaces: workspaceResolver,
+        repoSelection,
+        audit: options.audit,
+      }),
+    )
     .use(heldRoutes({ service: heldPrompts, manager }))
     .use(goalRoutes({ manager, audit: options.audit }))
     .use(worktreeRoutes({ manager, service: worktrees, audit: options.audit }))
@@ -924,6 +937,7 @@ export function createApp(options: CreateAppOptions = {}) {
       fileRoutes({
         manager,
         workspaces: workspaceResolver,
+        repoSelection,
         env: options.env,
         undoDir: options.undoDir,
         editEnabled: env.JEJAK_FILE_EDIT?.trim() !== "0",
@@ -1096,6 +1110,7 @@ export function createApp(options: CreateAppOptions = {}) {
     reportRoutes({
       manager,
       ...(workspaceResolver === undefined ? {} : { workspaces: workspaceResolver }),
+      repoSelection,
       ...(options.audit === undefined ? {} : { audit: options.audit }),
       ...(options.budget === undefined ? {} : { budget: options.budget }),
       ...(options.usageLedger === undefined ? {} : { ledger: options.usageLedger }),
