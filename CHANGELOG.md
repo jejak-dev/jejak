@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.2.0-beta.1] - 2026-12-14
+
 ### Ditambahkan
 
 - Laporan akhir sesi: ringkasan berkas yang diubah, perintah dan hasil tes, tindakan yang tersisa (centang tersimpan), dan catatan agent lewat tool `report_note`. Tampil sebagai tab Laporan di panel kanan dan kartu di timeline, bisa diekspor ke Markdown. Butir laporan bisa diserahkan ke agent ("Minta agent kerjakan") atau dilompati ke buktinya di timeline.
