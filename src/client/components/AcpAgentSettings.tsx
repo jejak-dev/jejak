@@ -45,8 +45,9 @@ export function AcpAgentSettingsView(props: AcpAgentSettingsViewProps) {
         Agent eksternal
       </h2>
       <p class="jk-help">
-        Agent ini dapat dijalankan sebagai anak tim (tool team_spawn dengan parameter harness).
-        Jejak tidak menyimpan kredensial: login dilakukan di terminal.
+        Agent yang siap bisa dipilih sebagai mesin sesi di menu provider pada kotak Sesi baru
+        (bagian "Agent eksternal"), atau dijalankan sebagai anak tim lewat tool team_spawn
+        dengan parameter harness. Jejak tidak menyimpan kredensial: login dilakukan di terminal.
       </p>
 
       {props.loading && <p class="jk-note">Memuat agent…</p>}

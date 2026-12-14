@@ -123,6 +123,7 @@ describe("AcpAgentSettingsView", () => {
     const teks = textOf(render());
     expect(teks).toContain("Agent eksternal");
     expect(teks).toContain("team_spawn");
+    expect(teks).toContain("menu provider pada kotak Sesi baru");
     expect(teks).toContain("login dilakukan di terminal");
     expect(teks).toContain("Antigravity");
   });
