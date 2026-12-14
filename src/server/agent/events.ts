@@ -4,7 +4,7 @@ import type { ResolvedProvider } from "../provider";
 export type PermissionMode = "default" | "acceptEdits" | "plan" | "bypassPermissions";
 
 export type AgentEvent =
-  | { type: "session"; sessionId: string; model?: string }
+  | { type: "session"; sessionId: string; model?: string; modelLabel?: string }
   | { type: "text"; text: string; parentToolUseId?: string }
   | { type: "thinking"; text: string; parentToolUseId?: string }
   /** Potongan teks yang sedang mengalir; transien (tidak disimpan), digantikan event `text` final. */

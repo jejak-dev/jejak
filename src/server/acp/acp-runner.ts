@@ -179,6 +179,21 @@ function opsiSelect(configOptions: unknown[], kunci: string): OpsiSelect | undef
   return undefined;
 }
 
+/** Nama tampilan nilai model dari `configOptions` ACP; tak ada bila agent tak memberi nama. */
+export function labelModelAcp(configOptions: unknown[], value: string): string | undefined {
+  for (const item of configOptions) {
+    if (!isRecord(item)) continue;
+    if (item.id !== "model" && item.category !== "model") continue;
+    if (!Array.isArray(item.options)) continue;
+    for (const o of item.options) {
+      if (isRecord(o) && o.value === value && typeof o.name === "string" && o.name.trim() !== "") {
+        return o.name.trim();
+      }
+    }
+  }
+  return undefined;
+}
+
 function perbaruiConfigOptions(sesi: Sesi, configOptions: unknown[]): void {
   sesi.configOptions = configOptions;
   sesi.model = opsiSelect(configOptions, "model")?.currentValue;
@@ -902,6 +917,11 @@ export function createAcpRunner(def: AcpAgentDef, deps?: AcpRunnerDeps): AcpRunn
         type: "session",
         sessionId: sid,
         ...(sesi.model !== undefined ? { model: sesi.model } : {}),
+        ...(() => {
+          if (sesi.model === undefined) return {};
+          const modelLabel = labelModelAcp(sesi.configOptions, sesi.model);
+          return modelLabel !== undefined ? { modelLabel } : {};
+        })(),
       });
       if (notice !== undefined) push({ type: "notice", text: notice.text, level: notice.level });
       if (catatanModel !== undefined) push({ type: "notice", text: catatanModel, level: "warn" });

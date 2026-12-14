@@ -112,6 +112,12 @@ export interface SessionInfo {
    * untuk sesi Claude biasa. Bisa diisi jalur internal tim maupun HTTP lewat `engine`.
    */
   harness?: string;
+  /**
+   * Model yang benar-benar dipakai agent eksternal pada giliran terakhir
+   * (termasuk bawaan agent saat `model` kosong), beserta nama tampilannya.
+   */
+  harnessActiveModel?: string;
+  harnessActiveModelLabel?: string;
   /** Tingkat upaya pilihan pengguna; tak ada berarti bawaan model. */
   effort?: EffortLevel;
   permissionMode: SessionPermissionMode;
@@ -2234,6 +2240,9 @@ export class SessionManager {
           }
           record.info.model = trimmed;
         }
+        // Model aktif lama tak berlaku lagi sampai giliran berikut melaporkannya.
+        delete record.info.harnessActiveModel;
+        delete record.info.harnessActiveModelLabel;
       }
       record.resolved =
         record.info.model === undefined
@@ -4179,7 +4188,24 @@ export class SessionManager {
    * Event `session`: sesi SDK pertama dicatat. Setelah mundur, sesi hasil
    * fork menimpa `sdkSessionId` dan target mundur dibersihkan.
    */
-  private handleSessionEvent(record: SessionRecord, sessionId: string): void {
+  private handleSessionEvent(
+    record: SessionRecord,
+    event: Extract<AgentEvent, { type: "session" }>,
+  ): void {
+    const sessionId = event.sessionId;
+    if (record.info.harness !== undefined && event.model !== undefined) {
+      const label = event.modelLabel;
+      if (
+        record.info.harnessActiveModel !== event.model ||
+        record.info.harnessActiveModelLabel !== label
+      ) {
+        record.info.harnessActiveModel = event.model;
+        if (label === undefined) delete record.info.harnessActiveModelLabel;
+        else record.info.harnessActiveModelLabel = label;
+        this.persistSession(record);
+        this.notify(record);
+      }
+    }
     if (record.rewindTo !== undefined) {
       record.sdkSessionId = sessionId;
       record.rewindTo = undefined;
@@ -4275,7 +4301,7 @@ export class SessionManager {
           continue;
         }
         if (event.type === "session") {
-          this.handleSessionEvent(record, event.sessionId);
+          this.handleSessionEvent(record, event);
         }
         if (event.type === "result") {
           sawResult = true;
@@ -4343,7 +4369,7 @@ export class SessionManager {
         }
 
         if (event.type === "session") {
-          this.handleSessionEvent(record, event.sessionId);
+          this.handleSessionEvent(record, event);
           // Event sesi diteruskan langsung, bukan bagian buffer fallback.
           this.append(record, event);
           continue;

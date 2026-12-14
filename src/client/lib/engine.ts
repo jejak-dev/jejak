@@ -140,3 +140,20 @@ export function harnessBadgeLabel(harness: string, model?: string): string {
   const trimmed = model?.trim() ?? "";
   return trimmed === "" ? label : `${label} · ${trimmed}`;
 }
+
+/**
+ * Teks model untuk lencana: nama tampilan model yang dilaporkan agent bila
+ * cocok dengan pilihan sesi (atau pilihan kosong = bawaan), selain itu id pilihan.
+ */
+export function harnessBadgeModel(info: {
+  model?: string;
+  harnessActiveModel?: string;
+  harnessActiveModelLabel?: string;
+}): string | undefined {
+  const chosen = info.model?.trim() ?? "";
+  const active = info.harnessActiveModel;
+  if (active !== undefined && (chosen === "" || chosen === active)) {
+    return info.harnessActiveModelLabel ?? active;
+  }
+  return chosen === "" ? undefined : chosen;
+}

@@ -21,6 +21,7 @@ import {
   engineLabel,
   engineProviderValue,
   harnessBadgeLabel,
+  harnessBadgeModel,
   parseProviderValue,
   readEngineModel,
   STORAGE_ENGINE_MODEL,
@@ -674,5 +675,35 @@ describe("Timeline: footer result token agent eksternal", () => {
     const footer = find(root, (node) => node.className === "jk-result");
     expect(footer?.textContent).toContain("SDK $0,12");
     expect(footer?.textContent).not.toContain("1.550 token");
+  });
+});
+
+describe("harnessBadgeModel", () => {
+  test("model bawaan memakai label model aktif dari agent", () => {
+    expect(
+      harnessBadgeModel({ harnessActiveModel: "gemini-4-neon", harnessActiveModelLabel: "Gemini 4 Neon" }),
+    ).toBe("Gemini 4 Neon");
+  });
+  test("pilihan yang cocok dengan model aktif memakai labelnya", () => {
+    expect(
+      harnessBadgeModel({
+        model: "gemini-4-carbon",
+        harnessActiveModel: "gemini-4-carbon",
+        harnessActiveModelLabel: "Gemini 4 Carbon",
+      }),
+    ).toBe("Gemini 4 Carbon");
+  });
+  test("pilihan baru yang belum dilaporkan agent memakai id pilihan", () => {
+    expect(
+      harnessBadgeModel({
+        model: "claude-opus-5-5",
+        harnessActiveModel: "gemini-4-carbon",
+        harnessActiveModelLabel: "Gemini 4 Carbon",
+      }),
+    ).toBe("claude-opus-5-5");
+  });
+  test("tanpa label dan tanpa pilihan", () => {
+    expect(harnessBadgeModel({ harnessActiveModel: "x-1" })).toBe("x-1");
+    expect(harnessBadgeModel({})).toBeUndefined();
   });
 });

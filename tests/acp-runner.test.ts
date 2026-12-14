@@ -7,6 +7,7 @@ import type { AcpAgentDef } from "../src/server/acp/agent-defs";
 import {
   appendUntukAcp,
   createAcpRunner,
+  labelModelAcp,
   mcpUntukAcp,
   petakanToolAcp,
   type AcpRunner,
@@ -647,6 +648,7 @@ describe("AcpRunner mode agy", () => {
     );
     const sesi1 = hanya(g1, "session")[0];
     expect(sesi1?.model).toBe("claude-sonnet-5-5");
+    expect(sesi1?.modelLabel).toBe("Claude Sonnet 5.5");
     expect(teksDari(g1)).toContain("config:claude-sonnet-5-5/high");
     expect(teksDari(g1)).toContain("set:[model=claude-sonnet-5-5]");
 
@@ -1654,5 +1656,16 @@ describe("AcpRunner penjaga rahasia", () => {
       masukan({ resumeSessionId: sid, secretGuard: guardEnv, prompt: "lanjut" }),
     );
     expect(hanya(g2, "notice").filter((n) => n.text === INFO_BACA_EKSTERNAL)).toHaveLength(0);
+  });
+});
+
+describe("labelModelAcp", () => {
+  test("mengambil nama model dari configOptions, tanpa nama hasilnya undefined", () => {
+    const opsi = [
+      { id: "model", type: "select", options: [{ value: "a", name: "Model A" }, { value: "b" }] },
+    ];
+    expect(labelModelAcp(opsi, "a")).toBe("Model A");
+    expect(labelModelAcp(opsi, "b")).toBeUndefined();
+    expect(labelModelAcp(opsi, "c")).toBeUndefined();
   });
 });

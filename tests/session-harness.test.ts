@@ -328,6 +328,29 @@ describe("Sesi ber-harness", () => {
     expect(info.harness).toBe(HARNESS);
   });
 
+  test("model aktif dan labelnya dari agent tercatat di info, dihapus saat model diganti", async () => {
+    const penangkap: AgentRunner = {
+      async *run() {
+        yield { type: "session", sessionId: "acp-aktif", model: "gemini-4-neon", modelLabel: "Gemini 4 Neon" };
+        yield { type: "text", text: "ok" };
+        yield { type: "result", ok: true };
+      },
+    };
+    const mgr = manager(runnerUtama(), { harnessRunners: { [HARNESS]: penangkap } });
+    const induk = await indukSelesai(mgr);
+    const anak = await mgr.spawnChild(induk, { prompt: "tugas", worktree: false, harness: HARNESS });
+    await tungguSelesai(mgr, anak.id);
+
+    const info = mgr.get(anak.id);
+    expect(info?.model).toBeUndefined();
+    expect(info?.harnessActiveModel).toBe("gemini-4-neon");
+    expect(info?.harnessActiveModelLabel).toBe("Gemini 4 Neon");
+
+    const sesudah = await mgr.setProvider(anak.id, { model: "claude-sonnet-5-5" });
+    expect(sesudah.harnessActiveModel).toBeUndefined();
+    expect(sesudah.harnessActiveModelLabel).toBeUndefined();
+  });
+
   test("aside, rewind, dan mode Goal ditolak", async () => {
     const mgr = manager(runnerUtama());
     const induk = await indukSelesai(mgr);

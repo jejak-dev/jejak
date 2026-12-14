@@ -1,6 +1,6 @@
 import type { SessionInfo } from "../../server/sessions/session-manager";
 import { budgetBadge } from "../lib/budget";
-import { harnessBadgeLabel } from "../lib/engine";
+import { harnessBadgeLabel, harnessBadgeModel } from "../lib/engine";
 import { showsBypassMarker } from "../lib/permission-mode";
 import { sandboxBadge } from "../lib/sandbox";
 import { secretBadge } from "../lib/secret-badge";
@@ -194,7 +194,7 @@ export function SessionHeader({
   const sandbox = sandboxBadge(session);
   if (sandbox !== undefined) props.sandboxBadge = sandbox;
   if (session.harness !== undefined) {
-    const label = harnessBadgeLabel(session.harness, session.model);
+    const label = harnessBadgeLabel(session.harness, harnessBadgeModel(session));
     props.harnessBadge = {
       label,
       title: `Agent eksternal: ${label}`,
