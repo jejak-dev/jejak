@@ -10,6 +10,7 @@ import { LoginScreen } from "./components/LoginScreen";
 import { MemoryPage } from "./components/MemoryPage";
 import { McpPage } from "./components/McpPage";
 import { Panel } from "./components/Panel";
+import { useReportCard } from "./components/ReportCard";
 import { RecentSessions } from "./components/RecentSessions";
 import { ProviderSettings } from "./components/ProviderSettings";
 import { FeatureSettings } from "./components/FeatureSettings";
@@ -311,6 +312,10 @@ export function App() {
   const [panelTabRequest, setPanelTabRequest] = useState<
     { tab: PanelTab; nonce: number } | undefined
   >(undefined);
+  // Permintaan lompat ke nomor urut event di timeline (dari tab Laporan).
+  const [jumpRequest, setJumpRequest] = useState<{ seq: number; nonce: number } | undefined>(
+    undefined,
+  );
   // Rencana yang dibuka di tab Rencana; dokumennya tak pernah tampil di chat.
   const [planFocus, setPlanFocus] = useState<string | undefined>(undefined);
   // Id rencana yang panelnya sudah dibuka otomatis; tak dibuka lagi dua kali.
@@ -617,9 +622,26 @@ export function App() {
     setPanelTabRequest((current) => ({ tab: "plan", nonce: (current?.nonce ?? 0) + 1 }));
   }, []);
 
-  // Pindah sesi: rencana yang difokuskan tak berlaku untuk sesi lain.
+  // Buka tab Laporan dari kartu ringkas di chat.
+  const openReportTab = useCallback((): void => {
+    setPanelOpen(true);
+    writePanelPrefs({ open: true, tab: "report" });
+    setPanelTabRequest((current) => ({ tab: "report", nonce: (current?.nonce ?? 0) + 1 }));
+  }, []);
+
+  // Lompat ke bukti di timeline dari tab Laporan; di layar sempit tutup panel dulu.
+  const onJumpToSeq = useCallback(
+    (seq: number): void => {
+      if (sempit) onPanelOpenChange(false);
+      setJumpRequest((current) => ({ seq, nonce: (current?.nonce ?? 0) + 1 }));
+    },
+    [sempit, onPanelOpenChange],
+  );
+
+  // Pindah sesi: rencana yang difokuskan dan permintaan lompat tak berlaku untuk sesi lain.
   useEffect(() => {
     setPlanFocus(undefined);
+    setJumpRequest(undefined);
   }, [selectedId]);
 
   // Rencana baru yang menunggu keputusan membuka panel Rencana; sekali per id
@@ -1094,6 +1116,12 @@ export function App() {
   // hanya bila sambungan sehat.
   const liveRunning =
     timeline.connection === "galat" ? undefined : timeline.status === "berjalan";
+  const { data: reportCard, setReport } = useReportCard(
+    api,
+    selected?.id,
+    timeline.items,
+    (timeline.status ?? selected?.status) === "berjalan",
+  );
   const reloadTimeline = timeline.reload;
   const onRewind = useCallback(
     async (seq: number): Promise<void> => {
@@ -1398,6 +1426,9 @@ export function App() {
                   canContinue={selected.canContinue === true}
                   onContinue={onContinue}
                   onOpenSession={onSelect}
+                  reportCard={reportCard}
+                  onOpenReport={openReportTab}
+                  jumpRequest={jumpRequest}
                 />
                 {goalVisible && sessionGoal !== undefined && sessionGoal !== null && (
                   <div class="jk-goal-slot">
@@ -1469,6 +1500,8 @@ export function App() {
                   onFocusChange={setDesignFocus}
                   sessions={sessions}
                   onOpenSession={onSelect}
+                  onReport={setReport}
+                  onJumpToSeq={onJumpToSeq}
                 />
               )}
               {panelOpenNow && !sempit && !focusActive && (

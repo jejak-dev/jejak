@@ -28,6 +28,7 @@ export type TimelineItem =
       status: ToolStatus;
       output?: string;
       depth: number;
+      seq?: number;
     }
   | {
       kind: "permission";
@@ -39,6 +40,7 @@ export type TimelineItem =
       status: PermissionStatus;
       message?: string;
       answers?: Record<string, string>;
+      seq?: number;
     }
   | { kind: "error"; message: string }
   | { kind: "notice"; text: string; level: "info" | "warn" }
@@ -175,6 +177,7 @@ export function reduceTimeline(
           summary: summarizeToolInput(event.name, event.input),
           status: "berjalan",
           depth: depthOf(event.parentToolUseId),
+          ...(options.seq === undefined ? {} : { seq: options.seq }),
         },
       ];
 
@@ -213,6 +216,7 @@ export function reduceTimeline(
         name: event.name,
         input: event.input,
         status: "menunggu",
+        ...(options.seq === undefined ? {} : { seq: options.seq }),
       };
       if (event.toolUseId !== undefined) item.toolUseId = event.toolUseId;
       if (event.expiresAt !== undefined) item.expiresAt = event.expiresAt;

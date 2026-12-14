@@ -387,3 +387,39 @@ test("[ws] tanpa memory memakai perilaku lama", async () => {
     "result",
   ]);
 });
+
+test("[tulis] menghasilkan tool_call Write, tool_result, teks, dan result dengan anchor", async () => {
+  const events = await collect(
+    createMockRunner().run({ ...baseInput(), prompt: "tolong [tulis] contoh" }),
+  );
+
+  expect(events.map((event) => event.type)).toEqual([
+    "session",
+    "tool_call",
+    "tool_result",
+    "text",
+    "result",
+  ]);
+  expect(events[1]).toEqual({
+    type: "tool_call",
+    id: "tulis-1",
+    name: "Write",
+    input: { file_path: "contoh.txt", content: "halo" },
+  });
+  expect(events[2]).toEqual({
+    type: "tool_result",
+    id: "tulis-1",
+    output: "Berkas ditulis.",
+    isError: false,
+  });
+  expect(events[3]).toEqual({
+    type: "text",
+    text: "Berkas contoh.txt ditulis.",
+  });
+  const result = events[4]!;
+  expect(result.type).toBe("result");
+  if (result.type === "result") {
+    expect(result.ok).toBe(true);
+    expect(typeof result.anchorUuid).toBe("string");
+  }
+});

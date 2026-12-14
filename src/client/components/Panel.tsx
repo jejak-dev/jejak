@@ -1,7 +1,7 @@
 import { Fragment } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { SessionInfo } from "../../server/sessions/session-manager";
-import type { ApiClient } from "../lib/api";
+import type { ApiClient, SessionReportView } from "../lib/api";
 import {
   canMoveTab,
   closePane,
@@ -58,6 +58,7 @@ import { PanelRail } from "./PanelRail";
 import { PaneDivider } from "./PaneDivider";
 import { PaneWindow } from "./PaneWindow";
 import { PlanTab } from "./PlanTab";
+import { ReportTab } from "./ReportTab";
 import { RunnerTab } from "./RunnerTab";
 import { SecretsTab } from "./SecretsTab";
 import { TerminalTab } from "./TerminalTab";
@@ -110,6 +111,10 @@ export interface PanelProps {
   sessions?: readonly SessionInfo[];
   /** Pindah ke sesi lain dari tab Tim (Buka pada anak). */
   onOpenSession?: (id: string) => void;
+  /** Dipanggil setiap laporan sesi berhasil dimuat atau diperbarui di tab Laporan. */
+  onReport?: (report: SessionReportView) => void;
+  /** Lompat ke bukti di timeline dari tab Laporan. */
+  onJumpToSeq?: (seq: number) => void;
 }
 
 const PANEL_LABEL =
@@ -168,6 +173,10 @@ interface PanelTabBodyProps {
   onFocusChange?: (on: boolean) => void;
   sessions?: readonly SessionInfo[];
   onOpenSession?: (id: string) => void;
+  onReport?: (report: SessionReportView) => void;
+  changesFocusRequest?: { path: string; nonce: number };
+  onJumpToSeq?: (seq: number) => void;
+  onOpenFile?: (path: string, repo?: string) => void;
 }
 
 /** Badan tab yang aktif; hanya tab aktif yang dipasang di jendela. */
@@ -209,6 +218,10 @@ function PanelTabBody(props: PanelTabBodyProps) {
     onFocusChange,
     sessions,
     onOpenSession,
+    onReport,
+    changesFocusRequest,
+    onJumpToSeq,
+    onOpenFile,
   } = props;
 
   if (tab === "team" && session !== undefined) {
@@ -233,6 +246,7 @@ function PanelTabBody(props: PanelTabBodyProps) {
         status={status}
         refreshToken={refreshToken}
         repo={repo}
+        focusRequest={changesFocusRequest}
         onAddContext={onAddContext}
         onFileCount={onFileCount}
       />
@@ -254,6 +268,21 @@ function PanelTabBody(props: PanelTabBodyProps) {
   if (tab === "plan") {
     return (
       <PlanTab plans={plans} focusedPlanId={focusedPlanId} onDecide={onDecide} />
+    );
+  }
+  if (tab === "report") {
+    return (
+      <ReportTab
+        api={api}
+        sessionId={sessionId}
+        open={open}
+        eventCount={eventCount}
+        status={status}
+        refreshToken={refreshToken}
+        onReport={onReport}
+        onJumpToSeq={onJumpToSeq}
+        onOpenFile={onOpenFile}
+      />
     );
   }
   if (tab === "checkpoints") {
@@ -357,6 +386,8 @@ export function Panel({
   onFocusChange,
   sessions,
   onOpenSession,
+  onReport,
+  onJumpToSeq,
 }: PanelProps) {
   const [layout, setLayout] = useState<PaneLayout>(() => readPaneLayout());
   // Jendela yang terakhir difokuskan; menentukan tab aktif pada rel ikon.
@@ -382,6 +413,10 @@ export function Panel({
   const [repoChoice, setRepoChoice] = useState<string | undefined>(undefined);
   // Terminal yang dibuat peluncur perintah; tab Terminal menempel ke sana.
   const [terminalToAttach, setTerminalToAttach] = useState<string | undefined>(undefined);
+  // Permintaan buka & sorot berkas di tab Perubahan dari tab Laporan.
+  const [changesFocus, setChangesFocus] = useState<{ path: string; nonce: number } | undefined>(
+    undefined,
+  );
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const railRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   // Tombol tab per jendela; dipakai untuk memfokuskan tab yang berpindah.
@@ -598,6 +633,15 @@ export function Panel({
     bukaTool("terminal");
   };
 
+  /** Buka diff satu berkas dari tab Laporan: sesuaikan repo, buka tab Perubahan, lalu sorot. */
+  const onOpenFile = (path: string, targetRepo?: string): void => {
+    if (multiRepo && targetRepo !== undefined && repos.some((entry) => entry.name === targetRepo)) {
+      setRepoChoice(targetRepo);
+    }
+    bukaTool("changes");
+    setChangesFocus((current) => ({ path, nonce: (current?.nonce ?? 0) + 1 }));
+  };
+
   // Baris peluncur hanya dipakai saat belum ada tab sama sekali.
   const launcherTools =
     renderLayout.panes.length === 0
@@ -720,6 +764,10 @@ export function Panel({
                   onFocusChange={onFocusChange}
                   sessions={sessions}
                   onOpenSession={onOpenSession}
+                  onReport={onReport}
+                  changesFocusRequest={changesFocus}
+                  onJumpToSeq={onJumpToSeq}
+                  onOpenFile={onOpenFile}
                 />
               </PaneWindow>
             </Fragment>

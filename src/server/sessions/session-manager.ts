@@ -53,6 +53,8 @@ import {
 } from "../goals/goal";
 import { continuationPrompt, firstGoalPrompt } from "../goals/goal-prompts";
 import type { MemoryBridge } from "../memory/memory-bridge";
+import { REPORT_NOTE_MAX, REPORT_NOTE_MAX_CHARS } from "../report/report-note-tools";
+import type { AgentNote } from "../report/types";
 import { estimateCostUsd } from "../pricing";
 import { jejakHome as defaultJejakHome } from "../provider-store";
 import {
@@ -148,6 +150,8 @@ export interface SessionInfo {
    * field internal seperti `startCostUsd`).
    */
   goal?: GoalView;
+  /** Hanya penyimpanan; tidak dikirim ke klien. */
+  report?: { done: string[]; updatedAt: string; notes?: AgentNote[] };
   /** Data tim agent: ada berarti sesi ini anak (lihat `team/team.ts`). */
   team?: TeamInfo;
   /**
@@ -389,6 +393,8 @@ interface SessionRecord {
    * Disimpan di kolom data JSON baris sesi, seperti `rewindTo`.
    */
   goal?: Goal;
+  /** State centang dan catatan laporan sesi; disimpan di kolom data JSON baris sesi. */
+  report?: { done: string[]; updatedAt: string; notes?: AgentNote[] };
   /** Status giliran yang sedang berjalan (dilewati bila tidak ada giliran). */
   turn?: SessionTurn;
   /** Peringatan workspace tak tersedia hanya sekali per sesi. */
@@ -441,6 +447,53 @@ const CHECKPOINT_TIMEOUT_MS = 30_000;
 const ASIDE_TIMEOUT_MS = 120_000;
 
 const MAX_QUEUED_MESSAGES = 5;
+
+/** Format id tindakan laporan sesi (16 digit heksadesimal). */
+const REPORT_ACTION_ID_RE = /^[0-9a-f]{16}$/;
+
+/** Maksimum butir tindakan laporan yang disimpan sebagai selesai per sesi. */
+const MAX_REPORT_DONE = 500;
+
+/** Validasi longgar state centang dan catatan laporan yang dipulihkan dari penyimpanan. */
+function parseStoredReport(
+  raw: unknown,
+): { done: string[]; updatedAt: string; notes?: AgentNote[] } | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  if (!Array.isArray(obj.done)) return undefined;
+  const seen = new Set<string>();
+  const done: string[] = [];
+  for (const item of obj.done) {
+    if (typeof item !== "string" || !REPORT_ACTION_ID_RE.test(item) || seen.has(item)) continue;
+    seen.add(item);
+    done.push(item);
+  }
+  const trimmed = done.length > MAX_REPORT_DONE ? done.slice(done.length - MAX_REPORT_DONE) : done;
+  const updatedAt = typeof obj.updatedAt === "string" ? obj.updatedAt : "";
+  let notes: AgentNote[] | undefined;
+  if (Array.isArray(obj.notes)) {
+    const valid: AgentNote[] = [];
+    for (const item of obj.notes) {
+      if (valid.length >= REPORT_NOTE_MAX) break;
+      if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+      const entry = item as Record<string, unknown>;
+      if (typeof entry.text !== "string") continue;
+      const text = entry.text.trim();
+      if (text.length < 1 || text.length > REPORT_NOTE_MAX_CHARS) continue;
+      if (entry.level !== "perlu-dicek" && entry.level !== "saran") continue;
+      let seq: number | undefined;
+      if (entry.seq !== undefined) {
+        if (typeof entry.seq !== "number" || !Number.isSafeInteger(entry.seq) || entry.seq < 1) {
+          continue;
+        }
+        seq = entry.seq;
+      }
+      valid.push(seq === undefined ? { text, level: entry.level } : { text, level: entry.level, seq });
+    }
+    if (valid.length > 0) notes = valid;
+  }
+  return notes === undefined ? { done: trimmed, updatedAt } : { done: trimmed, updatedAt, notes };
+}
 
 /** Jendela penggabungan pemberitahuan hasil anak (ms). */
 const DEFAULT_TEAM_NOTIFY_WINDOW_MS = 10_000;
@@ -914,6 +967,17 @@ export class SessionManager {
     // agar rahasia tidak masuk penyimpanan.
     if (record.goal === undefined) delete info.goal;
     else info.goal = { ...record.goal, objective: this.redactText(record.goal.objective) };
+    // State centang dan catatan laporan ikut tersimpan di kolom data; tidak dikirim ke klien.
+    if (record.report === undefined) delete info.report;
+    else {
+      info.report = {
+        done: [...record.report.done],
+        updatedAt: record.report.updatedAt,
+        ...(record.report.notes !== undefined && record.report.notes.length > 0
+          ? { notes: record.report.notes.map((note) => ({ ...note })) }
+          : {}),
+      };
+    }
     const sdkSessionId = record.sdkSessionId;
     this.storeGuard(() => this.store?.saveSession(info, sdkSessionId));
   }
@@ -1371,6 +1435,13 @@ export class SessionManager {
           this.persistSession(record);
         }
       }
+      // Pulihkan state centang laporan dengan validasi longgar, lalu hapus
+      // dari `info` agar tidak dobel di memori.
+      const storedReport = parseStoredReport(item.info.report);
+      if (storedReport !== undefined) {
+        record.report = storedReport;
+      }
+      delete record.info.report;
       this.sessions.set(record.info.id, record);
 
       // Izin yang menggantung ditutup lebih dulu supaya UI tak menampilkan
@@ -2056,6 +2127,8 @@ export class SessionManager {
     const copy: SessionInfo = { ...info };
     // Target mundur bersifat internal; tidak dikirim ke klien.
     delete copy.rewindTo;
+    // State centang laporan hanya untuk penyimpanan; tidak dikirim ke klien.
+    delete copy.report;
     // Bentuk goal untuk klien: tujuan dipotong 200 karakter, tanpa field internal.
     if (record.goal !== undefined) {
       copy.goal = goalView(record.goal);
@@ -2392,6 +2465,102 @@ export class SessionManager {
   getGoal(id: string): GoalView | null {
     const record = this.requireRecord(id);
     return record.goal === undefined ? null : goalView(record.goal);
+  }
+
+  /** Bahan laporan: info tampilan + seluruh event (dari store bila ada, else buffer) + catatan agent. */
+  reportSource(id: string): {
+    info: SessionInfo;
+    events: SequencedEvent[];
+    costUsd: number;
+    notes: AgentNote[];
+  } {
+    const record = this.requireRecord(id);
+    const notes = record.report?.notes;
+    return {
+      info: this.viewInfo(record),
+      events: [...this.sessionEvents(record)],
+      costUsd: this.sessionCostUsd(id),
+      notes: notes === undefined ? [] : notes.map((note) => ({ ...note })),
+    };
+  }
+
+  /** Daftar id tindakan laporan yang dicentang pengguna. */
+  reportDone(id: string): string[] {
+    const record = this.requireRecord(id);
+    return record.report === undefined ? [] : [...record.report.done];
+  }
+
+  /** Daftar catatan agent untuk laporan sesi. */
+  reportNotes(id: string): AgentNote[] {
+    const record = this.requireRecord(id);
+    const notes = record.report?.notes;
+    return notes === undefined ? [] : notes.map((note) => ({ ...note }));
+  }
+
+  /** Tambah satu catatan agent ke laporan sesi; maks 5, idempoten pada teks identik. */
+  addReportNote(
+    id: string,
+    note: { text: string; level: "perlu-dicek" | "saran" },
+  ): { ok: true; count: number } | { ok: false; error: string } {
+    const record = this.sessions.get(id);
+    if (record === undefined) {
+      return { ok: false, error: "Sesi tidak ditemukan." };
+    }
+    const existing = record.report?.notes ?? [];
+    const text = this.redactText(note.text);
+    if (existing.some((item) => item.text === text)) {
+      return { ok: true, count: existing.length };
+    }
+    if (existing.length >= REPORT_NOTE_MAX) {
+      return {
+        ok: false,
+        error: `Batas ${REPORT_NOTE_MAX} catatan laporan per sesi sudah tercapai.`,
+      };
+    }
+    const lastEvent = record.buffer[record.buffer.length - 1];
+    const seq = lastEvent !== undefined && lastEvent.seq > 0 ? lastEvent.seq : undefined;
+    const added: AgentNote =
+      seq === undefined ? { text, level: note.level } : { text, level: note.level, seq };
+    const nextNotes = [...existing, added];
+    record.report = {
+      done: record.report?.done ? [...record.report.done] : [],
+      updatedAt: this.now().toISOString(),
+      notes: nextNotes,
+    };
+    this.persistSession(record);
+    return { ok: true, count: nextNotes.length };
+  }
+
+  /** Centang/batal tindakan laporan; kembalikan daftar baru. Persist. Maks 500 (yang tertua dibuang). */
+  setReportDone(id: string, actionId: string, done: boolean): string[] {
+    const record = this.requireRecord(id);
+    if (typeof actionId !== "string" || !REPORT_ACTION_ID_RE.test(actionId)) {
+      throw new SessionError("Id tindakan tidak valid.", "tidak-valid");
+    }
+    const current = record.report?.done ?? [];
+    let next: string[];
+    if (done) {
+      if (current.includes(actionId)) {
+        next = [...current];
+      } else {
+        next = [...current, actionId];
+        if (next.length > MAX_REPORT_DONE) {
+          next = next.slice(next.length - MAX_REPORT_DONE);
+        }
+      }
+    } else {
+      next = current.filter((item) => item !== actionId);
+    }
+    const existingNotes = record.report?.notes;
+    record.report = {
+      done: next,
+      updatedAt: this.now().toISOString(),
+      ...(existingNotes !== undefined && existingNotes.length > 0
+        ? { notes: existingNotes.map((note) => ({ ...note })) }
+        : {}),
+    };
+    this.persistSession(record);
+    return [...next];
   }
 
   /**

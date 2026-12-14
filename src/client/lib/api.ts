@@ -13,6 +13,18 @@ import type {
   PreviewResult,
   RewindResult,
 } from "../../server/checkpoints/checkpoint-service";
+import type {
+  ActionLevel,
+  ActionRule,
+  CommandRun,
+  Evidence,
+  FocusFile,
+  RepoChanges,
+  ReportAction,
+  SessionReport,
+  TestRun,
+} from "../../server/report/types";
+import type { ReportResponse } from "../../server/routes/report";
 import type { BrowseResult } from "../../server/files/browse";
 import type { Changes } from "../../server/files/changes";
 import type { DirectoryListing } from "../../server/files/list";
@@ -152,6 +164,19 @@ export type {
 };
 export type CheckpointList = ListCheckpointsResult;
 export type CheckpointPreview = PreviewResult;
+
+export type SessionReportView = ReportResponse;
+export type {
+  ActionLevel,
+  ActionRule,
+  CommandRun,
+  Evidence,
+  FocusFile,
+  RepoChanges,
+  ReportAction,
+  SessionReport,
+  TestRun,
+};
 
 export type { ChangedFile, ChangeStatus, Changes, DiffLine, Hunk } from "../../server/files/changes";
 export type { GitCommit, GitFile, GitFileStatus, GitState, GitStatus } from "../../server/git/git-read";
@@ -1050,6 +1075,14 @@ export interface ApiClient {
   createCheckpoint(id: string, label?: string): Promise<CheckpointItem>;
   previewCheckpoint(id: string, cid: string): Promise<CheckpointPreview>;
   rewindCheckpoint(id: string, cid: string): Promise<RewindResult>;
+  getReport(id: string, options?: { fresh?: boolean }): Promise<SessionReportView>;
+  setReportAction(id: string, actionId: string, done: boolean): Promise<SessionReportView>;
+  reportMarkdownUrl(
+    id: string,
+    sections: readonly string[],
+    options?: { download?: boolean },
+  ): string;
+  getReportMarkdown(id: string, sections: readonly string[]): Promise<string>;
   decidePermission(
     sessionId: string,
     requestId: string,
@@ -1723,6 +1756,25 @@ export function designExportUrl(
   return `/api/sessions/${encodeURIComponent(id)}/design/export${query}`;
 }
 
+/**
+ * URL ekspor laporan Markdown. Daftar bagian tidak boleh kosong agar klien
+ * tidak secara tidak sengaja meminta semua bagian dari server.
+ */
+export function reportMarkdownUrl(
+  id: string,
+  sections: readonly string[],
+  options?: { download?: boolean },
+): string {
+  if (sections.length === 0) {
+    throw new Error("Pilih minimal satu bagian laporan.");
+  }
+  const query = queryString([
+    ["sections", sections.join(",")],
+    ["download", options?.download === true ? "1" : undefined],
+  ]);
+  return `/api/sessions/${encodeURIComponent(id)}/report.md${query}`;
+}
+
 function queryString(parts: Array<[string, string | undefined]>): string {
   const pairs: string[] = [];
   for (const [key, value] of parts) {
@@ -1787,6 +1839,161 @@ function rewindResultFrom(payload: unknown): RewindResult {
     if (typeof count !== "number" || !Number.isFinite(count)) throw invalidResponse();
   }
   return { safetyId, restored: restored as number, recreated: recreated as number, removed: removed as number };
+}
+
+const REPORT_VERDICT_STATES = new Set<string>(["siap", "belum-siap", "tanpa-bukti"]);
+const REPORT_ACTION_LEVELS = new Set<string>(["penghalang", "perlu-dicek", "saran"]);
+const REPORT_SUMMARY_SOURCES = new Set<string>(["agent", "kosong"]);
+
+function reportFrom(payload: unknown): SessionReportView {
+  if (!isRecord(payload)) throw invalidResponse();
+  if (
+    typeof payload.sessionId !== "string" ||
+    typeof payload.basedOnSeq !== "number" ||
+    !Number.isFinite(payload.basedOnSeq) ||
+    typeof payload.truncated !== "boolean" ||
+    typeof payload.status !== "string" ||
+    typeof payload.generatedAt !== "string"
+  ) {
+    throw invalidResponse();
+  }
+
+  const { verdict, actions, focus, summary, tests, commands, permissions, sandbox, files, cost } =
+    payload;
+
+  if (
+    !isRecord(verdict) ||
+    !REPORT_VERDICT_STATES.has(verdict.state as string) ||
+    typeof verdict.blockers !== "number" ||
+    !Number.isFinite(verdict.blockers)
+  ) {
+    throw invalidResponse();
+  }
+
+  if (!Array.isArray(actions)) throw invalidResponse();
+  for (const action of actions) {
+    if (
+      !isRecord(action) ||
+      typeof action.id !== "string" ||
+      typeof action.rule !== "string" ||
+      !REPORT_ACTION_LEVELS.has(action.level as string) ||
+      typeof action.text !== "string" ||
+      typeof action.done !== "boolean" ||
+      !Array.isArray(action.evidence)
+    ) {
+      throw invalidResponse();
+    }
+    for (const item of action.evidence) {
+      if (!isRecord(item) || typeof item.label !== "string") {
+        throw invalidResponse();
+      }
+    }
+  }
+
+  if (!Array.isArray(focus)) throw invalidResponse();
+  for (const item of focus) {
+    if (
+      !isRecord(item) ||
+      typeof item.repo !== "string" ||
+      typeof item.path !== "string" ||
+      !Array.isArray(item.reasons) ||
+      !item.reasons.every((reason) => typeof reason === "string")
+    ) {
+      throw invalidResponse();
+    }
+  }
+
+  if (
+    !isRecord(summary) ||
+    typeof summary.text !== "string" ||
+    !REPORT_SUMMARY_SOURCES.has(summary.source as string)
+  ) {
+    throw invalidResponse();
+  }
+
+  if (!Array.isArray(tests)) throw invalidResponse();
+  for (const run of tests) {
+    if (
+      !isRecord(run) ||
+      typeof run.seq !== "number" ||
+      !Number.isFinite(run.seq) ||
+      typeof run.command !== "string" ||
+      typeof run.framework !== "string" ||
+      typeof run.ok !== "boolean"
+    ) {
+      throw invalidResponse();
+    }
+  }
+
+  if (!Array.isArray(commands)) throw invalidResponse();
+  for (const cmd of commands) {
+    if (
+      !isRecord(cmd) ||
+      typeof cmd.seq !== "number" ||
+      !Number.isFinite(cmd.seq) ||
+      typeof cmd.command !== "string" ||
+      typeof cmd.ok !== "boolean"
+    ) {
+      throw invalidResponse();
+    }
+  }
+
+  if (
+    !isRecord(permissions) ||
+    typeof permissions.asked !== "number" ||
+    !Number.isFinite(permissions.asked) ||
+    typeof permissions.allowed !== "number" ||
+    !Number.isFinite(permissions.allowed) ||
+    !Array.isArray(permissions.denied)
+  ) {
+    throw invalidResponse();
+  }
+  for (const item of permissions.denied) {
+    if (
+      !isRecord(item) ||
+      typeof item.seq !== "number" ||
+      !Number.isFinite(item.seq) ||
+      typeof item.name !== "string" ||
+      typeof item.detail !== "string"
+    ) {
+      throw invalidResponse();
+    }
+  }
+
+  if (!Array.isArray(sandbox)) throw invalidResponse();
+  for (const item of sandbox) {
+    if (
+      !isRecord(item) ||
+      typeof item.seq !== "number" ||
+      !Number.isFinite(item.seq) ||
+      typeof item.line !== "string"
+    ) {
+      throw invalidResponse();
+    }
+  }
+
+  if (!Array.isArray(files)) throw invalidResponse();
+  for (const repo of files) {
+    if (!isRecord(repo) || typeof repo.repo !== "string" || !Array.isArray(repo.files)) {
+      throw invalidResponse();
+    }
+  }
+
+  if (cost !== undefined) {
+    if (
+      !isRecord(cost) ||
+      typeof cost.tokensIn !== "number" ||
+      !Number.isFinite(cost.tokensIn) ||
+      typeof cost.tokensOut !== "number" ||
+      !Number.isFinite(cost.tokensOut) ||
+      typeof cost.tokensCache !== "number" ||
+      !Number.isFinite(cost.tokensCache)
+    ) {
+      throw invalidResponse();
+    }
+  }
+
+  return payload as unknown as SessionReportView;
 }
 
 function gitShowFrom(payload: unknown): GitShowResult {
@@ -3231,6 +3438,49 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           { confirm: true },
         ),
       );
+    },
+
+    async getReport(id, options) {
+      const query = options?.fresh === true ? "?fresh=1" : "";
+      return reportFrom(
+        await request("GET", `/api/sessions/${encodeURIComponent(id)}/report${query}`),
+      );
+    },
+
+    async setReportAction(id, actionId, done) {
+      return reportFrom(
+        await request(
+          "PATCH",
+          `/api/sessions/${encodeURIComponent(id)}/report/actions/${encodeURIComponent(actionId)}`,
+          { done },
+        ),
+      );
+    },
+
+    reportMarkdownUrl(id, sections, opts) {
+      return reportMarkdownUrl(id, sections, opts);
+    },
+
+    async getReportMarkdown(id, sections) {
+      const url = reportMarkdownUrl(id, sections);
+      let response: Response;
+      try {
+        response = await doFetch(`${baseUrl}${url}`, { method: "GET" });
+      } catch {
+        throw new ApiError("tidak dapat terhubung ke server", 0);
+      }
+      if (!response.ok) {
+        let pesan = "gagal memuat pratinjau laporan";
+        try {
+          const data: unknown = JSON.parse(await response.text());
+          if (isRecord(data) && typeof data.error === "string") pesan = data.error;
+        } catch {
+          // Pakai pesan bawaan.
+        }
+        if (response.status === 401) options.onUnauthorized?.();
+        throw new ApiError(pesan, response.status);
+      }
+      return response.text();
     },
 
     async getProviders() {

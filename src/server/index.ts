@@ -49,6 +49,7 @@ import {
   type TeamChildReport,
   type TeamChildView,
 } from "./team/team-tools";
+import { ReportNotePortHolder } from "./report/report-note-tools";
 import { createMemoryBridge, type MemoryBridge } from "./memory/memory-bridge";
 import { defaultMemoryStore } from "./memory/memory-store";
 import { MemoryService } from "./memory/memory-service";
@@ -78,6 +79,7 @@ import { CaptureBroker } from "./design/capture-broker";
 import { fileRoutes } from "./routes/files";
 import { fsRoutes } from "./routes/fs";
 import { goalRoutes } from "./routes/goal";
+import { reportRoutes } from "./routes/report";
 import { gitRoutes } from "./routes/git";
 import { worktreeRoutes } from "./routes/worktree";
 import { secretAllowRoutes } from "./routes/secret-allow";
@@ -502,6 +504,9 @@ export function createApp(options: CreateAppOptions = {}) {
   // tidak tampil dan panggilannya dijawab galat.
   const teamPort = new TeamPortHolder();
 
+  // Adaptor catatan laporan sesi juga ditautkan setelah manajer siap.
+  const reportNotePort = new ReportNotePortHolder();
+
   // Tool browser ikut jembatan supaya agent memakai browser yang sama dengan
   // panel. Sumber manajer dibaca setiap permintaan: saklar fitur berlaku
   // seketika (tool tak tampil dan panggilan ditolak saat browser mati).
@@ -528,6 +533,7 @@ export function createApp(options: CreateAppOptions = {}) {
     goalReporter: (sessionId, report) => goalReporter.report(sessionId, report),
     goalActive: (sessionId) => goalReporter.hasGoal(sessionId),
     team: { port: teamPort },
+    reportNotes: { port: reportNotePort },
     mcpUrl: options.mcpUrl,
   });
 
@@ -696,6 +702,10 @@ export function createApp(options: CreateAppOptions = {}) {
       if (manager.childDetail(parentId, childId) === undefined) return undefined;
       return manager.interrupt(childId);
     },
+  });
+
+  reportNotePort.attach({
+    add: (sessionId, note) => manager.addReportNote(sessionId, note),
   });
 
   // Katalog perintah slash: daftar dibaca dari SDK lalu disimpan sebentar
@@ -1079,6 +1089,16 @@ export function createApp(options: CreateAppOptions = {}) {
       ...(options.home === undefined ? {} : { home: options.home }),
       audit: options.audit,
       ...(pluginInstaller === undefined ? {} : { installer: pluginInstaller }),
+    }),
+  );
+  // Rute laporan sesi dipasang di luar rantai karena batas kedalaman tipe Elysia.
+  (app as unknown as Elysia).use(
+    reportRoutes({
+      manager,
+      ...(workspaceResolver === undefined ? {} : { workspaces: workspaceResolver }),
+      ...(options.audit === undefined ? {} : { audit: options.audit }),
+      ...(options.budget === undefined ? {} : { budget: options.budget }),
+      ...(options.usageLedger === undefined ? {} : { ledger: options.usageLedger }),
     }),
   );
   const result = app.use(clientRoutes(options.client));

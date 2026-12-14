@@ -32,11 +32,15 @@ export interface ChangesTabProps {
   refreshToken: number;
   /** Nama repo workspace; undefined berarti repo utama (cwd sesi). */
   repo?: string;
+  /** Permintaan buka dan sorot satu berkas (mis. dari tab Laporan). */
+  focusRequest?: { path: string; nonce: number };
   /** Tambah referensi berkas ke kolom pesan. */
   onAddContext?: (path: string, repo?: string) => void;
   /** Jumlah berkas untuk lencana angka di tab; undefined saat belum diketahui. */
   onFileCount?: (count: number | undefined) => void;
 }
+
+const JUMP_FLASH_MS = 1600;
 
 interface RejectFailure {
   message: string;
@@ -226,6 +230,7 @@ export function ChangesTab({
   status,
   refreshToken,
   repo,
+  focusRequest,
   onAddContext,
   onFileCount,
 }: ChangesTabProps) {
@@ -244,22 +249,41 @@ export function ChangesTab({
   const tokenRef = useRef(0);
   /** Repo milik daftar yang sedang ditampilkan; tolak/urungkan memakai nilai ini. */
   const dataRepoRef = useRef<string | undefined>(undefined);
+  const dataSessionRef = useRef<string | undefined>(undefined);
   const repoRef = useRef(repo);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const summaryRef = useRef<HTMLParagraphElement | null>(null);
   const emptyRef = useRef<HTMLParagraphElement | null>(null);
   const undoRefs = useRef<Record<string, HTMLLIElement | null>>({});
   const pendingFocusRef = useRef<{ undoId?: string } | undefined>(undefined);
+  const pendingFileFocusRef = useRef<{ path: string; nonce: number } | undefined>(undefined);
+  const lastFocusNonceRef = useRef<number | undefined>(undefined);
+  const flashRef = useRef<{ el: HTMLElement; timer: ReturnType<typeof setTimeout> } | undefined>(
+    undefined,
+  );
+
+  const clearFlash = (): void => {
+    const active = flashRef.current;
+    if (active === undefined) return;
+    clearTimeout(active.timer);
+    active.el.classList.remove("jk-jump-flash");
+    flashRef.current = undefined;
+  };
+
+  useEffect(() => clearFlash, []);
 
   const load = async (requestRepo: string | undefined = repo): Promise<void> => {
     requestRef.current += 1;
     const ticket = requestRef.current;
+    const targetSession = sessionId;
     setLoading(true);
     setError(undefined);
     setFailures({});
     try {
-      const payload = await api.getChanges(sessionId, requestRepo);
+      const payload = await api.getChanges(targetSession, requestRepo);
       if (ticket !== requestRef.current) return;
       dataRepoRef.current = requestRepo;
+      dataSessionRef.current = targetSession;
       setData(payload);
       onFileCount?.(payload.isRepo ? payload.files.length : undefined);
     } catch (caught) {
@@ -307,6 +331,51 @@ export function ChangesTab({
     // load stabil secara perilaku; deps sengaja dibatasi pemicu perubahan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, sessionId, status, eventCount, refreshToken, repo]);
+
+  // Lupakan permintaan fokus berkas yang tertunda saat sesi berganti.
+  useEffect(() => {
+    pendingFileFocusRef.current = undefined;
+    clearFlash();
+  }, [sessionId]);
+
+  // Buka dan sorot berkas yang diminta (segera bila sudah termuat, atau sesudah daftar selesai dimuat).
+  useEffect(() => {
+    if (focusRequest !== undefined && focusRequest.nonce !== lastFocusNonceRef.current) {
+      lastFocusNonceRef.current = focusRequest.nonce;
+      pendingFileFocusRef.current = focusRequest;
+    }
+    const pending = pendingFileFocusRef.current;
+    if (
+      pending === undefined ||
+      data === undefined ||
+      dataRepoRef.current !== repo ||
+      dataSessionRef.current !== sessionId
+    ) {
+      return;
+    }
+    pendingFileFocusRef.current = undefined;
+    if (!data.isRepo || !data.files.some((file) => file.path === pending.path)) return;
+
+    setOpenPaths((paths) => nextOpenPaths(paths, pending.path, true));
+    const root = bodyRef.current;
+    if (root === null) return;
+    const node = Array.from(root.querySelectorAll<HTMLElement>("[data-path]")).find(
+      (element) => element.dataset.path === pending.path,
+    );
+    if (node === undefined) return;
+    node.scrollIntoView({ block: "center" });
+
+    clearFlash();
+    void node.offsetWidth;
+    node.classList.add("jk-jump-flash");
+    const timer = setTimeout(() => {
+      node.classList.remove("jk-jump-flash");
+      if (flashRef.current?.el === node) {
+        flashRef.current = undefined;
+      }
+    }, JUMP_FLASH_MS);
+    flashRef.current = { el: node, timer };
+  }, [focusRequest, data, repo, sessionId]);
 
   // Kembalikan fokus setelah muat ulang: ke baris urung baru atau ke ringkasan.
   useEffect(() => {
@@ -446,7 +515,7 @@ export function ChangesTab({
     );
 
   return (
-    <div class="jk-panel-body">
+    <div class="jk-panel-body" ref={bodyRef}>
       {loading && data === undefined && <p class="jk-panel-note">Memuat…</p>}
 
       {error !== undefined && (

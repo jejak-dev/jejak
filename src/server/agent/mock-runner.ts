@@ -156,6 +156,21 @@ export function createMockRunner(options: MockRunnerOptions = {}): AgentRunner {
         return;
       }
 
+      // Penanda [tulis]: agent menyimulasikan penulisan berkas lewat Write (uji kartu laporan).
+      if (input.prompt.includes("[tulis]")) {
+        yield { type: "session", sessionId: "mock-session", model: "mock-model" };
+        yield {
+          type: "tool_call",
+          id: "tulis-1",
+          name: "Write",
+          input: { file_path: "contoh.txt", content: "halo" },
+        };
+        yield { type: "tool_result", id: "tulis-1", output: "Berkas ditulis.", isError: false };
+        yield { type: "text", text: "Berkas contoh.txt ditulis." };
+        yield withAnchor({ type: "result", ok: true });
+        return;
+      }
+
       if (input.workspace !== undefined) {
         yield {
           type: "text",
