@@ -1,8 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnTransport, type AcpTransport } from "../src/server/acp/acp-client";
 import type { AcpAgentDef } from "../src/server/acp/agent-defs";
-import { createAcpRunner, type AcpRunner, type AcpRunnerDeps } from "../src/server/acp/acp-runner";
-import type { AgentEvent, PermissionDecision, RunInput } from "../src/server/agent/events";
+import {
+  createAcpRunner,
+  petakanToolAcp,
+  type AcpRunner,
+  type AcpRunnerDeps,
+} from "../src/server/acp/acp-runner";
+import type {
+  AgentEvent,
+  PermissionDecision,
+  PermissionRequest,
+  RunInput,
+} from "../src/server/agent/events";
 
 const FIXTURE = "tests/fixtures/fake-acp-server.ts";
 
@@ -384,5 +394,383 @@ describe("AcpRunner memilih model", () => {
       masukan({ provider: { profileId: "palsu", model: "gemini-x" } }),
     );
     expect(noticeDari(events).join(" ")).toContain("tidak menyediakan pilihan model");
+  });
+});
+
+describe("petakanToolAcp", () => {
+  test("memetakan lima tool agy ke nama dan input kanonik", () => {
+    expect(
+      petakanToolAcp({
+        name: "run_command",
+        kind: "execute",
+        title: "ls && cat catatan.txt",
+        rawInput: {
+          CommandLine: "ls && cat catatan.txt",
+          WaitMsBeforeAsync: 5000,
+          toolSummary: "List files",
+        },
+      }),
+    ).toEqual({
+      name: "Bash",
+      input: { command: "ls && cat catatan.txt", description: "List files" },
+    });
+
+    expect(
+      petakanToolAcp({
+        name: "run_command",
+        kind: "execute",
+        title: "rm x",
+        rawInput: { CommandLine: "rm x" },
+      }),
+    ).toEqual({
+      name: "Bash",
+      input: { command: "rm x" },
+    });
+
+    expect(
+      petakanToolAcp({
+        name: "write_file",
+        kind: "edit",
+        title: "File hasil.txt",
+        rawInput: { Content: "isi\n", Overwrite: true, Path: "/abs/ws/hasil.txt" },
+      }),
+    ).toEqual({
+      name: "Write",
+      input: { file_path: "/abs/ws/hasil.txt", content: "isi\n" },
+    });
+
+    expect(
+      petakanToolAcp({
+        name: "edit_file",
+        kind: "edit",
+        title: "File catatan.txt",
+        rawInput: { Path: "/abs/ws/catatan.txt", Target: "halo", Replacement: "halo dunia" },
+      }),
+    ).toEqual({
+      name: "Edit",
+      input: { file_path: "/abs/ws/catatan.txt", old_string: "halo", new_string: "halo dunia" },
+    });
+
+    expect(
+      petakanToolAcp({
+        name: "read_file",
+        kind: "read",
+        title: "File catatan.txt",
+        args: { Path: "/abs/ws/catatan.txt" },
+      }),
+    ).toEqual({
+      name: "Read",
+      input: { file_path: "/abs/ws/catatan.txt" },
+    });
+
+    expect(
+      petakanToolAcp({
+        name: "call_mcp_tool",
+        kind: "execute",
+        title: "MCP Tool memory_search",
+        rawInput: {
+          Arguments: { q: "x" },
+          ServerName: "jejak-memory",
+          ToolName: "memory_search",
+        },
+      }),
+    ).toEqual({
+      name: "mcp__jejak-memory__memory_search",
+      input: { q: "x" },
+    });
+  });
+
+  test("fallback kind edit/read dengan locations dan nama asing", () => {
+    expect(
+      petakanToolAcp({
+        name: "sunting_lain",
+        kind: "edit",
+        title: "Sunting berkas",
+        locations: [{ path: "/abs/ws/ubah.ts" }],
+      }),
+    ).toEqual({
+      name: "Edit",
+      input: { file_path: "/abs/ws/ubah.ts" },
+    });
+
+    expect(
+      petakanToolAcp({
+        kind: "read",
+        title: "Baca berkas",
+        locations: [{ path: "/abs/ws/baca.ts" }],
+      }),
+    ).toEqual({
+      name: "Read",
+      input: { file_path: "/abs/ws/baca.ts" },
+    });
+
+    expect(
+      petakanToolAcp({
+        name: "run_command",
+        kind: "execute",
+        title: "Perintah tanpa CommandLine",
+        rawInput: { CommandLine: 42 },
+      }),
+    ).toEqual({
+      name: "Perintah tanpa CommandLine",
+      input: { CommandLine: 42 },
+    });
+
+    expect(
+      petakanToolAcp({
+        name: "alat_asing",
+        title: "Alat Khusus",
+        rawInput: { kunci: "nilai" },
+      }),
+    ).toEqual({
+      name: "Alat Khusus",
+      input: { kunci: "nilai" },
+    });
+
+    expect(petakanToolAcp({ name: "tanpa_judul" })).toEqual({
+      name: "tool",
+      input: {},
+    });
+  });
+});
+
+describe("AcpRunner mode agy", () => {
+  const teksDari = (events: AgentEvent[]): string =>
+    hanya(events, "text")
+      .map((e) => e.text)
+      .join("");
+
+  test("agy-tools: nama tool kanonik, diff Edit, dan token di result tanpa costUsd", async () => {
+    const runner = buatRunner(depsUntuk("agy-tools"));
+    const events = await kumpulkan(runner, masukan());
+
+    const calls = hanya(events, "tool_call");
+    expect(calls).toEqual([
+      {
+        type: "tool_call",
+        id: "call_1",
+        name: "Bash",
+        input: { command: "ls && cat catatan.txt", description: "List files" },
+      },
+      {
+        type: "tool_call",
+        id: "call_2",
+        name: "Write",
+        input: { file_path: "/abs/ws/hasil.txt", content: "isi\n" },
+      },
+      {
+        type: "tool_call",
+        id: "call_3",
+        name: "Edit",
+        input: {
+          file_path: "/abs/ws/catatan.txt",
+          old_string: "halo",
+          new_string: "halo dunia",
+        },
+      },
+      {
+        type: "tool_call",
+        id: "call_4",
+        name: "Read",
+        input: { file_path: "/abs/ws/catatan.txt" },
+      },
+      {
+        type: "tool_call",
+        id: "call_5",
+        name: "mcp__jejak-memory__memory_search",
+        input: { q: "x" },
+      },
+    ]);
+
+    const results = hanya(events, "tool_result");
+    const editResult = results.find((r) => r.id === "call_3");
+    expect(editResult).toEqual({
+      type: "tool_result",
+      id: "call_3",
+      output: "Mengubah /abs/ws/catatan.txt",
+      isError: false,
+    });
+    const bashResult = results.find((r) => r.id === "call_1");
+    expect(bashResult?.isError).toBe(false);
+
+    const hasilAkhir = hanya(events, "result")[0];
+    expect(hasilAkhir).toBeDefined();
+    expect(hasilAkhir).toMatchObject({
+      ok: true,
+      inputTokens: 14800,
+      outputTokens: 801,
+      cacheReadTokens: 15982,
+      cacheWriteTokens: 0,
+      contextTokens: 1234,
+      contextWindow: 1048576,
+    });
+    expect(hasilAkhir?.costUsd).toBeUndefined();
+    expect("costUsd" in (hasilAkhir ?? {})).toBe(false);
+  });
+
+  test("agy-exit-gagal: exit_code bukan nol menandai isError true dan memakai rawOutput.output", async () => {
+    const runner = buatRunner(depsUntuk("agy-exit-gagal"));
+    const events = await kumpulkan(runner, masukan());
+
+    const res = hanya(events, "tool_result")[0];
+    expect(res).toEqual({
+      type: "tool_result",
+      id: "call_err",
+      output: "Command exited with code 1.\n",
+      isError: true,
+    });
+  });
+
+  test("ganti model di awal, di tengah sesi hidup, dan skip bila model sama", async () => {
+    const runner = buatRunner(depsUntuk("agy-tools"));
+
+    // Giliran 1: bawaan gemini-4-neon -> ganti ke claude-sonnet-5-5.
+    const g1 = await kumpulkan(
+      runner,
+      masukan({ provider: { profileId: "palsu", model: "claude-sonnet-5-5" } }),
+    );
+    const sesi1 = hanya(g1, "session")[0];
+    expect(sesi1?.model).toBe("claude-sonnet-5-5");
+    expect(teksDari(g1)).toContain("config:claude-sonnet-5-5/high");
+    expect(teksDari(g1)).toContain("set:[model=claude-sonnet-5-5]");
+
+    // Giliran 2 (resume sesi hidup): ganti balik ke gemini-4-neon.
+    const g2 = await kumpulkan(
+      runner,
+      masukan({
+        resumeSessionId: sesi1?.sessionId,
+        provider: { profileId: "palsu", model: "gemini-4-neon" },
+      }),
+    );
+    expect(hanya(g2, "session")[0]?.model).toBe("gemini-4-neon");
+    expect(teksDari(g2)).toContain("config:gemini-4-neon/high");
+    expect(teksDari(g2)).toContain("set:[model=claude-sonnet-5-5,model=gemini-4-neon]");
+
+    // Giliran 3 (resume sesi hidup): model sama -> set_config_option tidak dipanggil lagi.
+    const g3 = await kumpulkan(
+      runner,
+      masukan({
+        resumeSessionId: sesi1?.sessionId,
+        provider: { profileId: "palsu", model: "gemini-4-neon" },
+      }),
+    );
+    expect(hanya(g3, "session")[0]?.model).toBe("gemini-4-neon");
+    expect(teksDari(g3)).toContain("set:[model=claude-sonnet-5-5,model=gemini-4-neon]");
+    expect(hanya(g3, "notice")).toEqual([]);
+  });
+
+  test("effort max dipetakan ke thought_level xhigh; opsi tak ada diabaikan diam-diam", async () => {
+    const runner = buatRunner(depsUntuk("agy-tools"));
+    const events = await kumpulkan(runner, masukan({ effort: "max" }));
+    expect(teksDari(events)).toContain("config:gemini-4-neon/xhigh");
+    expect(teksDari(events)).toContain("set:[thought_level=xhigh]");
+    expect(hanya(events, "notice")).toEqual([]);
+
+    const runnerLain = buatRunner(depsUntuk("multi"));
+    const eventsLain = await kumpulkan(runnerLain, masukan({ effort: "max" }));
+    expect(hanya(eventsLain, "notice")).toEqual([]);
+  });
+
+  test("agy-izin: handler izin menerima nama dan input kanonik Bash; mode plan memakai judul", async () => {
+    const runner = buatRunner(depsUntuk("agy-izin"));
+    const diterima: PermissionRequest[] = [];
+    const events = await kumpulkan(
+      runner,
+      masukan({
+        requestPermission: async (req) => {
+          diterima.push(req);
+          return { behavior: "allow" };
+        },
+      }),
+    );
+    expect(diterima).toEqual([
+      { toolUseId: "call_izin", name: "Bash", input: { command: "rm x" } },
+    ]);
+    expect(teksDari(events)).toContain("dipilih:ya-sekali");
+
+    const runnerPlan = buatRunner(depsUntuk("agy-izin"));
+    const eventsPlan = await kumpulkan(runnerPlan, masukan({ permissionMode: "plan" }));
+    expect(hanya(eventsPlan, "notice")[0]?.text).toContain("Mode rencana: aksi rm x ditolak");
+    expect(teksDari(eventsPlan)).toContain("dipilih:tidak");
+  });
+
+  test("config_option_update memperbarui model sesi untuk giliran berikutnya", async () => {
+    let onData: ((chunk: string) => void) | undefined;
+    const setDipanggil: Array<{ configId: string; value: string }> = [];
+    const kirim = (pesan: Record<string, unknown>): void => {
+      queueMicrotask(() => onData?.(`${JSON.stringify(pesan)}\n`));
+    };
+    const transport: AcpTransport = {
+      write: (line: string): void => {
+        const msg = JSON.parse(line) as Record<string, unknown>;
+        const id = msg.id;
+        if (msg.method === "initialize") {
+          kirim({ jsonrpc: "2.0", id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: {} } });
+        } else if (msg.method === "session/new") {
+          kirim({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              sessionId: "s-cfg",
+              configOptions: [
+                {
+                  id: "model",
+                  category: "model",
+                  type: "select",
+                  currentValue: "gemini-4-neon",
+                  options: [{ value: "gemini-4-neon" }, { value: "claude-sonnet-5-5" }],
+                },
+              ],
+            },
+          });
+        } else if (msg.method === "session/set_config_option") {
+          const params = msg.params as Record<string, unknown>;
+          setDipanggil.push({ configId: String(params.configId), value: String(params.value) });
+          kirim({ jsonrpc: "2.0", id, result: { configOptions: [] } });
+        } else if (msg.method === "session/prompt") {
+          kirim({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: {
+              sessionId: "s-cfg",
+              update: {
+                sessionUpdate: "config_option_update",
+                configOptions: [
+                  {
+                    id: "model",
+                    category: "model",
+                    type: "select",
+                    currentValue: "claude-sonnet-5-5",
+                    options: [{ value: "gemini-4-neon" }, { value: "claude-sonnet-5-5" }],
+                  },
+                ],
+              },
+            },
+          });
+          kirim({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
+        }
+      },
+      onData: (cb) => {
+        onData = cb;
+      },
+      onExit: () => {},
+      kill: () => {},
+    };
+
+    const runner = buatRunner(depsUntuk("ok", { spawnTransport: () => transport }));
+    const g1 = await kumpulkan(runner, masukan());
+    expect(hanya(g1, "session")[0]?.model).toBe("gemini-4-neon");
+
+    // Setelah config_option_update di giliran 1, model sudah claude-sonnet-5-5
+    // sehingga giliran 2 dengan model itu tidak perlu memanggil set_config_option.
+    const g2 = await kumpulkan(
+      runner,
+      masukan({
+        resumeSessionId: "s-cfg",
+        provider: { profileId: "palsu", model: "claude-sonnet-5-5" },
+      }),
+    );
+    expect(hanya(g2, "session")[0]?.model).toBe("claude-sonnet-5-5");
+    expect(setDipanggil).toEqual([]);
   });
 });

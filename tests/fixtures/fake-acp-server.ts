@@ -22,6 +22,48 @@ const promptTertunda = new Map<string, number>();
 let modelDipilih = "bawaan";
 /** Urutan prompt pada proses ini (mode `multi`). */
 let jumlahPrompt = 0;
+/** Opsi aktif dan riwayat set_config_option untuk mode `agy-tools`. */
+let agyModel = "gemini-4-neon";
+let agyThought = "high";
+let agyMode = "default";
+const riwayatConfig: string[] = [];
+
+function buatConfigOptionsAgy(): Record<string, unknown>[] {
+  return [
+    {
+      id: "model",
+      category: "model",
+      type: "select",
+      currentValue: agyModel,
+      options: [
+        { value: "gemini-4-neon", name: "Gemini 4 Neon" },
+        { value: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+      ],
+    },
+    {
+      id: "thought_level",
+      type: "select",
+      currentValue: agyThought,
+      options: [
+        { value: "low" },
+        { value: "medium" },
+        { value: "high" },
+        { value: "xhigh" },
+      ],
+    },
+    {
+      id: "mode",
+      type: "select",
+      currentValue: agyMode,
+      options: [
+        { value: "default" },
+        { value: "accept-edits" },
+        { value: "auto" },
+        { value: "plan" },
+      ],
+    },
+  ];
+}
 
 /** Kirim request dari agent ke klien dan tunggu balasannya. */
 function minta(method: string, params: unknown): Promise<Balasan> {
@@ -84,11 +126,224 @@ async function tanganiPromptRich(id: number): Promise<void> {
   send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
 }
 
+/** Mode `agy-tools`: lima tool nyata ala agy + usage_update + usage respons prompt. */
+async function tanganiPromptAgyTools(id: number): Promise<void> {
+  kirimUpdate({
+    sessionUpdate: "tool_call",
+    toolCallId: "call_1",
+    name: "run_command",
+    kind: "execute",
+    title: "ls && cat catatan.txt",
+    rawInput: {
+      CommandLine: "ls && cat catatan.txt",
+      WaitMsBeforeAsync: 5000,
+      toolSummary: "List files",
+    },
+  });
+  kirimUpdate({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "call_1",
+    status: "completed",
+    content: [
+      {
+        type: "content",
+        content: { type: "text", text: "Command exited with code 0.\n\nCommand output:\nhalo\n" },
+      },
+    ],
+    rawOutput: {
+      output: "Command exited with code 0.\n\nCommand output:\nhalo\n",
+      exit_code: 0,
+    },
+  });
+
+  kirimUpdate({
+    sessionUpdate: "tool_call",
+    toolCallId: "call_2",
+    name: "write_file",
+    kind: "edit",
+    title: "File hasil.txt",
+    rawInput: {
+      Content: "isi\n",
+      Overwrite: true,
+      Path: "/abs/ws/hasil.txt",
+    },
+    locations: [{ path: "/abs/ws/hasil.txt" }],
+  });
+  kirimUpdate({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "call_2",
+    status: "completed",
+    content: [],
+    rawOutput: {},
+  });
+
+  kirimUpdate({
+    sessionUpdate: "tool_call",
+    toolCallId: "call_3",
+    name: "edit_file",
+    kind: "edit",
+    title: "File catatan.txt",
+    rawInput: {
+      Path: "/abs/ws/catatan.txt",
+      Target: "halo",
+      Replacement: "halo dunia",
+    },
+    locations: [{ path: "/abs/ws/catatan.txt" }],
+  });
+  kirimUpdate({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "call_3",
+    status: "completed",
+    content: [
+      {
+        type: "diff",
+        path: "/abs/ws/catatan.txt",
+        oldText: "halo\n",
+        newText: "halo dunia\n",
+      },
+    ],
+    rawOutput: {},
+  });
+
+  kirimUpdate({
+    sessionUpdate: "tool_call",
+    toolCallId: "call_4",
+    name: "read_file",
+    kind: "read",
+    title: "File catatan.txt",
+    rawInput: { Path: "/abs/ws/catatan.txt" },
+  });
+  kirimUpdate({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "call_4",
+    status: "completed",
+    content: [{ type: "content", content: { type: "text", text: "halo\n" } }],
+    rawOutput: {},
+  });
+
+  kirimUpdate({
+    sessionUpdate: "tool_call",
+    toolCallId: "call_5",
+    name: "call_mcp_tool",
+    kind: "execute",
+    title: "MCP Tool memory_search",
+    rawInput: {
+      Arguments: { q: "x" },
+      ServerName: "jejak-memory",
+      ToolName: "memory_search",
+    },
+  });
+  kirimUpdate({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "call_5",
+    status: "completed",
+    content: [{ type: "content", content: { type: "text", text: "hasil memori" } }],
+    rawOutput: {},
+  });
+
+  kirimUpdate({ sessionUpdate: "usage_update", used: 1234, size: 1048576 });
+  kirimTeksChunk(
+    "agent_message_chunk",
+    `config:${agyModel}/${agyThought} set:[${riwayatConfig.join(",")}]`,
+  );
+  send({
+    jsonrpc: "2.0",
+    id,
+    result: {
+      stopReason: "end_turn",
+      usage: {
+        inputTokens: 14800,
+        outputTokens: 801,
+        cachedReadTokens: 15982,
+        cachedWriteTokens: 0,
+        thoughtTokens: 521,
+        totalTokens: 31583,
+      },
+    },
+  });
+}
+
+/** Mode `agy-exit-gagal`: run_command selesai dengan exit_code 1 dan output mentah. */
+function tanganiPromptAgyExitGagal(id: number): void {
+  kirimUpdate({
+    sessionUpdate: "tool_call",
+    toolCallId: "call_err",
+    name: "run_command",
+    kind: "execute",
+    title: "false",
+    rawInput: { CommandLine: "false" },
+  });
+  kirimUpdate({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "call_err",
+    status: "completed",
+    content: [],
+    rawOutput: {
+      output: "Command exited with code 1.\n",
+      exit_code: 1,
+    },
+  });
+  kirimTeksChunk("agent_message_chunk", "gagal");
+  send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
+}
+
+/** Mode `agy-izin`: meminta izin untuk run_command lalu melanjutkan sesuai jawaban. */
+async function tanganiPromptAgyIzin(id: number): Promise<void> {
+  const toolCall = {
+    toolCallId: "call_izin",
+    name: "run_command",
+    kind: "execute",
+    title: "rm x",
+    rawInput: { CommandLine: "rm x" },
+  };
+  kirimUpdate({ sessionUpdate: "tool_call", ...toolCall });
+  const balasan = await minta("session/request_permission", {
+    sessionId: "s1",
+    toolCall,
+    options: [
+      { optionId: "ya-sekali", name: "Ya sekali", kind: "allow_once" },
+      { optionId: "tidak", name: "Tidak", kind: "reject_once" },
+    ],
+  });
+  let dipilih = "cancelled";
+  const outcome = balasan.result?.outcome;
+  if (typeof outcome === "object" && outcome !== null) {
+    const data = outcome as Record<string, unknown>;
+    if (data.outcome === "selected" && typeof data.optionId === "string") dipilih = data.optionId;
+  }
+  kirimUpdate({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "call_izin",
+    status: dipilih === "ya-sekali" ? "completed" : "failed",
+    rawOutput:
+      dipilih === "ya-sekali"
+        ? { output: "ok", exit_code: 0 }
+        : { output: "ditolak", exit_code: 1 },
+  });
+  kirimTeksChunk("agent_message_chunk", `dipilih:${dipilih}`);
+  send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
+}
+
 async function tanganiPrompt(msg: Record<string, unknown>): Promise<void> {
   const id = msg.id as number;
 
   if (mode === "rich") {
     await tanganiPromptRich(id);
+    return;
+  }
+
+  if (mode === "agy-tools") {
+    await tanganiPromptAgyTools(id);
+    return;
+  }
+
+  if (mode === "agy-exit-gagal") {
+    tanganiPromptAgyExitGagal(id);
+    return;
+  }
+
+  if (mode === "agy-izin") {
+    await tanganiPromptAgyIzin(id);
     return;
   }
 
@@ -194,6 +449,15 @@ function tanganiRequest(msg: Record<string, unknown>, method: string): void {
       });
       return;
     }
+    if (mode === "agy-tools") {
+      balas({
+        result: {
+          sessionId: "s1",
+          configOptions: buatConfigOptionsAgy(),
+        },
+      });
+      return;
+    }
     if (mode === "models") {
       balas({
         result: {
@@ -223,7 +487,17 @@ function tanganiRequest(msg: Record<string, unknown>, method: string): void {
       return;
     }
     const params = msg.params as Record<string, unknown>;
-    modelDipilih = String(params.value);
+    const configId = String(params.configId ?? "");
+    const value = String(params.value ?? "");
+    if (mode === "agy-tools") {
+      riwayatConfig.push(`${configId}=${value}`);
+      if (configId === "model") agyModel = value;
+      else if (configId === "thought_level") agyThought = value;
+      else if (configId === "mode") agyMode = value;
+      balas({ result: { configOptions: buatConfigOptionsAgy() } });
+      return;
+    }
+    modelDipilih = value;
     balas({ result: { configOptions: [] } });
     return;
   }

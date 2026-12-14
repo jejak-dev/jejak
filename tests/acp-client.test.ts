@@ -209,4 +209,60 @@ describe("AcpClient dengan transport palsu", () => {
     expect(await hasil).toEqual({ stopReason: "end_turn" });
     client.close();
   });
+
+  test("prompt mem-parse usage angka yang ada dan mengabaikan field lain", async () => {
+    const { transport, kirim } = transportPalsu();
+    const client = new AcpClient(transport);
+    const hasil = client.prompt("s1", "halo");
+    kirim(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          stopReason: "end_turn",
+          usage: {
+            inputTokens: 14800,
+            outputTokens: 801,
+            cachedReadTokens: 15982,
+            cachedWriteTokens: 0,
+            thoughtTokens: 521,
+            totalTokens: 31583,
+          },
+        },
+      })}\n`,
+    );
+    expect(await hasil).toEqual({
+      stopReason: "end_turn",
+      usage: {
+        inputTokens: 14800,
+        outputTokens: 801,
+        cachedReadTokens: 15982,
+        cachedWriteTokens: 0,
+      },
+    });
+    client.close();
+  });
+
+  test("setConfigOption mengembalikan configOptions terbaru atau [] bila tak ada", async () => {
+    const { transport, kirim } = transportPalsu();
+    const client = new AcpClient(transport);
+
+    const p1 = client.setConfigOption("s1", "model", "claude-sonnet-5-5");
+    kirim(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          configOptions: [{ id: "model", currentValue: "claude-sonnet-5-5" }],
+        },
+      })}\n`,
+    );
+    expect(await p1).toEqual([{ id: "model", currentValue: "claude-sonnet-5-5" }]);
+
+    const p2 = client.setConfigOption("s1", "model", "gemini-4-neon");
+    kirim('{"jsonrpc":"2.0","id":2,"result":{}}\n');
+    expect(await p2).toEqual([]);
+
+    client.close();
+  });
 });

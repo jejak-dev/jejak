@@ -39,6 +39,13 @@ export interface AcpInitResult {
   agentCapabilities: object;
 }
 
+export interface AcpUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedReadTokens?: number;
+  cachedWriteTokens?: number;
+}
+
 /** Galat JSON-RPC dari agent. Kode -32000 berarti butuh autentikasi. */
 export class AcpError extends Error {
   code: number;
@@ -212,6 +219,24 @@ function toPermissionRequest(params: unknown): PermissionRequest {
   return { sessionId, toolCall: record.toolCall, options };
 }
 
+function parseUsage(raw: unknown): AcpUsage | undefined {
+  if (!isRecord(raw)) return undefined;
+  const usage: AcpUsage = {};
+  if (typeof raw.inputTokens === "number" && Number.isFinite(raw.inputTokens)) {
+    usage.inputTokens = raw.inputTokens;
+  }
+  if (typeof raw.outputTokens === "number" && Number.isFinite(raw.outputTokens)) {
+    usage.outputTokens = raw.outputTokens;
+  }
+  if (typeof raw.cachedReadTokens === "number" && Number.isFinite(raw.cachedReadTokens)) {
+    usage.cachedReadTokens = raw.cachedReadTokens;
+  }
+  if (typeof raw.cachedWriteTokens === "number" && Number.isFinite(raw.cachedWriteTokens)) {
+    usage.cachedWriteTokens = raw.cachedWriteTokens;
+  }
+  return Object.keys(usage).length > 0 ? usage : undefined;
+}
+
 export class AcpClient {
   private readonly transport: AcpTransport;
   private readonly requestTimeoutMs: number;
@@ -273,24 +298,28 @@ export class AcpClient {
     return { sessionId, configOptions };
   }
 
-  /** Ubah satu opsi sesi (mis. `model`); balasan agent berisi opsi terbaru. */
-  async setConfigOption(sessionId: string, configId: string, value: string): Promise<void> {
-    await this.request(
+  /** Ubah satu opsi sesi (mis. `model`); mengembalikan daftar `configOptions` terbaru. */
+  async setConfigOption(sessionId: string, configId: string, value: string): Promise<unknown[]> {
+    const result = await this.request(
       "session/set_config_option",
       { sessionId, configId, value },
       this.requestTimeoutMs,
     );
+    const record = isRecord(result) ? result : {};
+    return Array.isArray(record.configOptions) ? record.configOptions : [];
   }
 
   /** Giliran agent bisa lama, jadi tanpa timeout. */
-  async prompt(sessionId: string, text: string): Promise<{ stopReason: string }> {
+  async prompt(sessionId: string, text: string): Promise<{ stopReason: string; usage?: AcpUsage }> {
     const result = await this.request(
       "session/prompt",
       { sessionId, prompt: [{ type: "text", text }] },
       null,
     );
     const record = isRecord(result) ? result : {};
-    return { stopReason: typeof record.stopReason === "string" ? record.stopReason : "" };
+    const stopReason = typeof record.stopReason === "string" ? record.stopReason : "";
+    const usage = parseUsage(record.usage);
+    return usage !== undefined ? { stopReason, usage } : { stopReason };
   }
 
   cancel(sessionId: string): void {
