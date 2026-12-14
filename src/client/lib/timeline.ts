@@ -16,7 +16,7 @@ export type PermissionStatus =
   | "terputus";
 
 export type TimelineItem =
-  | { kind: "user"; text: string; seq?: number; auto?: "goal" }
+  | { kind: "user"; text: string; seq?: number; auto?: "goal"; at?: number }
   | { kind: "thinking"; text: string; depth: number }
   | { kind: "text"; text: string; depth: number; streaming?: boolean }
   | {
@@ -254,6 +254,7 @@ export function reduceTimeline(
           text: event.text,
           ...(options.seq === undefined ? {} : { seq: options.seq }),
           ...(event.auto === "goal" ? { auto: "goal" as const } : {}),
+          ...(typeof event.at === "number" ? { at: event.at } : {}),
         },
       ];
 

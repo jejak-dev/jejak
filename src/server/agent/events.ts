@@ -66,8 +66,9 @@ export type AgentEvent =
   /**
    * Pesan pengguna. `auto: "goal"` menandai pesan yang dibuat otomatis oleh
    * loop Goal (bukan ketikan pengguna); pesan ini tidak bisa dimundurkan.
+   * `at` = waktu pesan masuk (ms epoch); tidak ada di event lama.
    */
-  | { type: "user_message"; text: string; auto?: "goal" }
+  | { type: "user_message"; text: string; auto?: "goal"; at?: number }
   /**
    * Perubahan satu tugas latar belakang (pesan SDK `task_started`,
    * `task_updated`, `task_notification`). `status` "running" untuk awal;

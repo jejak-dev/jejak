@@ -3112,7 +3112,7 @@ export class SessionManager {
     }
     record.queue.splice(index, 1);
     record.info.queued = record.queue.length;
-    this.append(record, { type: "user_message", text: entry.text });
+    this.append(record, { type: "user_message", text: entry.text, at: Date.now() });
     this.persistSession(record);
     this.notify(record);
   }
@@ -3638,8 +3638,8 @@ export class SessionManager {
         this.append(
           record,
           auto === undefined
-            ? { type: "user_message", text }
-            : { type: "user_message", text, auto },
+            ? { type: "user_message", text, at: Date.now() }
+            : { type: "user_message", text, auto, at: Date.now() },
         );
       }
     }

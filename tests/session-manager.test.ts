@@ -727,7 +727,11 @@ describe("SessionManager.send", () => {
     const secondTurnTextIndex = events.findIndex(
       (event) => event.type === "text" && event.text === "giliran 1",
     );
-    expect(events[userIndex]).toEqual({ type: "user_message", text: "pesan kedua" });
+    expect(events[userIndex]).toEqual({
+      type: "user_message",
+      text: "pesan kedua",
+      at: expect.any(Number),
+    });
     expect(userIndex).toBeGreaterThan(firstResultIndex);
     expect(secondTurnTextIndex).toBeGreaterThan(userIndex);
     expect(events.filter((event) => event.type === "result")).toHaveLength(2);
