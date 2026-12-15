@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Elysia } from "elysia";
@@ -7,6 +7,7 @@ import { claudeMemoryRoutes } from "../src/server/routes/claude-memory";
 import { claudeProjectEntries } from "../src/server/memory/claude-memory";
 import { authGuard } from "../src/server/auth/auth-guard";
 import { createSessionCodec } from "../src/server/auth/session-cookie";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let claudeRoot: string;
@@ -20,7 +21,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 async function writeClaudeMemory(

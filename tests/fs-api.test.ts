@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp, type CreateAppOptions } from "../src/server";
 import { createMockRunner } from "../src/server/agent";
 import type { BrowseResult } from "../src/server/files/browse";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let providersFile: string;
@@ -32,7 +33,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 type App = ReturnType<typeof createApp>;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +9,7 @@ import {
   SqliteAuditStore,
   type AuditStore,
 } from "../src/server/audit/audit-store";
+import { removeTempSync } from "./helpers/temp";
 
 const DAY = 24 * 60 * 60 * 1000;
 const stores: AuditStore[] = [];
@@ -23,7 +24,7 @@ afterEach(() => {
     }
   }
   for (const dir of dirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    removeTempSync(dir);
   }
 });
 

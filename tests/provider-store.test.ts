@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +9,7 @@ import {
   saveRegistry,
 } from "../src/server/provider-store";
 import { parseRegistry, type ProviderRegistry } from "../src/server/provider";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 
@@ -17,7 +18,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 function envHome(): Record<string, string> {

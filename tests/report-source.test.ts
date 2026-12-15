@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AuditEntry, AuditQuery } from "../src/server/audit/audit-store";
@@ -15,6 +15,7 @@ import type {
   SessionInfo,
   WorkspaceResolver,
 } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 
@@ -24,7 +25,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   clearNestedRepoCache();
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function sampleInfo(overrides: Partial<SessionInfo> = {}): SessionInfo {

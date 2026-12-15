@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -12,6 +12,7 @@ import {
   type ProviderRegistry,
 } from "../src/server/provider";
 import { loadRegistry } from "../src/server/provider-store";
+import { removeTemp } from "./helpers/temp";
 
 const WITH_FALLBACK: ProviderRegistry = {
   activeProfileId: "alpha",
@@ -101,7 +102,7 @@ describe("rute provider dan fallbackProfileId", () => {
   });
 
   afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
+    await removeTemp(dir);
   });
 
   function request(method: string, path: string, body?: unknown): Promise<Response> {

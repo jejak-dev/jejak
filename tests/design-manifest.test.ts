@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -11,6 +11,7 @@ import {
   placeNext,
   readDesign,
 } from "../src/server/design/manifest";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 
@@ -19,7 +20,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 async function writeManifest(value: unknown): Promise<void> {
@@ -235,7 +236,7 @@ describe("readDesign", () => {
       expect(result.exists).toBe(false);
       expect(result.pages).toEqual([]);
     } finally {
-      await rm(outside, { recursive: true, force: true });
+      await removeTemp(outside);
     }
   });
 
@@ -250,7 +251,7 @@ describe("readDesign", () => {
       const result = await readDesign(dir);
       expect(result.pages.map((page) => page.slug)).toEqual(["asli"]);
     } finally {
-      await rm(outside, { recursive: true, force: true });
+      await removeTemp(outside);
     }
   });
 

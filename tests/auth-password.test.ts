@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -10,6 +10,7 @@ import {
   generateAutoPassword,
   resolvePassword,
 } from "../src/server/auth/password";
+import { removeTempSync } from "./helpers/temp";
 
 function tempDir(): string {
   return mkdtempSync(join(tmpdir(), "jejak-auth-password-"));
@@ -31,7 +32,7 @@ describe("resolvePassword", () => {
       writeFileSync(file, "  bcrypt-weakness  \n");
       expect(resolvePassword({ passwordFile: file, env: {} })).toBe("bcrypt-weakness");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempSync(dir);
     }
   });
 
@@ -44,7 +45,7 @@ describe("resolvePassword", () => {
         resolvePassword({ passwordFile: file, env: { JEJAK_PASSWORD: "dari-env-1234" } }),
       ).toBe("dari-berkas-1");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempSync(dir);
     }
   });
 
@@ -70,7 +71,7 @@ describe("resolvePassword", () => {
       writeFileSync(file, "pendek");
       expect(() => resolvePassword({ passwordFile: file, env: {} })).toThrow(PasswordError);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempSync(dir);
     }
   });
 

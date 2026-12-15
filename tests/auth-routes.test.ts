@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
 import { SqliteAuditStore } from "../src/server/audit/audit-store";
+import { removeTemp } from "./helpers/temp";
 
 const PASSWORD = "sandi-uji-123";
 const HOST = { host: "127.0.0.1:3000" };
@@ -21,7 +22,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   audit.close();
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function makeApp(auth: boolean): App {

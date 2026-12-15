@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { diFolderTerkunci, skillUntukAgentEksternal } from "../src/server/acp/agy-skills";
 import { appendUntukAcp, bagianSkillAcp } from "../src/server/acp/acp-runner";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let home: string;
@@ -34,7 +35,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 describe("skillUntukAgentEksternal", () => {

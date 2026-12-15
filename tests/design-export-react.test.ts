@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { DesignError } from "../src/server/design/assemble";
 import { exportReactProject } from "../src/server/design/export";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 
@@ -105,7 +106,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 describe("exportReactProject", () => {
@@ -208,7 +209,7 @@ describe("exportReactProject", () => {
       expect(galat).toBeInstanceOf(DesignError);
       expect((galat as DesignError).status).toBe(404);
     } finally {
-      await rm(kosong, { recursive: true, force: true });
+      await removeTemp(kosong);
     }
   });
 
@@ -225,7 +226,7 @@ describe("exportReactProject", () => {
       expect(galat).toBeInstanceOf(DesignError);
       expect((galat as DesignError).status).toBe(404);
     } finally {
-      await rm(tanpaHalaman, { recursive: true, force: true });
+      await removeTemp(tanpaHalaman);
     }
   });
 });

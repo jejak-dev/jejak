@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -10,6 +10,7 @@ import {
   isValidTunnelToken,
   tunnelTokenPath,
 } from "../src/server/network/token-store";
+import { removeTemp } from "./helpers/temp";
 
 async function makeDir(): Promise<string> {
   return await mkdtemp(join(tmpdir(), "jejak-tunnel-token-"));
@@ -23,7 +24,7 @@ describe("penyimpanan token tunnel", () => {
       expect(store.has()).toBe(false);
       expect(store.get()).toBeUndefined();
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 
@@ -35,7 +36,7 @@ describe("penyimpanan token tunnel", () => {
       expect(store.has()).toBe(true);
       expect(store.get()).toBe("token-uji-abc123");
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 
@@ -48,7 +49,7 @@ describe("penyimpanan token tunnel", () => {
       const info = await stat(path);
       expect(info.mode & 0o777).toBe(0o600);
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 
@@ -61,7 +62,7 @@ describe("penyimpanan token tunnel", () => {
       expect(store.has()).toBe(false);
       expect(store.clear()).toBe(false);
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 
@@ -73,7 +74,7 @@ describe("penyimpanan token tunnel", () => {
       const store = new FileTunnelTokenStore(path);
       expect(store.has()).toBe(false);
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 
@@ -89,7 +90,7 @@ describe("penyimpanan token tunnel", () => {
       );
       expect(store.has()).toBe(false);
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 

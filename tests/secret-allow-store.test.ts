@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, realpathSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";import { tmpdir } from "node:os";
+import { mkdir, mkdtemp, readFile, stat, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   FileSecretAllowStore,
@@ -9,6 +10,7 @@ import {
   SecretAllowError,
   defaultSecretAllowStore,
 } from "../src/server/security/secret-allow-store";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let outside: string;
@@ -25,8 +27,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
-  await rm(outside, { recursive: true, force: true });
+  await removeTemp(root);
+  await removeTemp(outside);
 });
 
 function project(): string {

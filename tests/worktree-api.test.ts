@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -9,6 +9,7 @@ import { WorktreeService } from "../src/server/git/worktree-service";
 import { resolveProvider as resolveRegistryProvider } from "../src/server/provider";
 import { loadRegistry } from "../src/server/provider-store";
 import { SessionManager } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let repo: string;
@@ -43,7 +44,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 async function git(cwd: string, args: string[]): Promise<string> {
@@ -278,7 +279,7 @@ describe("rute worktree", () => {
     ).json()) as SessionBody;
     const id = created.session.id;
     await harness.manager.done(id);
-    await rm(created.session.worktree!.path, { recursive: true, force: true });
+    await removeTemp(created.session.worktree!.path);
 
     const res = await req(harness.app, "POST", `/api/sessions/${id}/worktree/restore`, {});
     expect(res.status).toBe(200);

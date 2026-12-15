@@ -8,6 +8,7 @@ import {
   CheckpointService,
   listSessionDirs,
 } from "../src/server/checkpoints/checkpoint-service";
+import { removeTemp } from "./helpers/temp";
 
 const SESSION = "s_abcdef12";
 
@@ -24,9 +25,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
-  await rm(work, { recursive: true, force: true });
-  await rm(outside, { recursive: true, force: true });
+  await removeTemp(root);
+  await removeTemp(work);
+  await removeTemp(outside);
 });
 
 async function write(rel: string, body: string): Promise<void> {
@@ -171,7 +172,7 @@ test("rewind memulihkan, membuat ulang, dan menghapus berkas", async () => {
 test("berkas dihapus di subfolder dibuat ulang termasuk foldernya", async () => {
   await write("sub/dalam/berkas.txt", "isi\n");
   const point = await createTurn(1);
-  await rm(join(work, "sub"), { recursive: true, force: true });
+  await removeTemp(join(work, "sub"));
 
   const result = await service.rewind(SESSION, work, point.id);
   expect(result.recreated).toBe(1);
@@ -399,7 +400,7 @@ test("rewind tidak menghapus berkas di luar workTree lewat induk symlink dan men
   await writeFile(join(work, "link", "x"), "dalam\n");
   const point = await createTurn(1);
 
-  await rm(join(work, "link"), { recursive: true, force: true });
+  await removeTemp(join(work, "link"));
   await writeFile(join(outside, "x"), "luar\n");
   await symlink(outside, join(work, "link"));
 

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEVICES, GAP, MAX_PAGES } from "../src/server/design/manifest";
 import { DesignWriteError, createVariant, saveLayout } from "../src/server/design/write";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let outside: string;
@@ -14,8 +15,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-  await rm(outside, { recursive: true, force: true });
+  await removeTemp(dir);
+  await removeTemp(outside);
 });
 
 const HTML = "<!doctype html><html><body><h1>Beranda</h1></body></html>";

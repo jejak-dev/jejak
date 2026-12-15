@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,6 +8,7 @@ import {
   isOlderCli,
   readSdkMinimumCli,
 } from "../src/server/sdk/cli-requirement";
+import { removeTemp } from "./helpers/temp";
 
 const TOO_OLD_MESSAGE =
   "This Claude Code (version 2.1.294) is too old to read MCP servers over stdin, " +
@@ -20,7 +21,7 @@ let dir: string | undefined;
 
 afterEach(async () => {
   if (dir !== undefined) {
-    await rm(dir, { recursive: true, force: true });
+    await removeTemp(dir);
     dir = undefined;
   }
 });

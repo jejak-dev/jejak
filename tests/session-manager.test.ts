@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, AgentRunner } from "../src/server/agent";
@@ -13,6 +13,7 @@ import {
   type SessionStatus,
 } from "../src/server/sessions/session-manager";
 import { SqliteSessionStore, type SessionStore } from "../src/server/sessions/session-store";
+import { removeTemp } from "./helpers/temp";
 
 const API_KEY = "sk-rahasia-123";
 
@@ -23,7 +24,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function provider(selection: ProviderSelection): ResolvedProvider {
@@ -1019,7 +1020,7 @@ describe("SessionManager + workspace", () => {
     expect(info.workspaceId).toBe("ws-1");
     expect(info.workspaceName).toBe("Kantor");
     await mgr.done(info.id);
-    await rm(root, { recursive: true, force: true });
+    await removeTemp(root);
   });
 
   test("cwd repo kedua diterima, cwd di luar workspace ditolak", async () => {
@@ -1036,8 +1037,8 @@ describe("SessionManager + workspace", () => {
       createOk(mgr, { cwd: outside, workspaceId: "ws-1" }),
     ).rejects.toMatchObject({ code: "tidak-valid", message: "cwd bukan salah satu repo workspace." });
 
-    await rm(root, { recursive: true, force: true });
-    await rm(outside, { recursive: true, force: true });
+    await removeTemp(root);
+    await removeTemp(outside);
   });
 
   test("workspaceId tak ada, tipe salah, atau tanpa resolver ditolak", async () => {
@@ -1056,7 +1057,7 @@ describe("SessionManager + workspace", () => {
       code: "tidak-valid",
       message: "Workspace tidak ditemukan.",
     });
-    await rm(root, { recursive: true, force: true });
+    await removeTemp(root);
   });
 
   test("repo utama missing ditolak", async () => {
@@ -1069,7 +1070,7 @@ describe("SessionManager + workspace", () => {
     await expect(mgr.create({ prompt: "halo", cwd: "", workspaceId: "ws-1" })).rejects.toMatchObject({
       code: "tidak-valid",
     });
-    await rm(root, { recursive: true, force: true });
+    await removeTemp(root);
   });
 
   test("tanpa workspaceId cwd tetap wajib", async () => {
@@ -1111,7 +1112,7 @@ describe("SessionManager + workspace", () => {
     expect(warn.mock.calls).toHaveLength(1);
     warn.mockRestore();
 
-    await rm(root, { recursive: true, force: true });
+    await removeTemp(root);
   });
 
   test("additionalDirectories tanpa cwd, tanpa repo missing, dan maksimal 20", async () => {
@@ -1139,7 +1140,7 @@ describe("SessionManager + workspace", () => {
     expect(workspace.additionalDirectories).not.toContain(hidden);
     expect(workspace.repos).toHaveLength(26);
 
-    await rm(root, { recursive: true, force: true });
+    await removeTemp(root);
   });
 
   test("info workspace bertahan lewat store", async () => {
@@ -1748,7 +1749,7 @@ describe("SessionManager + memory + workspace", () => {
     expect(opened[0]?.workspaceId).toBe("ws-1");
     expect(opened[0]?.sessionId).toBe(info.id);
 
-    await rm(root, { recursive: true, force: true });
+    await removeTemp(root);
   });
 
   test("sesi tanpa workspace tidak mengirim workspaceId ke bridge", async () => {
@@ -2505,7 +2506,7 @@ describe("saran prompt", () => {
 
     const events = store.loadEvents(info.id);
     expect(events.some((item) => item.event.type === "suggestion")).toBe(false);
-    await rm(dirSesi, { recursive: true, force: true });
+    await removeTemp(dirSesi);
   });
 });
 

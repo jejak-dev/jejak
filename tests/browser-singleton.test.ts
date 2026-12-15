@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,7 @@ import {
   type ReadCommandLine,
 } from "../src/server/browser/browser-manager";
 import type { CdpConnection } from "../src/server/browser/cdp-client";
+import { removeTempSync } from "./helpers/temp";
 
 /** Koneksi CDP palsu: cukup untuk attaching tab. */
 class KoneksiPalsu implements CdpConnection {
@@ -96,7 +97,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  rmSync(dir, { recursive: true, force: true });
+  removeTempSync(dir);
 });
 
 /** Folder profil browser Jejak di dalam folder sementara. */

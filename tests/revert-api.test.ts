@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,7 @@ import type { AgentRunner } from "../src/server/agent";
 import { resolveProvider as resolveRegistryProvider } from "../src/server/provider";
 import { loadRegistry } from "../src/server/provider-store";
 import { SessionManager } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let undoDir: string;
@@ -40,9 +41,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-  await rm(undoDir, { recursive: true, force: true });
-  await rm(outside, { recursive: true, force: true });
+  await removeTemp(dir);
+  await removeTemp(undoDir);
+  await removeTemp(outside);
 });
 
 function completedRunner(): AgentRunner {

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createSdkRunner, type SdkModule, type SdkQuery } from "../src/server/agent/sdk-runner";
 import { agentsMdNote } from "../src/server/claude-config/agents-md";
 import { MAX_INSTRUCTIONS_BYTES } from "../src/server/claude-config/instructions";
+import { removeTempSync } from "./helpers/temp";
 
 let dir: string;
 
@@ -13,7 +14,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  rmSync(dir, { recursive: true, force: true });
+  removeTempSync(dir);
 });
 
 test("AGENTS.md dimuat bila CLAUDE.md tidak ada", () => {

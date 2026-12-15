@@ -9,6 +9,7 @@ import {
   readPackageScripts,
   scriptId,
 } from "../src/server/runner/package-scripts";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 
@@ -17,7 +18,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 async function tulisPackage(data: unknown): Promise<void> {

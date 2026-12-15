@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { DATA_VERSION_FILE } from "../src/server/data-version";
 import { VERSION } from "../src/shared/version";
+import { removeTemp } from "./helpers/temp";
 
 const CLI = join(process.cwd(), "src/cli/index.ts");
 
@@ -15,7 +16,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(home, { recursive: true, force: true });
+  await removeTemp(home);
 });
 
 /** Versi yang pasti lebih tua dari versi aplikasi berjalan (juga bila itu pra-rilis). */

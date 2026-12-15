@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getChanges, parseUnifiedDiff, runGit, type ChangedFile } from "../src/server/files/changes";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 
@@ -12,7 +13,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 async function git(cwd: string, args: string[]): Promise<string> {
@@ -310,14 +311,14 @@ describe("getChanges", () => {
     expect(elapsed).toBeLessThan(8000);
     expect(changes.isRepo).toBe(true);
     expect(changes.truncated).toBe(true);
-    await rm(fakeDir, { recursive: true, force: true });
+    await removeTemp(fakeDir);
   }, 15_000);
 
   test("git tidak ada menghasilkan isRepo false", async () => {
     const empty = await mkdtemp(join(tmpdir(), "jejak-changes-nogit-"));
     const changes = await getChanges(dir, { env: { PATH: empty } });
     expect(changes).toEqual({ isRepo: false, files: [], truncated: false });
-    await rm(empty, { recursive: true, force: true });
+    await removeTemp(empty);
   });
 });
 
@@ -437,7 +438,7 @@ describe("runGit stderr dan allowHooks", () => {
     }, 64 * 1024);
     expect(result.code).toBe(1);
     expect(result.stderr.length).toBe(8 * 1024);
-    await rm(fakeDir, { recursive: true, force: true });
+    await removeTemp(fakeDir);
   }, 15_000);
 
   test("hook dimatikan secara default dan berjalan saat allowHooks", async () => {

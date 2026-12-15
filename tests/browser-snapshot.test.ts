@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BrowserError } from "../src/server/browser/browser-error";
@@ -9,6 +9,7 @@ import {
   SNAPSHOT_SCRIPT,
 } from "../src/server/browser/browser-manager";
 import { KoneksiPalsu } from "./browser-fake-cdp";
+import { removeTemp } from "./helpers/temp";
 
 /** Proses Chrome palsu: bisa dibunuh seketika. */
 function prosesPalsu(): BrowserProcess {
@@ -32,7 +33,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 interface Setup {

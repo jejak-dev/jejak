@@ -16,6 +16,7 @@ import {
 import { installFromTarball } from "../src/server/sdk/sdk-store";
 import { computeIntegrity } from "../src/server/sdk/tarball";
 import { buildTar, gzipOf, packageEntries } from "./helpers/tar-builder";
+import { removeTemp } from "./helpers/temp";
 
 const NAMA_SDK = "@anthropic-ai/claude-agent-sdk";
 const VERSI = "0.3.323";
@@ -30,7 +31,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 /** Pasang SDK terkelola untuk satu versi. */

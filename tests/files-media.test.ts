@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
 import { createMockRunner } from "../src/server/agent";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let outside: string;
@@ -14,8 +15,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-  await rm(outside, { recursive: true, force: true });
+  await removeTemp(dir);
+  await removeTemp(outside);
 });
 
 type App = ReturnType<typeof createApp>;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -9,6 +9,7 @@ import type {
   PluginCommandResult,
   PluginInstaller,
 } from "../src/server/claude-config/plugin-installer";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let home: string;
@@ -48,7 +49,7 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const store of audits) store.close();
   audits = [];
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 type App = ReturnType<typeof createApp>;

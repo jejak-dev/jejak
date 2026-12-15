@@ -11,6 +11,7 @@ import {
   type SequencedEvent,
   type SessionManagerOptions,
 } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 const PROVIDER: ResolvedProvider = { profileId: "lokal", apiKey: "kunci", model: "model-uji" };
 const SECRET = "rahasia-env-panjang";
@@ -26,7 +27,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 function manager(runner: AgentRunner, extra: Partial<SessionManagerOptions> = {}): SessionManager {

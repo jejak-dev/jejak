@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp, type CreateAppOptions } from "../src/server";
@@ -16,6 +16,7 @@ import { loadRegistry } from "../src/server/provider-store";
 import { FileSandboxStore } from "../src/server/sandbox/sandbox-config";
 import { SessionManager } from "../src/server/sessions/session-manager";
 import { WorkspaceService } from "../src/server/workspaces/workspace-service";
+import { removeTemp } from "./helpers/temp";
 
 const ENV_SENTINEL = "rahasia-env-jangan-bocor";
 const HEADER_SENTINEL = "rahasia-header-jangan-bocor";
@@ -60,7 +61,7 @@ afterEach(async () => {
   auditStores = [];
   for (const closer of closers) closer.close();
   closers = [];
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 type App = ReturnType<typeof createApp>;

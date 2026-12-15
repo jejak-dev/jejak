@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -9,6 +9,7 @@ import { SqliteAuditStore, type AuditEntry, type AuditStore } from "../src/serve
 import type { ResolvedProvider } from "../src/server/provider";
 import { FileCommandEnvStore } from "../src/server/security/command-env-store";
 import { SessionManager } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 const PROVIDER: ResolvedProvider = { profileId: "lokal", apiKey: "kunci", model: "model-uji" };
 
@@ -26,7 +27,7 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const store of audits) store.close();
   audits = [];
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 type App = ReturnType<typeof createApp>;

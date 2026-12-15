@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -12,6 +12,7 @@ import {
   networkStorePath,
   parseNetworkSettings,
 } from "../src/server/network/network-store";
+import { removeTemp } from "./helpers/temp";
 
 async function makeDir(): Promise<string> {
   return await mkdtemp(join(tmpdir(), "jejak-network-store-"));
@@ -29,7 +30,7 @@ describe("penyimpanan pengaturan jaringan", () => {
         tunnelEnabled: false,
       });
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 
@@ -41,7 +42,7 @@ describe("penyimpanan pengaturan jaringan", () => {
       store.save({ version: 1, enabled: true, port: 5000, tunnelEnabled: false });
       expect(store.load()).toEqual({ version: 1, enabled: true, port: 5000, tunnelEnabled: false });
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 
@@ -53,7 +54,7 @@ describe("penyimpanan pengaturan jaringan", () => {
       const store = new FileNetworkStore(path);
       expect(store.load()).toEqual(defaultNetworkSettings());
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 
@@ -69,7 +70,7 @@ describe("penyimpanan pengaturan jaringan", () => {
       const store = new FileNetworkStore(path);
       expect(store.load()).toEqual(defaultNetworkSettings());
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 
@@ -82,7 +83,7 @@ describe("penyimpanan pengaturan jaringan", () => {
       const info = await stat(path);
       expect(info.mode & 0o777).toBe(0o600);
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 

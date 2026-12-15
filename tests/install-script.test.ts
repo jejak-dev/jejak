@@ -7,9 +7,10 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeTemp } from "./helpers/temp";
 
 const SKRIP = join(import.meta.dir, "..", "install.sh");
 
@@ -112,7 +113,7 @@ describe.skipIf(process.platform !== "darwin")("install.sh", () => {
       // Data Jejak tak boleh dibuat atau diubah oleh pemasang.
       expect(await Bun.file(join(home, ".jejak")).exists()).toBe(false);
     } finally {
-      await rm(akar, { recursive: true, force: true });
+      await removeTemp(akar);
     }
   });
 
@@ -141,7 +142,7 @@ describe.skipIf(process.platform !== "darwin")("install.sh", () => {
       expect(hasil.kode).toBe(0);
       expect(await readFile(biner, "utf8")).toBe("versi-baru\n");
     } finally {
-      await rm(akar, { recursive: true, force: true });
+      await removeTemp(akar);
     }
   });
 
@@ -164,7 +165,7 @@ describe.skipIf(process.platform !== "darwin")("install.sh", () => {
       expect(hasil.kode).toBe(0);
       expect(hasil.keluar).toContain("1.2.3");
     } finally {
-      await rm(akar, { recursive: true, force: true });
+      await removeTemp(akar);
     }
   });
 
@@ -184,7 +185,7 @@ describe.skipIf(process.platform !== "darwin")("install.sh", () => {
         await Bun.file(join(tujuan, "Jejak.app", "Contents", "MacOS", "jejak")).exists(),
       ).toBe(false);
     } finally {
-      await rm(akar, { recursive: true, force: true });
+      await removeTemp(akar);
     }
   });
 
@@ -221,7 +222,7 @@ describe.skipIf(process.platform !== "darwin")("install.sh", () => {
       expect(await Bun.file(join(home, ".jejak", "data.json")).exists()).toBe(true);
       expect(hasil.keluar).toContain("tidak dihapus");
     } finally {
-      await rm(akar, { recursive: true, force: true });
+      await removeTemp(akar);
     }
   });
 
@@ -244,7 +245,7 @@ describe.skipIf(process.platform !== "darwin")("install.sh", () => {
       expect(hasil.kode).not.toBe(0);
       expect(await Bun.file(join(home, ".jejak", "data.json")).exists()).toBe(true);
     } finally {
-      await rm(akar, { recursive: true, force: true });
+      await removeTemp(akar);
     }
   });
 

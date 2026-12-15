@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -15,6 +15,7 @@ import { installFromTarball } from "../src/server/sdk/sdk-store";
 import { computeIntegrity } from "../src/server/sdk/tarball";
 import { VERSION } from "../src/shared/version";
 import { buildTar, gzipOf, packageEntries } from "./helpers/tar-builder";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let providersFile: string;
@@ -27,7 +28,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 /** CLI `claude` selalu dianggap tidak ada; membuat tes lama deterministik. */
@@ -832,7 +833,7 @@ test("sdk terkelola terpasang berstatus ok dengan versi dan sebelumnya", async (
 test("sdk terkelola rusak memberi peringatan pasang ulang", async () => {
   const sdkDir = join(root, "sdk-rusak");
   await pasangSdk(sdkDir, "1.0.0");
-  await rm(join(sdkDir, "1.0.0"), { recursive: true, force: true });
+  await removeTemp(join(sdkDir, "1.0.0"));
 
   const checks = await collect({
     env: { JEJAK_HOME: homeDir },

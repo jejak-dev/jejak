@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
 import { SqliteAuditStore, type AuditEntry, type AuditStore } from "../src/server/audit/audit-store";
 import { DEFAULT_ALLOWED_DOMAINS } from "../src/server/sandbox/build-options";
 import { FileSandboxStore } from "../src/server/sandbox/sandbox-config";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 const audits: AuditStore[] = [];
@@ -16,7 +17,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   for (const store of audits.splice(0)) store.close();
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 type App = ReturnType<typeof createApp>;

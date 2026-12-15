@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentRunner } from "../src/server/agent";
 import type { MemoryBridge } from "../src/server/memory/memory-bridge";
 import type { ProviderSelection, ResolvedProvider } from "../src/server/provider";
 import { SessionManager, type HarnessRunner } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 
@@ -14,7 +15,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 async function tungguSelesai(mgr: SessionManager, id: string): Promise<void> {

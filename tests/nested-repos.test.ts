@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -11,6 +11,7 @@ import {
   clearNestedRepoCache,
   detectNestedRepos,
 } from "../src/server/files/nested-repos";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let outside: string;
@@ -23,8 +24,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   clearNestedRepoCache();
-  await rm(root, { recursive: true, force: true });
-  await rm(outside, { recursive: true, force: true });
+  await removeTemp(root);
+  await removeTemp(outside);
 });
 
 async function makeFakeRepo(dir: string, gitKind: "dir" | "file" = "dir"): Promise<string> {

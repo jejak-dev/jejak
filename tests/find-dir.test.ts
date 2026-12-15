@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BrowseError } from "../src/server/files/browse";
 import { findDirs } from "../src/server/files/find-dir";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let home: string;
@@ -14,8 +15,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
-  await rm(home, { recursive: true, force: true });
+  await removeTemp(root);
+  await removeTemp(home);
 });
 
 async function expectBrowseError(promise: Promise<unknown>, status: 400 | 404, message: string) {

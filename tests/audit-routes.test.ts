@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp, type CreateAppOptions } from "../src/server";
 import { createMockRunner } from "../src/server/agent";
 import { SqliteAuditStore, type AuditStore } from "../src/server/audit/audit-store";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let providersFile: string;
@@ -35,7 +36,7 @@ beforeEach(async () => {
 afterEach(async () => {
   store?.close();
   store = undefined;
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function makeApp(options: Partial<CreateAppOptions> = {}) {

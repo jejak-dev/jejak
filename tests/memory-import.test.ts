@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MemoryService } from "../src/server/memory/memory-service";
 import { FileMemoryStore } from "../src/server/memory/memory-store";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let project: string;
@@ -21,7 +22,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   store.close();
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 const FENCE = "```";

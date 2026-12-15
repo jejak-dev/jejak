@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -8,6 +8,7 @@ import { createMockRunner, type AgentRunner } from "../src/server/agent";
 import { SessionManager } from "../src/server/sessions/session-manager";
 import { SqliteSessionStore } from "../src/server/sessions/session-store";
 import { WorkspaceService } from "../src/server/workspaces/workspace-service";
+import { removeTemp } from "./helpers/temp";
 
 const ENV = { MOCK: "true" };
 const KEY = "sk-rahasia-123";
@@ -38,7 +39,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 type App = ReturnType<typeof createApp>;
@@ -386,7 +387,7 @@ describe("POST /api/sessions dengan workspace", () => {
     expect(first?.text).toBe("Workspace Kantor: 2 repo.");
     expect(events.some((event) => event.type === "result")).toBe(true);
 
-    await rm(root, { recursive: true, force: true });
+    await removeTemp(root);
   });
 
   test("cwd di luar workspace dan workspaceId tak dikenal ditolak 400", async () => {
@@ -412,8 +413,8 @@ describe("POST /api/sessions dengan workspace", () => {
     });
     expect(typedRes.status).toBe(400);
 
-    await rm(root, { recursive: true, force: true });
-    await rm(outside, { recursive: true, force: true });
+    await removeTemp(root);
+    await removeTemp(outside);
   });
 
   test("cwd repo kedua diterima", async () => {
@@ -424,7 +425,7 @@ describe("POST /api/sessions dengan workspace", () => {
     expect(res.status).toBe(201);
     const data = (await res.json()) as { session: { cwd: string } };
     expect(data.session.cwd).toBe(join(root, "web"));
-    await rm(root, { recursive: true, force: true });
+    await removeTemp(root);
   });
 });
 

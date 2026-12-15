@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MemoryService } from "../src/server/memory/memory-service";
@@ -9,6 +9,7 @@ import {
   MemoryTools,
   projectKeyFor,
 } from "../src/server/memory/memory-tools";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let store: FileMemoryStore;
@@ -22,7 +23,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   store.close();
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function ctx(overrides: { sessionId?: string; projectKey?: string; cwd?: string } = {}) {

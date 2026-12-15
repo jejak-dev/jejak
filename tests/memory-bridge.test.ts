@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, AgentRunner, RunInput } from "../src/server/agent/events";
@@ -11,6 +11,7 @@ import { FileMemoryStore } from "../src/server/memory/memory-store";
 import type { ProviderSelection, ResolvedProvider } from "../src/server/provider";
 import { SessionManager } from "../src/server/sessions/session-manager";
 import type { WorkspaceToolView } from "../src/server/workspaces/workspace-tools";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let store: FileMemoryStore;
@@ -24,7 +25,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   store.close();
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function provider(selection: ProviderSelection): ResolvedProvider {

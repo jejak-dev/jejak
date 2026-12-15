@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp, type CreateAppOptions } from "../src/server";
@@ -8,6 +8,7 @@ import { resolveProvider as resolveRegistryProvider } from "../src/server/provid
 import { loadRegistry } from "../src/server/provider-store";
 import { SessionManager } from "../src/server/sessions/session-manager";
 import { WorkspaceService } from "../src/server/workspaces/workspace-service";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let dir: string;
@@ -46,7 +47,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 async function git(cwd: string, args: string[]): Promise<string> {

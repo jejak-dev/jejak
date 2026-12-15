@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -10,6 +10,7 @@ import {
   stageSidecar,
   tripleForBuildTarget,
 } from "../scripts/stage-sidecar";
+import { removeTemp } from "./helpers/temp";
 
 describe("tripleForBuildTarget", () => {
   test("memetakan target build ke triple Rust", () => {
@@ -110,7 +111,7 @@ describe("stageSidecar", () => {
       const mode = (await stat(tujuan)).mode & 0o777;
       expect(mode).toBe(0o755);
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 
@@ -123,7 +124,7 @@ describe("stageSidecar", () => {
       });
       await expect(promise).rejects.toThrow(/belum dibangun/);
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 

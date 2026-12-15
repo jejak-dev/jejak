@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
 import { SqliteAuditStore } from "../src/server/audit/audit-store";
 import { checkSecretAccess } from "../src/server/security/secret-paths";
 import { TerminalError, TerminalManager, scrubEnv } from "../src/server/terminal/terminal-manager";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let manager: TerminalManager | undefined;
@@ -17,7 +18,7 @@ beforeEach(async () => {
 afterEach(async () => {
   manager?.closeAll();
   manager = undefined;
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function newManager(options: ConstructorParameters<typeof TerminalManager>[0] = {}): TerminalManager {

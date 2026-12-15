@@ -15,6 +15,7 @@ import {
 } from "../src/server/sdk/sdk-store";
 import { TarballError, computeIntegrity } from "../src/server/sdk/tarball";
 import { buildTar, gzipOf, packageEntries } from "./helpers/tar-builder";
+import { removeTemp } from "./helpers/temp";
 
 const NAMA = "@anthropic-ai/claude-agent-sdk";
 
@@ -27,7 +28,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function tarball(versi: string): Uint8Array {
@@ -195,7 +196,7 @@ describe("rollback", () => {
   test("gagal bila folder versi sebelumnya hilang", async () => {
     await pasang("1.0.0");
     await pasang("2.0.0");
-    await rm(join(root, "1.0.0"), { recursive: true, force: true });
+    await removeTemp(join(root, "1.0.0"));
 
     const error = await grabError(() => rollback(root));
     expect(error).toBeInstanceOf(SdkStoreError);

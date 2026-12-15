@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -12,6 +12,7 @@ import {
   isStoreVerifier,
 } from "../src/server/auth/password-store";
 import { MIN_PASSWORD_LENGTH } from "../src/server/auth/password";
+import { removeTemp } from "./helpers/temp";
 
 const SANDI = "sandi-uji-123";
 
@@ -26,7 +27,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 describe("penyimpanan sandi", () => {

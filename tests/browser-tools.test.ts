@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteAuditStore } from "../src/server/audit/audit-store";
@@ -21,6 +21,7 @@ import {
   WEB_CONTENT_HEADER,
 } from "../src/server/browser/browser-tools";
 import { KoneksiPalsu } from "./browser-fake-cdp";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 
@@ -29,7 +30,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 /** Proses Chrome palsu: tak pernah keluar sendiri. */

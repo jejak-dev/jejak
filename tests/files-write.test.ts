@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
 import type { AgentRunner } from "../src/server/agent";
 import { saveTextFile, WriteError } from "../src/server/files/write";
 import { WorkspaceService } from "../src/server/workspaces/workspace-service";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let outside: string;
@@ -41,9 +42,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-  await rm(outside, { recursive: true, force: true });
-  await rm(home, { recursive: true, force: true });
+  await removeTemp(dir);
+  await removeTemp(outside);
+  await removeTemp(home);
 });
 
 type App = ReturnType<typeof createApp>;

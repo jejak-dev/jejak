@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Elysia } from "elysia";
@@ -16,6 +16,7 @@ import { authGuard } from "../src/server/auth/auth-guard";
 import { createSessionCodec } from "../src/server/auth/session-cookie";
 import { SqliteAuditStore } from "../src/server/audit/audit-store";
 import type { Memory } from "../src/server/memory/memory-files";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let claudeRoot: string;
@@ -31,7 +32,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 const ID_A = "11111111-1111-4111-8111-111111111111";

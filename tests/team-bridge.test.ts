@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMemoryBridge, type MemoryBridge } from "../src/server/memory/memory-bridge";
@@ -10,6 +10,7 @@ import {
   type TeamChildView,
   type TeamPort,
 } from "../src/server/team/team-tools";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let store: FileMemoryStore;
@@ -23,7 +24,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   store.close();
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 /** Port yang hanya mengizinkan sesi bernama `induk`. */

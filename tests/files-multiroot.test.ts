@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,6 +18,7 @@ import type {
   WorkspaceResolverView,
 } from "../src/server/sessions/session-manager";
 import { WorkspaceService } from "../src/server/workspaces/workspace-service";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let home: string;
@@ -58,9 +59,9 @@ beforeEach(async () => {
 
 afterEach(async () => {
   clearNestedRepoCache();
-  await rm(root, { recursive: true, force: true });
-  await rm(outside, { recursive: true, force: true });
-  await rm(undoDir, { recursive: true, force: true });
+  await removeTemp(root);
+  await removeTemp(outside);
+  await removeTemp(undoDir);
 });
 
 async function git(cwd: string, args: string[]): Promise<string> {
@@ -402,7 +403,7 @@ describe("API berkas dengan repo kedua", () => {
     );
     expect(missing.status).toBe(200);
 
-    await rm(repoB, { recursive: true, force: true });
+    await removeTemp(repoB);
     const gone = await req(harness.app, "GET", `/api/sessions/${sessionWith}/files?repo=web`);
     expect(gone.status).toBe(400);
     expect(((await gone.json()) as { error: string }).error).toBe(
@@ -606,7 +607,7 @@ describe("workspaceRepos pada GET /api/sessions/:id", () => {
       { name: "web", primary: false, missing: false },
     ]);
 
-    await rm(repoB, { recursive: true, force: true });
+    await removeTemp(repoB);
     const after = await req(harness.app, "GET", `/api/sessions/${id}`);
     const afterBody = (await after.json()) as {
       session: { workspaceRepos?: Array<{ name: string; primary: boolean; missing: boolean }> };
@@ -630,7 +631,7 @@ describe("workspaceRepos pada GET /api/sessions/:id", () => {
     expect(((await detail.json()) as { session: { workspaceRepos?: unknown } }).session.workspaceRepos)
       .toBeDefined();
 
-    await rm(join(home, "workspaces"), { recursive: true, force: true });
+    await removeTemp(join(home, "workspaces"));
     const gone = await req(harness.app, "GET", `/api/sessions/${id}`);
     expect(gone.status).toBe(200);
     expect("workspaceRepos" in ((await gone.json()) as { session: object }).session).toBe(false);

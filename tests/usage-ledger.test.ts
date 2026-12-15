@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,6 +8,7 @@ import {
   usagePath,
   type UsageLedger,
 } from "../src/server/budget/usage-ledger";
+import { removeTempSync } from "./helpers/temp";
 
 const stores: UsageLedger[] = [];
 const dirs: string[] = [];
@@ -21,7 +22,7 @@ afterEach(() => {
     }
   }
   for (const dir of dirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    removeTempSync(dir);
   }
 });
 

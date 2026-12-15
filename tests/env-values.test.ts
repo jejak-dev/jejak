@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadEnvValuesFromDir } from "../src/server/security/env-values";
+import { removeTempSync } from "./helpers/temp";
 
 let dir: string;
 
@@ -11,7 +12,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  rmSync(dir, { recursive: true, force: true });
+  removeTempSync(dir);
 });
 
 describe("loadEnvValuesFromDir", () => {
@@ -43,7 +44,7 @@ describe("loadEnvValuesFromDir", () => {
       symlinkSync(join(outside, ".env"), join(dir, ".env"));
       expect(loadEnvValuesFromDir(dir)).not.toContain("luar12345xyz");
     } finally {
-      rmSync(outside, { recursive: true, force: true });
+      removeTempSync(outside);
     }
   });
 

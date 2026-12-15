@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, AgentRunner } from "../src/server/agent";
@@ -10,6 +10,7 @@ import {
   type SessionManagerOptions,
 } from "../src/server/sessions/session-manager";
 import { SqliteSessionStore } from "../src/server/sessions/session-store";
+import { removeTemp } from "./helpers/temp";
 
 const API_KEY = "sk-rahasia-123";
 
@@ -20,7 +21,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function provider(selection: ProviderSelection): ResolvedProvider {

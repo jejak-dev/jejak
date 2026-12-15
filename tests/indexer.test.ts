@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -12,6 +12,7 @@ import {
   type GitProviderProfile,
 } from "../src/server/gitprovider/provider-store";
 import { IndexerError, RepoIndexer, repoKey } from "../src/server/indexer/repo-indexer";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let projects: string;
@@ -48,7 +49,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 const LOCAL = (): GitProviderProfile => ({ id: "lokal", name: "Lokal", kind: "local", root: projects });

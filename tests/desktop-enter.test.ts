@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
 import { DESKTOP_ENTER_PATH } from "../src/server/desktop";
+import { removeTemp } from "./helpers/temp";
 
 const TOKEN = "token-desktop-uji-abcdefghijklmnop";
 const INTERNAL_PASSWORD = "sandi-internal-acak-yang-tak-ditebak";
@@ -20,7 +21,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function makeApp(options: { desktop?: boolean } = {}): App {

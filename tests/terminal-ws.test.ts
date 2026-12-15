@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TerminalManager } from "../src/server/terminal/terminal-manager";
@@ -8,6 +8,7 @@ import {
   maybeUpgradeTerminal,
   terminalWebsocket,
 } from "../src/server/terminal/terminal-ws";
+import { removeTemp } from "./helpers/temp";
 
 interface Client {
   ws: WebSocket;
@@ -52,7 +53,7 @@ afterEach(async () => {
   clients.length = 0;
   manager.closeAll();
   server.stop(true);
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 async function waitFor(predicate: () => boolean, ms = 5000): Promise<void> {

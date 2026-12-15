@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CdpClient } from "../src/server/browser/cdp-client";
 import { locateChrome } from "../src/server/browser/chrome-locator";
 import { BrowserManager, type BrowserFrame } from "../src/server/browser/browser-manager";
+import { removeTemp } from "./helpers/temp";
 
 /** Chrome yang dipakai uji integrasi (hanya bila diizinkan lewat env). */
 const chrome = locateChrome(process.env, process.platform, existsSync);
@@ -219,7 +220,7 @@ describe("integrasi browser (Chrome nyata)", () => {
         cdp?.tutup();
         await manager.close();
         server.stop();
-        await rm(dir, { recursive: true, force: true });
+        await removeTemp(dir);
       }
     },
   );
@@ -278,7 +279,7 @@ describe("integrasi browser (Chrome nyata)", () => {
         cdp?.tutup();
         await manager.close();
         server.stop();
-        await rm(dir, { recursive: true, force: true });
+        await removeTemp(dir);
       }
     },
   );
@@ -319,7 +320,7 @@ describe("integrasi browser (Chrome nyata)", () => {
       } finally {
         await manager.close();
         server.stop();
-        await rm(dir, { recursive: true, force: true });
+        await removeTemp(dir);
       }
     },
   );
@@ -359,7 +360,7 @@ describe("integrasi browser (Chrome nyata)", () => {
           cdp?.tutup();
           await manager.close();
           server.stop();
-          await rm(dir, { recursive: true, force: true });
+          await removeTemp(dir);
         }
       }
     },

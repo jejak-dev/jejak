@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -9,6 +9,7 @@ import { FileMemoryStore } from "../src/server/memory/memory-store";
 import { QuestionError, QuestionService, OPEN_LIMIT } from "../src/server/questions/question-service";
 import { FileQuestionStore, parseQuestion } from "../src/server/questions/question-store";
 import { QUESTION_ASK_BUDGET, QuestionTools } from "../src/server/questions/question-tools";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let memStore: FileMemoryStore;
@@ -22,7 +23,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   memStore.close();
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function service(now = () => new Date("2026-11-10T08:00:00Z")) {

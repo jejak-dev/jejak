@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assemblePage } from "../src/server/design/assemble";
 import { ANTISLOP_SKILL_MD } from "../src/server/design/antislop-skill";
 import { MAX_PAGES, readDesign } from "../src/server/design/manifest";
 import { DesignWriteError, initDesign, saveLayout } from "../src/server/design/write";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let outside: string;
@@ -16,8 +17,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-  await rm(outside, { recursive: true, force: true });
+  await removeTemp(dir);
+  await removeTemp(outside);
 });
 
 async function writeManifest(value: unknown): Promise<void> {
@@ -252,7 +253,7 @@ describe("initDesign dan skill design-antislop", () => {
   test("init kedua tidak menimpa skill yang diubah pengguna", async () => {
     await initDesign(dir);
     await writeFile(skillPath(dir), "isi oleh pengguna\n", "utf8");
-    await rm(join(dir, "design"), { recursive: true, force: true });
+    await removeTemp(join(dir, "design"));
 
     const result = await initDesign(dir);
     expect(result.created).not.toContain(SKILL_RELATIVE);

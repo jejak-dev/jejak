@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, AgentRunner, RunInput } from "../src/server/agent";
@@ -8,6 +8,7 @@ import type { WorktreeService } from "../src/server/git/worktree-service";
 import type { ResolvedProvider } from "../src/server/provider";
 import { FileSecretAllowStore } from "../src/server/security/secret-allow-store";
 import { SessionManager, type SessionManagerOptions } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 const PROVIDER: ResolvedProvider = { profileId: "lokal", apiKey: "kunci", model: "model-uji" };
 
@@ -31,7 +32,7 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const store of audits) store.close();
   audits = [];
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 function auditStore(): SqliteAuditStore {

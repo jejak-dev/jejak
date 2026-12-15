@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, AgentRunner } from "../src/server/agent";
 import type { ResolvedProvider } from "../src/server/provider";
 import { SessionManager } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 const PROVIDER: ResolvedProvider = { profileId: "lokal", apiKey: "sk-uji-1", model: "model-uji" };
 let dir: string;
@@ -13,7 +14,7 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "jejak-stream-"));
 });
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function runnerOf(events: AgentEvent[]): AgentRunner {

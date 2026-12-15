@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -21,6 +21,7 @@ import {
   type SessionInfo,
   type SessionStatus,
 } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 const HOME = "/rumah/uji";
 const GRACE = 1500;
@@ -39,7 +40,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 function waitAbort(signal: AbortSignal | undefined): Promise<void> {

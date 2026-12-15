@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, AgentRunner, RunInput } from "../src/server/agent";
@@ -13,6 +13,7 @@ import {
   SessionManager,
   type SessionManagerOptions,
 } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 const HOME = "/rumah/uji";
 
@@ -32,7 +33,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   for (const audit of audits.splice(0)) audit.close();
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 function provider(selection: ProviderSelection): ResolvedProvider {

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
 import { createMockRunner } from "../src/server/agent";
 import { SqliteAuditStore } from "../src/server/audit/audit-store";
 import { FileGitProviderStore } from "../src/server/gitprovider/provider-store";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let projects: string;
@@ -62,7 +63,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 /** Adapter GitLab palsu: tidak menyentuh jaringan sungguhan. */

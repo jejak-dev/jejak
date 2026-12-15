@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +9,7 @@ import {
 } from "../src/server/acp/agy-claude-memory";
 import { appendUntukAcp, bagianMemoryClaudeAcp } from "../src/server/acp/acp-runner";
 import type { RunInput } from "../src/server/agent/events";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let home: string;
@@ -26,7 +27,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 describe("memoryClaudeUntukAgentEksternal", () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,6 +8,7 @@ import {
   type CreateMcpServerInput,
 } from "../src/server/mcp/mcp-service";
 import { readMcpConfig } from "../src/server/mcp/mcp-config";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let path: string;
@@ -20,7 +21,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 function stdioInput(overrides: Partial<CreateMcpServerInput> = {}): CreateMcpServerInput {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -14,6 +14,7 @@ import { readCliStatus, resolveManagedCli } from "../src/server/sdk/cli-store";
 import { installFromTarball, isInstallBusy } from "../src/server/sdk/sdk-store";
 import { computeIntegrity } from "../src/server/sdk/tarball";
 import { buildTar, gzipOf, packageEntries, type TarInput } from "./helpers/tar-builder";
+import { removeTemp } from "./helpers/temp";
 
 const NAMA_SDK = "@anthropic-ai/claude-agent-sdk";
 const VERSI = "0.3.323";
@@ -31,7 +32,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 /* ------------------------------------------------------------------ helper */

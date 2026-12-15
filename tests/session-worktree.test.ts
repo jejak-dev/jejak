@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, AgentRunner, RunInput } from "../src/server/agent";
@@ -9,6 +9,7 @@ import { WorktreeService } from "../src/server/git/worktree-service";
 import type { ProviderSelection, ResolvedProvider } from "../src/server/provider";
 import { SessionError, SessionManager, type SessionManagerOptions } from "../src/server/sessions/session-manager";
 import { SqliteSessionStore } from "../src/server/sessions/session-store";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let repo: string;
@@ -24,7 +25,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 async function git(cwd: string, args: string[]): Promise<string> {
@@ -294,7 +295,7 @@ describe("SessionManager + worktree", () => {
 
     const b = await mgr.create({ prompt: "halo", cwd: repo, title: "B", worktree: true });
     await mgr.done(b.id);
-    await rm(b.worktree!.path, { recursive: true, force: true });
+    await removeTemp(b.worktree!.path);
     await expect(mgr.send(b.id, "lanjut")).rejects.toMatchObject({
       code: "konflik",
       message: "Folder worktree hilang; pulihkan dulu.",

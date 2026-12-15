@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
 import type { AgentRunner } from "../src/server/agent";
 import { clearNestedRepoCache } from "../src/server/files/nested-repos";
 import { WorkspaceService } from "../src/server/workspaces/workspace-service";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let home: string;
@@ -39,8 +40,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   clearNestedRepoCache();
-  await rm(root, { recursive: true, force: true });
-  await rm(undoDir, { recursive: true, force: true });
+  await removeTemp(root);
+  await removeTemp(undoDir);
 });
 
 async function git(cwd: string, args: string[]): Promise<string> {
@@ -360,7 +361,7 @@ describe("GET /api/sessions/:id/repos dan PUT /api/sessions/:id/repos/selection"
         { name: "gone", path: repoGone },
       ],
     });
-    await rm(repoGone, { recursive: true, force: true });
+    await removeTemp(repoGone);
 
     const app = createApp({
       providersPath: providersFile,

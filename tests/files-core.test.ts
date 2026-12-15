@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { listDirectory } from "../src/server/files/list";
 import { FileError, normalizeRelative, resolveInside } from "../src/server/files/path";
 import { readTextFile, trimIncompleteUtf8 } from "../src/server/files/read";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 
@@ -14,7 +15,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 describe("resolveInside", () => {
@@ -85,7 +86,7 @@ describe("resolveInside", () => {
         expect((caught as FileError).message).toBe("path di luar folder kerja");
       }
     } finally {
-      await rm(outside, { recursive: true, force: true });
+      await removeTemp(outside);
     }
   });
 
@@ -109,7 +110,7 @@ describe("resolveInside", () => {
       const listing = await listDirectory(link, "");
       expect(listing.entries.map((entry) => entry.name)).toEqual(["a.txt"]);
     } finally {
-      await rm(join(link, ".."), { recursive: true, force: true });
+      await removeTemp(join(link, ".."));
     }
   });
 

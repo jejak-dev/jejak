@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GitError, gitStatus } from "../src/server/git/git-read";
 import { gitCommit, gitStage, gitUnstage } from "../src/server/git/git-write";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 
@@ -13,7 +14,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 async function git(cwd: string, args: string[]): Promise<string> {
@@ -265,7 +266,7 @@ describe("gitCommit", () => {
         message: "Identitas git (user.name dan user.email) belum diatur.",
       });
     } finally {
-      await rm(emptyHome, { recursive: true, force: true });
+      await removeTemp(emptyHome);
     }
   });
 

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
 import type { AgentEvent, AgentRunner, RunInput } from "../src/server/agent";
 import { FileCommandEnvStore } from "../src/server/security/command-env-store";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let project: string;
@@ -25,7 +26,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 // Menjaga pemasangan di createApp: store env perintah harus sampai ke SessionManager

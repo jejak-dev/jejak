@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +9,7 @@ import {
   parseFeatureSettings,
   resolveFeature,
 } from "../src/server/features/feature-store";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 
@@ -23,14 +24,14 @@ describe("penyimpanan fitur", () => {
     const store = new FileFeatureStore(join(home, "features.json"));
     expect(store.get()).toEqual({ terminal: false, browser: false });
     expect(defaultFeatureSettings()).toEqual({ terminal: false, browser: false });
-    await rm(home, { recursive: true, force: true });
+    await removeTemp(home);
   });
 
   test("berkas tak ada dibaca sebagai default", async () => {
     const home = await tempDir();
     const store = new FileFeatureStore(join(home, "features.json"));
     expect(store.get()).toEqual({ terminal: false, browser: false });
-    await rm(home, { recursive: true, force: true });
+    await removeTemp(home);
   });
 
   test("berkas rusak dibaca sebagai default", async () => {
@@ -38,7 +39,7 @@ describe("penyimpanan fitur", () => {
     const path = join(home, "features.json");
     await writeFile(path, "{ ini bukan json");
     expect(new FileFeatureStore(path).get()).toEqual({ terminal: false, browser: false });
-    await rm(home, { recursive: true, force: true });
+    await removeTemp(home);
   });
 
   test("berkas dengan kunci asing atau nilai salah dibaca sebagai default", async () => {
@@ -49,7 +50,7 @@ describe("penyimpanan fitur", () => {
     const salah = join(home, "salah.json");
     await writeFile(salah, JSON.stringify({ terminal: "ya" }));
     expect(new FileFeatureStore(salah).get()).toEqual({ terminal: false, browser: false });
-    await rm(home, { recursive: true, force: true });
+    await removeTemp(home);
   });
 
   test("validasi ketat: kunci asing dan nilai bukan boolean ditolak", () => {
@@ -68,7 +69,7 @@ describe("penyimpanan fitur", () => {
       store.set({ vault: true } as unknown as Partial<{ terminal: boolean }>),
     ).toThrow(/tidak dikenal/);
     expect(store.get()).toEqual({ terminal: false, browser: false });
-    await rm(home, { recursive: true, force: true });
+    await removeTemp(home);
   });
 
   test("tulis atomik: berkas berisi dua fitur, izin 0600, tanpa berkas sisa", async () => {
@@ -86,7 +87,7 @@ describe("penyimpanan fitur", () => {
     store.set({ browser: true });
     const isi2 = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
     expect(isi2).toEqual({ terminal: true, browser: true });
-    await rm(home, { recursive: true, force: true });
+    await removeTemp(home);
   });
 
   test("berkas features.json ada di JEJAK_HOME", () => {

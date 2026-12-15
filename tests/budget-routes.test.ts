@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -9,6 +9,7 @@ import { FileBudgetStore } from "../src/server/budget/budget-store";
 import { SqliteUsageLedger, type UsageLedger } from "../src/server/budget/usage-ledger";
 import type { ResolvedProvider } from "../src/server/provider";
 import { SessionManager } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 const PROVIDER: ResolvedProvider = { profileId: "lokal", apiKey: "kunci", model: "model-uji" };
 
@@ -25,7 +26,7 @@ afterEach(async () => {
   for (const audit of audits) audit.close();
   ledgers = [];
   audits = [];
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 type App = ReturnType<typeof createApp>;

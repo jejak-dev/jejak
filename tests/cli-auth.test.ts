@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isLiteralIpHost, parseArgs } from "../src/cli/args";
 import { FilePasswordStore } from "../src/server/auth/password-store";
+import { removeTemp } from "./helpers/temp";
 
 const CLI = join(process.cwd(), "src/cli/index.ts");
 
@@ -14,7 +15,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(home, { recursive: true, force: true });
+  await removeTemp(home);
 });
 
 interface CliResult {

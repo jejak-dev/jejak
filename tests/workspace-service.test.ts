@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -10,6 +10,7 @@ import {
   initialServiceCard,
   type Workspace,
 } from "../src/server/workspaces/workspace-files";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let dir: string;
@@ -28,7 +29,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 async function expectError(
@@ -292,7 +293,7 @@ describe("missing dan delete", () => {
   test("missing true bila folder repo dihapus setelah disimpan", async () => {
     const created = await service.create({ name: "W", repos: [{ name: "api", path: repoA }] });
     expect(created.repos[0]!.missing).toBe(false);
-    await rm(repoA, { recursive: true, force: true });
+    await removeTemp(repoA);
     const read = await service.get(created.id);
     expect(read?.repos[0]!.missing).toBe(true);
   });

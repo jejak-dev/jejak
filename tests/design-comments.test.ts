@@ -1,14 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import {
-  chmod,
-  lstat,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, lstat, mkdtemp, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -20,6 +11,7 @@ import {
 } from "../src/server/design/comments";
 import { designStamp } from "../src/server/design/manifest";
 import { initDesign } from "../src/server/design/write";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let outside: string;
@@ -32,8 +24,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-  await rm(outside, { recursive: true, force: true });
+  await removeTemp(dir);
+  await removeTemp(outside);
 });
 
 function commentsPath(): string {
@@ -73,7 +65,7 @@ describe("listComments", () => {
     try {
       expect(await listComments(kosong)).toEqual({ comments: [], mtime: 0 });
     } finally {
-      await rm(kosong, { recursive: true, force: true });
+      await removeTemp(kosong);
     }
     expect(await listComments(dir)).toEqual({ comments: [], mtime: 0 });
   });
@@ -86,7 +78,7 @@ describe("listComments", () => {
       expect(await statusOf(updateComment(kosong, "c_0123456789", { status: "done" }))).toBe(404);
       expect(await statusOf(deleteComment(kosong, "c_0123456789"))).toBe(404);
     } finally {
-      await rm(kosong, { recursive: true, force: true });
+      await removeTemp(kosong);
     }
   });
 });

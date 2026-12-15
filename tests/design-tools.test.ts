@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteAuditStore } from "../src/server/audit/audit-store";
@@ -9,6 +9,7 @@ import {
   DesignTools,
 } from "../src/server/design/design-tools";
 import { initDesign } from "../src/server/design/write";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 
@@ -31,7 +32,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function pagePath(): string {

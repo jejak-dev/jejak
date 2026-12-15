@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AcpAgentDef } from "../src/server/acp/agent-defs";
@@ -15,6 +15,7 @@ import {
   type SessionManagerOptions,
 } from "../src/server/sessions/session-manager";
 import { SqliteSessionStore } from "../src/server/sessions/session-store";
+import { removeTemp } from "./helpers/temp";
 
 const FIXTURE = join(process.cwd(), "tests/fixtures/fake-acp-server.ts");
 const HARNESS = "palsu";
@@ -36,7 +37,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   for (const runner of runners.splice(0, runners.length)) runner.dispose();
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function runnerHarness(mode: string): AcpRunner {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp, type CreateAppOptions } from "../src/server";
@@ -7,6 +7,7 @@ import { createMockRunner } from "../src/server/agent";
 import { MemoryService } from "../src/server/memory/memory-service";
 import { FileMemoryStore } from "../src/server/memory/memory-store";
 import { claudeMemoryDir } from "../src/server/memory/claude-memory";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let claudeRoot: string;
@@ -28,7 +29,7 @@ beforeEach(async () => {
 afterEach(async () => {
   store?.close();
   store = undefined;
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function makeApp(options: Partial<CreateAppOptions> = {}) {

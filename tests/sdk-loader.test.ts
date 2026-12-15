@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -14,6 +14,7 @@ import {
 import { createSdkRunner } from "../src/server/agent/sdk-runner";
 import type { AgentEvent, RunInput } from "../src/server/agent/events";
 import type { ResolvedProvider } from "../src/server/provider";
+import { removeTemp } from "./helpers/temp";
 
 const VERSI = "0.1.0";
 const VERSI_LAIN = "0.2.0";
@@ -31,7 +32,7 @@ async function akarSementara(): Promise<{ path: string; selesai: () => Promise<v
   return {
     path,
     selesai: async () => {
-      await rm(path, { recursive: true, force: true });
+      await removeTemp(path);
     },
   };
 }

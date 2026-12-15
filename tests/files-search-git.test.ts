@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
 import type { AgentRunner } from "../src/server/agent";
 import { searchText } from "../src/server/files/search";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let luar: string;
@@ -56,9 +57,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-  await rm(luar, { recursive: true, force: true });
-  await rm(home, { recursive: true, force: true });
+  await removeTemp(dir);
+  await removeTemp(luar);
+  await removeTemp(home);
 });
 
 async function git(cwd: string, args: string[]): Promise<string> {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -13,6 +13,7 @@ import {
   readAgent,
   writeAgent,
 } from "../src/server/claude-config/agents";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let home: string;
@@ -29,7 +30,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   for (const store of audits.splice(0)) store.close();
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 const SAMPLE = '---\nname: peninjau\ndescription: "Meninjau diff"\ntools: Read, Grep\nmodel: sonnet\n---\nKamu peninjau kode.\n';

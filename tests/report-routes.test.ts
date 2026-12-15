@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Elysia } from "elysia";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -10,6 +10,7 @@ import type { ResolvedProvider } from "../src/server/provider";
 import { reportRoutes, type ReportResponse } from "../src/server/routes/report";
 import { SessionError, SessionManager } from "../src/server/sessions/session-manager";
 import { SqliteSessionStore } from "../src/server/sessions/session-store";
+import { removeTemp } from "./helpers/temp";
 
 const KEY = "sk-rahasia-123";
 const PROVIDER: ResolvedProvider = { profileId: "lokal", apiKey: KEY, model: "mock-model" };
@@ -40,7 +41,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 type App = ReturnType<typeof createApp>;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentRunner } from "../src/server/agent";
@@ -13,6 +13,7 @@ import {
 } from "../src/server/report/report-note-tools";
 import { SessionManager } from "../src/server/sessions/session-manager";
 import { SqliteSessionStore } from "../src/server/sessions/session-store";
+import { removeTemp } from "./helpers/temp";
 
 const PROVIDER: ResolvedProvider = { profileId: "lokal", apiKey: "kunci", model: "model-uji" };
 
@@ -189,7 +190,7 @@ describe("SessionManager reportNotes & addReportNote", () => {
   afterEach(async () => {
     store?.close();
     store = undefined;
-    await rm(dir, { recursive: true, force: true });
+    await removeTemp(dir);
   });
 
   function openManager(dbPath: string): { manager: SessionManager; store: SqliteSessionStore } {

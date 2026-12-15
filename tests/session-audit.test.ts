@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, AgentRunner, RunInput } from "../src/server/agent";
@@ -13,6 +13,7 @@ import {
 } from "../src/server/audit/audit-store";
 import type { ResolvedProvider } from "../src/server/provider";
 import { SessionManager, type SessionManagerOptions } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 const SECRET = "sk-sintetis-9f8e7d6c";
 const PROVIDER: ResolvedProvider = { profileId: "lokal", apiKey: "kunci-provider", model: "model-uji" };
@@ -26,7 +27,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   for (const audit of audits.splice(0)) audit.close();
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function memoryAudit(): SqliteAuditStore {

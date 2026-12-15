@@ -10,6 +10,7 @@ import {
   parseLog,
   parseStatusV2,
 } from "../src/server/git/git-read";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 
@@ -18,7 +19,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 async function git(cwd: string, args: string[]): Promise<string> {
@@ -256,7 +257,7 @@ describe("gitStatus", () => {
       );
       expect((await gitStatus(wt)).state).toBe("merge");
     } finally {
-      await rm(wt, { recursive: true, force: true });
+      await removeTemp(wt);
     }
   });
 });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -7,6 +7,7 @@ import { SqliteAuditStore } from "../src/server/audit/audit-store";
 import type { BrowserFrame, BrowserState } from "../src/server/browser/browser-manager";
 import { validateInputEvents } from "../src/server/browser/browser-manager";
 import type { BrowserManager } from "../src/server/browser/browser-manager";
+import { removeTemp } from "./helpers/temp";
 
 /** Manajer browser palsu: tanpa Chrome, tapi bisa disuruh mengalir frame. */
 class BrowserPalsu {
@@ -157,7 +158,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 interface Setup {

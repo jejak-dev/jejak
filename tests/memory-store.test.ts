@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +9,7 @@ import {
   memoryIndexPath,
 } from "../src/server/memory/memory-store";
 import { memoryFileName, projectFolderName, type Memory } from "../src/server/memory/memory-files";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 
@@ -17,7 +18,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function memory(overrides: Partial<Memory> = {}): Memory {

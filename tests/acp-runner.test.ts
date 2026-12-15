@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnTransport, type AcpTransport } from "../src/server/acp/acp-client";
@@ -21,6 +21,7 @@ import type {
   RunInput,
   RunMemory,
 } from "../src/server/agent/events";
+import { removeTempSync } from "./helpers/temp";
 
 const FIXTURE = "tests/fixtures/fake-acp-server.ts";
 
@@ -50,7 +51,7 @@ function buatPathState(): string {
 afterEach(() => {
   for (const runner of runnerAktif.splice(0, runnerAktif.length)) runner.dispose();
   for (const dir of dirSementara.splice(0, dirSementara.length)) {
-    rmSync(dir, { recursive: true, force: true });
+    removeTempSync(dir);
   }
 });
 

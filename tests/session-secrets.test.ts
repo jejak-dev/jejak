@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, AgentRunner, RunInput } from "../src/server/agent";
@@ -10,6 +10,7 @@ import {
   type SequencedEvent,
   type SessionManagerOptions,
 } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 const SECRET = "sk-abcdefgh12345678";
 const PROVIDER: ResolvedProvider = { profileId: "lokal", apiKey: "kunci-provider-xyz", model: "model-uji" };
@@ -23,7 +24,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   for (const audit of audits.splice(0)) audit.close();
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function manager(runner: AgentRunner, extra: Partial<SessionManagerOptions> = {}): SessionManager {

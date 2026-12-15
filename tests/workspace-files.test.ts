@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -23,6 +16,7 @@ import {
   writeWorkspaceFile,
   type Workspace,
 } from "../src/server/workspaces/workspace-files";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let repoDir: string;
@@ -33,8 +27,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-  await rm(repoDir, { recursive: true, force: true });
+  await removeTemp(dir);
+  await removeTemp(repoDir);
 });
 
 function workspace(overrides: Partial<Workspace> = {}): Workspace {

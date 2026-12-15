@@ -6,6 +6,7 @@ import { MemoryError, MemoryService } from "../src/server/memory/memory-service"
 import { FileMemoryStore, type MemoryStore } from "../src/server/memory/memory-store";
 import type { Memory } from "../src/server/memory/memory-files";
 import type { MemoryCounts, MemoryListQuery, MemoryProblem } from "../src/server/memory/memory-index";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let store: FileMemoryStore;
@@ -17,7 +18,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   store.close();
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 /** Store tiruan untuk menguji batas tanpa menulis ratusan berkas. */
@@ -310,7 +311,7 @@ describe("propose", () => {
         expect((error as MemoryError).message).not.toContain(outside);
       }
     } finally {
-      await rm(outside, { recursive: true, force: true });
+      await removeTemp(outside);
     }
   });
 
@@ -417,7 +418,7 @@ describe("basi", () => {
       const otherService = new MemoryService({ store, cwd: otherCwd });
       expect((await otherService.get(proposed.id)).staleReason).toBeNull();
     } finally {
-      await rm(otherCwd, { recursive: true, force: true });
+      await removeTemp(otherCwd);
     }
   });
 

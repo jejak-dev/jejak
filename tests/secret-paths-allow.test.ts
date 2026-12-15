@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkSecretAccess } from "../src/server/security/secret-paths";
 import { FileSecretAllowStore } from "../src/server/security/secret-allow-store";
+import { removeTemp } from "./helpers/temp";
 
 const HOME = "/rumah/uji";
 let dir = "";
@@ -17,7 +18,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function tool(toolName: string, toolInput: unknown, isAllowed?: (abs: string) => boolean) {

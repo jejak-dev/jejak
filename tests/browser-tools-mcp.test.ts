@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -12,6 +12,7 @@ import {
 import { locateChrome } from "../src/server/browser/chrome-locator";
 import type { MemoryBridge } from "../src/server/memory/memory-bridge";
 import { KoneksiPalsu } from "./browser-fake-cdp";
+import { removeTemp } from "./helpers/temp";
 
 const HALAMAN = `<!doctype html>
 <html>
@@ -28,7 +29,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 /** Server lokal untuk halaman uji. */

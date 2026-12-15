@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -17,6 +17,7 @@ import { claudeMemoryDir, type ClaudeProjectEntry } from "../src/server/memory/c
 import { FileMemoryStore } from "../src/server/memory/memory-store";
 import { MemoryService } from "../src/server/memory/memory-service";
 import type { Memory } from "../src/server/memory/memory-files";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let claudeRoot: string;
@@ -35,7 +36,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function makeMemory(overrides: Partial<Memory> = {}): Memory {

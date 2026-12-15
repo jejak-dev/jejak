@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { browseDirs, BrowseError } from "../src/server/files/browse";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 
@@ -11,7 +12,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await removeTemp(root);
 });
 
 async function expectBrowseError(promise: Promise<unknown>, status: 400 | 404, message: string) {
@@ -66,7 +67,7 @@ describe("browseDirs", () => {
       expect(result.entries.map((entry) => entry.name)).toEqual(["tampil"]);
       expect(result.entries[0]?.path).toBe(await realpath(join(target, "tujuan")));
     } finally {
-      await rm(target, { recursive: true, force: true });
+      await removeTemp(target);
     }
   });
 

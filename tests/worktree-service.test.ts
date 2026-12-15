@@ -8,6 +8,7 @@ import {
   WorktreeService,
   worktreeSlug,
 } from "../src/server/git/worktree-service";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let repo: string;
@@ -21,7 +22,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 async function git(cwd: string, args: string[]): Promise<string> {
@@ -202,7 +203,7 @@ describe("WorktreeService.inspect", () => {
     expect(inspected.dirtyFiles).toBe(1);
     expect(inspected.commitsAhead).toBe(1);
 
-    await rm(info.path, { recursive: true, force: true });
+    await removeTemp(info.path);
     const missing = await svc.inspect(info);
     expect(missing.exists).toBe(false);
     expect(missing.branchExists).toBe(true);
@@ -240,7 +241,7 @@ describe("WorktreeService.remove", () => {
     await initRepo();
     const svc = service();
     const { info } = await svc.create({ sessionId: "s_r2", title: "Prune", cwd: repo });
-    await rm(info.path, { recursive: true, force: true });
+    await removeTemp(info.path);
 
     await svc.remove(info);
     const worktrees = await git(repo, ["worktree", "list", "--porcelain"]);
@@ -273,7 +274,7 @@ describe("WorktreeService.restore", () => {
     await initRepo();
     const svc = service();
     const { info } = await svc.create({ sessionId: "s_x1", title: "Pulih", cwd: repo });
-    await rm(info.path, { recursive: true, force: true });
+    await removeTemp(info.path);
 
     await svc.restore(info);
     expect((await stat(info.path)).isDirectory()).toBe(true);
@@ -293,7 +294,7 @@ describe("WorktreeService.restore", () => {
     await initRepo();
     const svc = service();
     const { info } = await svc.create({ sessionId: "s_x3", title: "Hilang", cwd: repo });
-    await rm(info.path, { recursive: true, force: true });
+    await removeTemp(info.path);
     await git(repo, ["worktree", "prune"]);
     await git(repo, ["branch", "-D", info.branch]);
 

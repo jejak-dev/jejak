@@ -18,6 +18,7 @@ import {
   syncDesignDoc,
 } from "../src/server/design/design-doc";
 import { initDesign } from "../src/server/design/write";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let luar: string;
@@ -29,8 +30,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-  await rm(luar, { recursive: true, force: true });
+  await removeTemp(dir);
+  await removeTemp(luar);
 });
 
 function docPath(): string {
@@ -129,7 +130,7 @@ describe("blok otomatis DESIGN.md", () => {
       expect((galat as DesignDocError).status).toBe(404);
       expect((galat as DesignDocError).message).toBe("Desain belum dibuat.");
     } finally {
-      await rm(kosong, { recursive: true, force: true });
+      await removeTemp(kosong);
     }
   });
 

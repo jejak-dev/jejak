@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -7,12 +7,13 @@ import {
   defaultBudgetStore,
   FileBudgetStore,
 } from "../src/server/budget/budget-store";
+import { removeTempSync } from "./helpers/temp";
 
 const dirs: string[] = [];
 
 afterEach(() => {
   for (const dir of dirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    removeTempSync(dir);
   }
 });
 

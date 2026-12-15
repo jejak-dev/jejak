@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectChecks, type Check, type DoctorContext } from "../src/cli/doctor";
@@ -22,6 +22,7 @@ import {
   terminalKillPlan,
   terminalShellArgs,
 } from "../src/server/terminal/terminal-manager";
+import { removeTemp } from "./helpers/temp";
 
 /** CLI `claude` selalu dianggap tidak ada; membuat tes deterministik. */
 const CLI_TIDAK_ADA = {
@@ -40,7 +41,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function baseCtx(ctx: DoctorContext = {}): DoctorContext {

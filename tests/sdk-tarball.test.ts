@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -20,6 +20,7 @@ import {
   paxRecord,
   type TarInput,
 } from "./helpers/tar-builder";
+import { removeTemp } from "./helpers/temp";
 
 const NAMA = "@anthropic-ai/claude-agent-sdk";
 const VERSI = "1.2.3";
@@ -34,7 +35,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 async function grabError(fn: () => Promise<unknown>): Promise<unknown> {

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DesignError } from "../src/server/design/assemble";
 import { exportDesignZip, exportStandalonePage } from "../src/server/design/export";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let luar: string;
@@ -15,8 +16,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-  await rm(luar, { recursive: true, force: true });
+  await removeTemp(dir);
+  await removeTemp(luar);
 });
 
 /** Nama-nama entri di dalam arsip, dibaca dari central directory. */
@@ -118,7 +119,7 @@ describe("exportDesignZip", () => {
       expect(galat).toBeInstanceOf(DesignError);
       expect((galat as DesignError).status).toBe(404);
     } finally {
-      await rm(kosong, { recursive: true, force: true });
+      await removeTemp(kosong);
     }
   });
 });

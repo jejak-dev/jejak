@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -13,6 +13,7 @@ import {
 import type { TunnelTokenStore } from "../src/server/network/token-store";
 import { TunnelManager, type TunnelProcess } from "../src/server/network/tunnel-manager";
 import { VIA_HEADER, VIA_NETWORK } from "../src/server/network/network-fetch";
+import { removeTemp } from "./helpers/temp";
 
 const PASSWORD = "sandi-uji-123";
 const TOKEN = "token-rahasia-uji-123";
@@ -31,7 +32,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   audit.close();
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 class MemoryStore implements NetworkStore {

@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { GitProviderProfile } from "../src/server/gitprovider/provider-store";
 import { matchRemote, originOf } from "../src/server/wiki/remote-match";
+import { removeTemp } from "./helpers/temp";
 
 const GL: GitProviderProfile = {
   id: "gl",
@@ -104,7 +105,7 @@ describe("pencocokan remote", () => {
       expect(await originOf(dir)).toBe("https://git.example.test/grup/proyek.git");
       expect(await originOf(join(dir, "tidak-ada"))).toBeUndefined();
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 });

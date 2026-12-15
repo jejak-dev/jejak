@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assemblePage } from "../src/server/design/assemble";
@@ -8,6 +8,7 @@ import {
   buildRuntimeSource,
   frameRuntimeScript,
 } from "../src/server/design/runtime";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 
@@ -17,7 +18,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 describe("frameRuntimeScript", () => {

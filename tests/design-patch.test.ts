@@ -1,19 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import {
-  chmod,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_PAGE_BYTES } from "../src/server/design/manifest";
 import { DesignPatchError, patchPage } from "../src/server/design/patch";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let outside: string;
@@ -25,8 +16,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-  await rm(outside, { recursive: true, force: true });
+  await removeTemp(dir);
+  await removeTemp(outside);
 });
 
 const DOC = `<!doctype html>
@@ -312,7 +303,7 @@ describe("patchPage validasi input", () => {
     await symlink(join(outside, "target.html"), pagePath("tautan"));
     expect(await statusOf(patchPage(dir, { slug: "tautan", selector: "#tombol", op: "remove" }))).toBe(404);
 
-    await rm(join(dir, "design", "pages"), { recursive: true, force: true });
+    await removeTemp(join(dir, "design", "pages"));
     await symlink(outside, join(dir, "design", "pages"));
     expect(await statusOf(patchPage(dir, { slug: "target", selector: "#tombol", op: "remove" }))).toBe(404);
   });

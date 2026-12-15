@@ -102,9 +102,10 @@ describe("pickFolderNative", () => {
 
 import { createApp } from "../src/server";
 import { createApiClient } from "../src/client/lib/api";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeTemp } from "./helpers/temp";
 
 describe("rute dan klien", () => {
   test("POST /api/providers/models memakai profil tersimpan; /api/fs/native dan /api/fs/pick", async () => {
@@ -142,7 +143,7 @@ describe("rute dan klien", () => {
       expect(seen[0]).toStartWith("https://p.test/v1/models");
       expect(typeof (await api.nativePickerAvailable())).toBe("boolean");
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTemp(dir);
     }
   });
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +9,7 @@ import {
   readVersions,
   ROOT,
 } from "../scripts/check-version";
+import { removeTemp } from "./helpers/temp";
 
 /** Membuat repo semu berisi tiga berkas manifest. */
 async function buatRepo(
@@ -42,7 +43,7 @@ test("readVersions membaca versi dari tiga berkas manifest", async () => {
       cargo: "1.2.3",
     });
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTemp(root);
   }
 });
 
@@ -51,7 +52,7 @@ test("readVersions gagal bila berkas manifest tidak ada", async () => {
   try {
     expect(() => readVersions(root)).toThrow();
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTemp(root);
   }
 });
 

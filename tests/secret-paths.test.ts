@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,6 +8,7 @@ import {
   type SecretAccessCheck,
   type SecretAccessVerdict,
 } from "../src/server/security/secret-paths";
+import { removeTemp } from "./helpers/temp";
 
 const CWD = "/proyek/uji";
 const HOME = "/rumah/uji";
@@ -46,7 +47,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 test("aturan nama berkas", () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, AgentRunner } from "../src/server/agent";
@@ -12,6 +12,7 @@ import {
   type SequencedEvent,
   type SessionManagerOptions,
 } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 const PROVIDER: ResolvedProvider = { profileId: "lokal", apiKey: "kunci", model: "model-uji" };
 
@@ -26,7 +27,7 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const ledger of ledgers.splice(0)) ledger.close();
   for (const audit of audits.splice(0)) audit.close();
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function memoryLedger(): SqliteUsageLedger {

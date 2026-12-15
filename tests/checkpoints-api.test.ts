@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +9,7 @@ import { CheckpointService } from "../src/server/checkpoints/checkpoint-service"
 import { resolveProvider as resolveRegistryProvider } from "../src/server/provider";
 import { loadRegistry } from "../src/server/provider-store";
 import { SessionManager } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 let root: string;
 let work: string;
@@ -39,9 +40,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
-  await rm(work, { recursive: true, force: true });
-  await rm(checkpointsDir, { recursive: true, force: true });
+  await removeTemp(root);
+  await removeTemp(work);
+  await removeTemp(checkpointsDir);
 });
 
 function runner(): AgentRunner {

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
 import { createMockRunner } from "../src/server/agent";
 import { SqliteAuditStore, type AuditStore } from "../src/server/audit/audit-store";
 import { AUTO_END, AUTO_START } from "../src/server/design/design-doc";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let providersFile: string;
@@ -49,7 +50,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 type App = ReturnType<typeof createApp>;
@@ -142,7 +143,7 @@ describe("rute dokumen desain", () => {
       expect(lain.status).toBe(404);
       expect(((await lain.json()) as ErrorBody).error).toBe("Desain belum dibuat.");
     } finally {
-      await rm(kosong, { recursive: true, force: true });
+      await removeTemp(kosong);
     }
   });
 
@@ -213,7 +214,7 @@ describe("rute dokumen desain", () => {
       expect(isi).toContain("| `--warna-latar` | `#f7f7f8` |");
       expect(isi).toContain("| `contoh` | Contoh | desktop |");
     } finally {
-      await rm(kosong, { recursive: true, force: true });
+      await removeTemp(kosong);
     }
   });
 });

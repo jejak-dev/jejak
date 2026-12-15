@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteAuditStore } from "../src/server/audit/audit-store";
@@ -10,6 +10,7 @@ import {
 } from "../src/server/runner/runner-service";
 import { FileRunnerStore } from "../src/server/runner/runner-store";
 import { TerminalError } from "../src/server/terminal/terminal-manager";
+import { removeTemp } from "./helpers/temp";
 
 const BARIS_BARU = String.fromCharCode(10);
 const KEMBALIAN = String.fromCharCode(13);
@@ -43,7 +44,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   audit.close();
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 function buatLayanan(options: { terminal?: RunnerTerminal; cwd?: string } = {}): RunnerService {

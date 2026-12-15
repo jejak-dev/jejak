@@ -12,6 +12,7 @@ import {
   removeSessionUndo,
   undoChange,
 } from "../src/server/files/revert";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let undoDir: string;
@@ -25,9 +26,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-  await rm(undoDir, { recursive: true, force: true });
-  await rm(outside, { recursive: true, force: true });
+  await removeTemp(dir);
+  await removeTemp(undoDir);
+  await removeTemp(outside);
 });
 
 async function git(cwd: string, args: string[]): Promise<string> {

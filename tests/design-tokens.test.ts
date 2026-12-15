@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DesignTokenError, readTokens, writeTokens } from "../src/server/design/tokens";
 import { initDesign } from "../src/server/design/write";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let outside: string;
@@ -25,8 +26,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-  await rm(outside, { recursive: true, force: true });
+  await removeTemp(dir);
+  await removeTemp(outside);
 });
 
 function tokensPath(): string {
@@ -83,7 +84,7 @@ describe("readTokens", () => {
     try {
       expect(await readTokens(kosong)).toEqual({ tokens: [], mtime: null });
     } finally {
-      await rm(kosong, { recursive: true, force: true });
+      await removeTemp(kosong);
     }
     await rm(tokensPath(), { force: true });
     expect(await readTokens(dir)).toEqual({ tokens: [], mtime: null });
@@ -298,7 +299,7 @@ describe("writeTokens", () => {
       expect(await statusOf(writeTokens(kosong, { tokens: [] }))).toBe(404);
       expect(await messageOf(writeTokens(kosong, { tokens: [] }))).toBe("Desain belum dibuat.");
     } finally {
-      await rm(kosong, { recursive: true, force: true });
+      await removeTemp(kosong);
     }
   });
 

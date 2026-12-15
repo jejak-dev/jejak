@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -13,6 +13,7 @@ import {
   SessionManager,
   type SessionManagerOptions,
 } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
 
 const KEY = "sk-rahasia-123";
 const PROVIDER: ResolvedProvider = { profileId: "lokal", apiKey: KEY, model: "model-uji" };
@@ -24,7 +25,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 async function collect<T>(iterable: AsyncIterable<T>): Promise<T[]> {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +16,7 @@ import {
   type LocateOptions,
   resolveWindowsShim,
 } from "../src/server/sdk/claude-locator";
+import { removeTemp } from "./helpers/temp";
 
 let dir: string;
 let home: string;
@@ -31,7 +32,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   invalidateClaudeCache();
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 /** Opsi locate dengan semua sumber ada tapi panggilan Versi dikendalikan. */

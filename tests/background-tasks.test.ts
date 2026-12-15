@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { foldBackgroundTasks } from "../src/server/agent/background-tasks";
@@ -7,6 +7,7 @@ import type { AgentEvent, AgentRunner } from "../src/server/agent";
 import { mapSdkMessage } from "../src/server/agent/sdk-mapper";
 import { SessionError, SessionManager } from "../src/server/sessions/session-manager";
 import { backgroundKindLabel, backgroundStatusLabel, formatElapsed, groupBackgroundTasks } from "../src/client/lib/background-tasks";
+import { removeTemp } from "./helpers/temp";
 
 const started = { type: "system", subtype: "task_started", task_id: "t1", tool_use_id: "tu1", description: "npm run dev", task_type: "local_bash", is_backgrounded: true };
 
@@ -150,7 +151,7 @@ describe("SessionManager.stopBackgroundTask", () => {
       expect(galat).toBeInstanceOf(SessionError);
       expect((galat as SessionError).code).toBe("konflik");
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await removeTemp(root);
     }
   });
 });

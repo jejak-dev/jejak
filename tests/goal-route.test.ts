@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
 import { createMockRunner } from "../src/server/agent";
 import { FileMemoryStore } from "../src/server/memory/memory-store";
 import { MemoryService } from "../src/server/memory/memory-service";
+import { removeTemp } from "./helpers/temp";
 
 const KEY = "sk-rahasia-123";
 
@@ -42,7 +43,7 @@ afterEach(async () => {
   memoryStore?.close();
   memoryStore = undefined;
   memoryService = undefined;
-  await rm(dir, { recursive: true, force: true });
+  await removeTemp(dir);
 });
 
 type App = ReturnType<typeof createApp>;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent } from "../src/server/agent/events";
@@ -7,6 +7,7 @@ import { MemoryService } from "../src/server/memory/memory-service";
 import { FileMemoryStore } from "../src/server/memory/memory-store";
 import { SESSION_SUMMARY_PREFIX, buildSessionSummary } from "../src/server/memory/session-summary";
 import { findSecret } from "../src/server/memory/secret-guard";
+import { removeTemp } from "./helpers/temp";
 
 const call = (name: string, input: unknown, id = name): AgentEvent => ({ type: "tool_call", id, name, input });
 const result: AgentEvent = { type: "result", ok: true, summary: "Selesai memperbaiki login." };
@@ -94,7 +95,7 @@ describe("upsertSessionSummary", () => {
   });
   afterEach(async () => {
     store.close();
-    await rm(dir, { recursive: true, force: true });
+    await removeTemp(dir);
   });
 
   const input = (body: string) => ({
