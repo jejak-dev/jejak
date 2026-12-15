@@ -6,6 +6,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- Rel navigasi pesan di tepi kiri timeline: satu titik per pesan pengguna, titik pesan yang sedang dibaca disorot. Arahkan kursor ke titik untuk melihat cuplikan prompt, awal jawaban, urutan pesan, dan waktunya; klik untuk melompat ke pesan itu. Rel disembunyikan di layar sempit dan perangkat sentuh.
+
 ## [0.2.0-beta.2] - 2026-12-14
 
 ### Ditambahkan
