@@ -6,6 +6,14 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Diubah
+
+- Chat samping (`/btw`) pindah ke tab Samping di panel kanan: kolom pesan langsung kosong setelah bertanya, jawaban tampil mengalir, dan riwayat tanya-jawab sesi tersimpan selama halaman terbuka.
+
+### Diperbaiki
+
+- Pertanyaan samping tidak lagi gagal saat model butuh lebih dari 30 detik membaca percakapan panjang.
+
 ## [0.2.0-beta.4] - 2026-12-16
 
 ### Ditambahkan
