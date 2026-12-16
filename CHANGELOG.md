@@ -6,6 +6,14 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- Tab Berkas punya pilihan "Semua berkas (folder sesi)" bila folder sesi bukan repo git tetapi berisi beberapa repo, sehingga folder di luar repo bisa dibuka. Tab Git dan Perubahan tetap per repo.
+
+### Diperbaiki
+
+- Tes di Windows tidak lagi gagal saat membersihkan folder sementara yang berkasnya masih terbuka.
+
 ## [0.2.0-beta.3] - 2026-12-15
 
 ### Ditambahkan
