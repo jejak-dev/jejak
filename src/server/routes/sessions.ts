@@ -547,6 +547,84 @@ export function sessionRoutes(options: SessionRoutesOptions): Elysia {
       },
       { parse: "text" },
     )
+    .post(
+      "/api/sessions/:id/btw/stream",
+      ({ params, body, request }) => {
+        // Galat yang bisa diketahui sebelum model dipanggil tetap jadi status HTTP.
+        let question: string;
+        try {
+          question = parseBtwBody(body);
+          if (manager.get(params.id) === undefined) {
+            throw new SessionError(`Sesi "${params.id}" tidak ditemukan.`, "tidak-ditemukan");
+          }
+        } catch (error) {
+          return errorResponse(error);
+        }
+
+        // NDJSON: {"type":"delta","text"} berulang, lalu satu "done" atau "error".
+        // Baris kosong berkala menjaga sambungan tetap hidup selama model masih
+        // membaca percakapan; tanpa itu server memutus sambungan yang diam.
+        const abort = new AbortController();
+        let keepAlive: ReturnType<typeof setInterval> | undefined;
+        const stopKeepAlive = (): void => {
+          if (keepAlive !== undefined) {
+            clearInterval(keepAlive);
+            keepAlive = undefined;
+          }
+        };
+        const stop = (): void => {
+          abort.abort();
+          stopKeepAlive();
+        };
+        request.signal.addEventListener("abort", stop, { once: true });
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            const write = (line: string): void => {
+              if (abort.signal.aborted) return;
+              try {
+                controller.enqueue(encoder.encode(`${line}\n`));
+              } catch {
+                stop();
+              }
+            };
+            const send = (payload: unknown): void => write(JSON.stringify(payload));
+            keepAlive = setInterval(() => write(""), KEEP_ALIVE_MS);
+            void (async () => {
+              try {
+                const result = await manager.askAside(params.id, question, {
+                  signal: abort.signal,
+                  onDelta: (text) => send({ type: "delta", text }),
+                });
+                send({ type: "done", answer: result.answer });
+              } catch (error) {
+                send({
+                  type: "error",
+                  message: error instanceof Error ? error.message : "gagal menjawab pertanyaan",
+                });
+              } finally {
+                stopKeepAlive();
+                request.signal.removeEventListener("abort", stop);
+                try {
+                  controller.close();
+                } catch {
+                  // Aliran sudah dibatalkan klien.
+                }
+              }
+            })();
+          },
+          cancel() {
+            stop();
+          },
+        });
+        return new Response(stream, {
+          headers: {
+            "content-type": "application/x-ndjson; charset=utf-8",
+            "cache-control": "no-cache",
+          },
+        });
+      },
+      { parse: "text" },
+    )
     .delete(
       "/api/sessions/:id/queue/:queueId",
       ({ params }) => {

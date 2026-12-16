@@ -462,6 +462,12 @@ const CHECKPOINT_TIMEOUT_MS = 30_000;
 /** Batas waktu satu pertanyaan sampingan (`/btw`). */
 const ASIDE_TIMEOUT_MS = 120_000;
 
+/** Opsi pertanyaan sampingan: potongan jawaban mengalir dan pembatalan dari klien. */
+export interface AsideOptions {
+  onDelta?: (text: string) => void;
+  signal?: AbortSignal;
+}
+
 const MAX_QUEUED_MESSAGES = 5;
 
 /** Format id tindakan laporan sesi (16 digit heksadesimal). */
@@ -3216,7 +3222,11 @@ export class SessionManager {
    * Tidak menambah event ke timeline, tidak mengubah status sesi, dan tidak
    * mengganggu giliran yang sedang berjalan.
    */
-  async askAside(id: string, question: unknown): Promise<{ answer: string }> {
+  async askAside(
+    id: string,
+    question: unknown,
+    options: AsideOptions = {},
+  ): Promise<{ answer: string }> {
     const record = this.sessions.get(id);
     if (record === undefined) {
       throw new SessionError(`Sesi "${id}" tidak ditemukan.`, "tidak-ditemukan");
@@ -3251,6 +3261,11 @@ export class SessionManager {
       timedOut = true;
       controller.abort();
     }, ASIDE_TIMEOUT_MS);
+    // Klien yang menutup aliran menghentikan jawaban sampingan.
+    const external = options.signal;
+    const onExternalAbort = (): void => controller.abort();
+    if (external?.aborted === true) controller.abort();
+    else external?.addEventListener("abort", onExternalAbort, { once: true });
 
     const parts: string[] = [];
     let failure: string | undefined;
@@ -3269,6 +3284,12 @@ export class SessionManager {
         // Event `session` dari fork diabaikan; `sdkSessionId` sesi asal tetap.
         if (event.type === "text") {
           parts.push(event.text);
+        } else if (event.type === "text_delta") {
+          // Potongan teks hanya untuk tampilan mengalir; jawaban akhir tetap
+          // dari blok `text` utuh. Delta milik subagent diabaikan.
+          if (event.parentToolUseId === undefined && event.text !== "") {
+            options.onDelta?.(event.text);
+          }
         } else if (event.type === "error") {
           failure = event.message;
         } else if (event.type === "result" && !event.ok) {
@@ -3279,8 +3300,12 @@ export class SessionManager {
       throw new SessionError(errorMessage(error), "tidak-valid");
     } finally {
       clearTimeout(timer);
+      external?.removeEventListener("abort", onExternalAbort);
     }
 
+    if (external?.aborted === true && !timedOut) {
+      throw new SessionError("Pertanyaan sampingan dibatalkan.", "tidak-valid");
+    }
     if (timedOut) {
       throw new SessionError(
         `Waktu menjawab pertanyaan sampingan habis (${Math.round(ASIDE_TIMEOUT_MS / 1000)} detik).`,

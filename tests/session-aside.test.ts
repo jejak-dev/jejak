@@ -277,3 +277,42 @@ describe("SessionManager.askAside", () => {
     await mgr.done(info.id);
   });
 });
+
+describe("SessionManager.askAside: aliran dan pembatalan", () => {
+  test("onDelta menerima potongan teks utama, bukan milik subagent", async () => {
+    const mgr = manager({
+      runner: scriptedRunner([
+        { type: "session", sessionId: "mock-session" },
+        { type: "text_delta", text: "ha" },
+        { type: "text_delta", text: "x", parentToolUseId: "toolu_sub" },
+        { type: "text_delta", text: "lo" },
+        { type: "text", text: "halo" },
+        { type: "result", ok: true },
+      ]),
+    });
+    const info = await createOk(mgr);
+    const deltas: string[] = [];
+
+    const result = await mgr.askAside(info.id, "tes", { onDelta: (text) => deltas.push(text) });
+
+    expect(deltas).toEqual(["ha", "lo"]);
+    expect(result.answer).toBe("halo");
+  });
+
+  test("sinyal yang sudah dibatalkan menolak dengan pesan dibatalkan", async () => {
+    const mgr = manager({
+      runner: scriptedRunner([
+        { type: "session", sessionId: "mock-session" },
+        { type: "text", text: "halo" },
+        { type: "result", ok: true },
+      ]),
+    });
+    const info = await createOk(mgr);
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      mgr.askAside(info.id, "tes", { signal: controller.signal }),
+    ).rejects.toMatchObject({ message: "Pertanyaan sampingan dibatalkan." });
+  });
+});

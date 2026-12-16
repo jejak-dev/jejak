@@ -174,3 +174,96 @@ describe("POST /api/sessions/:id/btw", () => {
     expect(manager.get(id)?.status).toBe("selesai");
   });
 });
+
+/** Runner sampingan yang mengirim potongan teks sebelum blok utuh. */
+function streamingRunner(): AgentRunner {
+  return {
+    async *run(input) {
+      if (input.fork === true) {
+        yield { type: "text_delta", text: "Jawa" };
+        yield { type: "text_delta", text: "ban", parentToolUseId: "toolu_sub" };
+        yield { type: "text_delta", text: "ban." };
+        yield { type: "text", text: "Jawaban." };
+        yield { type: "result", ok: true };
+        return;
+      }
+      yield { type: "session", sessionId: "mock-session" };
+      yield { type: "text", text: "Balasan utama." };
+      yield { type: "result", ok: true };
+    },
+  };
+}
+
+function parseLines(text: string): Array<Record<string, unknown>> {
+  return text
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+describe("POST /api/sessions/:id/btw/stream", () => {
+  test("potongan jawaban mengalir lalu jawaban akhir", async () => {
+    const manager = new SessionManager({
+      runner: streamingRunner(),
+      resolveProvider: async () => ({ profileId: "lokal", apiKey: KEY }),
+    });
+    const server = makeApp({ sessions: manager });
+    const id = await createSession(server);
+    await manager.done(id);
+
+    const res = await req(server, "POST", `/api/sessions/${id}/btw/stream`, {
+      body: { question: "apa agenda?" },
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/x-ndjson");
+    expect(parseLines(await res.text())).toEqual([
+      { type: "delta", text: "Jawa" },
+      { type: "delta", text: "ban." },
+      { type: "done", answer: "Jawaban." },
+    ]);
+    expect(manager.get(id)?.status).toBe("selesai");
+  });
+
+  test("question salah 400 dan sesi tak ada 404 sebelum aliran dibuka", async () => {
+    const manager = new SessionManager({
+      runner: streamingRunner(),
+      resolveProvider: async () => ({ profileId: "lokal", apiKey: KEY }),
+    });
+    const server = makeApp({ sessions: manager });
+    const id = await createSession(server);
+    await manager.done(id);
+
+    const bad = await req(server, "POST", `/api/sessions/${id}/btw/stream`, { body: {} });
+    expect(bad.status).toBe(400);
+    const missing = await req(server, "POST", "/api/sessions/s_tidakada/btw/stream", {
+      body: { question: "halo" },
+    });
+    expect(missing.status).toBe(404);
+  });
+
+  test("galat dari model dikirim sebagai baris error", async () => {
+    const manager = new SessionManager({
+      runner: {
+        async *run(input) {
+          if (input.fork === true) {
+            yield { type: "result", ok: false, error: "kuota habis" };
+            return;
+          }
+          yield { type: "session", sessionId: "mock-session" };
+          yield { type: "result", ok: true };
+        },
+      },
+      resolveProvider: async () => ({ profileId: "lokal", apiKey: KEY }),
+    });
+    const server = makeApp({ sessions: manager });
+    const id = await createSession(server);
+    await manager.done(id);
+
+    const res = await req(server, "POST", `/api/sessions/${id}/btw/stream`, {
+      body: { question: "halo" },
+    });
+    expect(res.status).toBe(200);
+    expect(parseLines(await res.text())).toEqual([{ type: "error", message: "kuota habis" }]);
+  });
+});
