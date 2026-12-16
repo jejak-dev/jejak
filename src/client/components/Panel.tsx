@@ -39,7 +39,9 @@ import { computeTelemetry, type Telemetry } from "../lib/telemetry";
 import { extractPlans, pendingPlans, type PlanEntry } from "../lib/plans";
 import { latestTodos, todoProgress, type TodoItem } from "../lib/todos";
 import {
+  REPO_ALL_VALUE,
   REPO_MANAGE_VALUE,
+  allFilesOption,
   effectivePanelRepo,
   checkpointRepoNote,
   hasRepoChoice,
@@ -450,6 +452,10 @@ export function Panel({
           : []),
       ]
     : [];
+  // Tab Berkas boleh menampilkan seluruh folder sesi; tab lain tetap per repo
+  // karena pilihan "Semua berkas" tak dikenal effectivePanelRepo.
+  const allFiles = multiRepo ? allFilesOption(repos) : undefined;
+  const filesShowAll = allFiles !== undefined && repoChoice === REPO_ALL_VALUE;
   const repoTitle = source === "otomatis" ? "Repo terdeteksi di folder ini" : undefined;
   const checkpointNote = checkpointRepoNote(repos);
 
@@ -743,8 +749,12 @@ export function Panel({
                 availableTools={tersedia}
                 countFor={countFor}
                 showRepo={multiRepo && TABS_WITH_REPO.includes(pane.active)}
-                repoLabel={effective}
-                repoOptions={repoOptions}
+                repoLabel={pane.active === "files" && filesShowAll ? REPO_ALL_VALUE : effective}
+                repoOptions={
+                  pane.active === "files" && allFiles !== undefined
+                    ? [allFiles, ...repoOptions]
+                    : repoOptions
+                }
                 repoTitle={repoTitle}
                 onRepoChange={handleRepoChange}
                 onManageRepos={() => setRepoDialogOpen(true)}
@@ -774,7 +784,7 @@ export function Panel({
                   eventCount={eventCount}
                   status={status}
                   refreshToken={refreshToken}
-                  repo={repo}
+                  repo={pane.active === "files" && filesShowAll ? undefined : repo}
                   todos={todos}
                   backgroundTasks={backgroundTasks}
                   plans={plans}

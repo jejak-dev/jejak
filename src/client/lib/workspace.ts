@@ -181,6 +181,19 @@ export interface PanelRepoOption {
 /** Nilai khusus opsi pengatur daftar repo pada pemilih repo otomatis. */
 export const REPO_MANAGE_VALUE = "__atur-repo__";
 
+/** Nilai khusus opsi "Semua berkas" di tab Berkas: seluruh folder sesi, bukan satu repo. */
+export const REPO_ALL_VALUE = "__semua-berkas__";
+
+/**
+ * Opsi "Semua berkas" untuk tab Berkas. Hanya perlu bila tak ada repo utama:
+ * folder sesi sendiri bukan repo, sehingga berkas di luar repo bersarang
+ * (misalnya folder catatan di folder induk) tak terjangkau lewat pilihan repo.
+ */
+export function allFilesOption(repos: readonly SessionRepo[]): PanelRepoOption | undefined {
+  if (repos.some((repo) => repo.primary)) return undefined;
+  return { value: REPO_ALL_VALUE, label: "Semua berkas (folder sesi)", missing: false };
+}
+
 /** Label opsi pengatur daftar repo: menyertakan jumlah repo baru dan tanda terpotong bila ada. */
 export function repoManageLabel(
   repos: readonly SessionRepo[],

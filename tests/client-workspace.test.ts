@@ -5,7 +5,9 @@ import {
   CARD_ENTRY_MAX,
   CARD_LIST_MAX,
   KIND_OPTIONS,
+  REPO_ALL_VALUE,
   REPO_MANAGE_VALUE,
+  allFilesOption,
   REPO_NAME_PATTERN,
   WORKSPACE_NAME_MAX,
   WORKSPACE_REPOS_MAX,
@@ -462,5 +464,29 @@ describe("checkpointRepoNote", () => {
     expect(checkpointRepoNote([{ name: "web", primary: false, missing: false }])).toBe(
       "Titik hanya untuk repo utama sesi.",
     );
+  });
+});
+
+describe("allFilesOption dan REPO_ALL_VALUE", () => {
+  const nested: SessionRepo[] = [
+    { name: "api", primary: false, missing: false },
+    { name: "web", primary: false, missing: false },
+  ];
+
+  test("folder sesi bukan repo: opsi Semua berkas tersedia", () => {
+    expect(allFilesOption(nested)).toEqual({
+      value: REPO_ALL_VALUE,
+      label: "Semua berkas (folder sesi)",
+      missing: false,
+    });
+  });
+
+  test("ada repo utama: tak perlu opsi Semua berkas", () => {
+    expect(allFilesOption([{ name: "induk", primary: true, missing: false }, ...nested])).toBeUndefined();
+  });
+
+  test("pilihan Semua berkas tak dipakai tab lain: kembali ke repo bawaan", () => {
+    expect(effectivePanelRepo(nested, REPO_ALL_VALUE)).toBe("api");
+    expect(repoForRequest(nested, REPO_ALL_VALUE)).toBe("api");
   });
 });
