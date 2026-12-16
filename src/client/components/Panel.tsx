@@ -57,6 +57,7 @@ import { ContextTab } from "./ContextTab";
 import { DesignTab } from "./DesignTab";
 import { FilesTab } from "./FilesTab";
 import { GitTab } from "./GitTab";
+import { AsideTab } from "./AsideTab";
 import { Icon } from "./Icon";
 import { PanelLauncher } from "./PanelLauncher";
 import { PanelRail } from "./PanelRail";
@@ -327,6 +328,9 @@ function PanelTabBody(props: PanelTabBodyProps) {
     );
   }
   if (tab === "rahasia") return <SecretsTab api={api} sessionId={sessionId} />;
+  if (tab === "aside") {
+    return <AsideTab api={api} sessionId={sessionId} enabled={session?.harness === undefined} />;
+  }
   if (tab === "design") {
     return (
       <DesignTab

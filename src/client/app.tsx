@@ -622,6 +622,13 @@ export function App() {
     setPanelTabRequest((current) => ({ tab: "plan", nonce: (current?.nonce ?? 0) + 1 }));
   }, []);
 
+  // Buka tab Samping setelah pertanyaan `/btw` dikirim dari kolom pesan.
+  const openAsideTab = useCallback((): void => {
+    setPanelOpen(true);
+    writePanelPrefs({ open: true, tab: "aside" });
+    setPanelTabRequest((current) => ({ tab: "aside", nonce: (current?.nonce ?? 0) + 1 }));
+  }, []);
+
   // Buka tab Laporan dari kartu ringkas di chat.
   const openReportTab = useCallback((): void => {
     setPanelOpen(true);
@@ -1474,6 +1481,7 @@ export function App() {
                   }
                   onInterrupt={onStopParent}
                   interrupting={interrupting}
+                  onOpenAside={openAsideTab}
                 />
               </div>
               {panelOpenNow && (

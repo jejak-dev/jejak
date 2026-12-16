@@ -68,3 +68,58 @@ describe("askSideQuestion", () => {
     expect(await api.askSideQuestion("s_1", "halo")).toEqual({ answer: "" });
   });
 });
+
+describe("streamSideQuestion", () => {
+  function ndjson(chunks: string[], status = 200): Response {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+        controller.close();
+      },
+    });
+    return new Response(body, { status, headers: { "content-type": "application/x-ndjson" } });
+  }
+
+  test("potongan dikirim ke onDelta, termasuk baris yang terbelah antar chunk", async () => {
+    const { fetch, calls } = fakeFetch(() =>
+      ndjson(['{"type":"delta","text":"Ha"}\n{"type":"del', 'ta","text":"lo"}\n', '{"type":"done","answer":"Halo"}\n']),
+    );
+    const api = createApiClient({ fetch });
+    const deltas: string[] = [];
+
+    const result = await api.streamSideQuestion("s_1", "apa?", (text) => deltas.push(text));
+
+    expect(result).toEqual({ answer: "Halo" });
+    expect(deltas).toEqual(["Ha", "lo"]);
+    expect(calls[0]?.url).toBe("/api/sessions/s_1/btw/stream");
+    expect(calls[0]?.init.body).toBe(JSON.stringify({ question: "apa?" }));
+  });
+
+  test("baris error menjadi ApiError dengan pesan server", async () => {
+    const { fetch } = fakeFetch(() => ndjson(['{"type":"error","message":"kuota habis"}\n']));
+    const api = createApiClient({ fetch });
+
+    await expect(api.streamSideQuestion("s_1", "apa?", () => {})).rejects.toMatchObject({
+      message: "kuota habis",
+    });
+  });
+
+  test("status 404 memakai pesan error JSON", async () => {
+    const { fetch } = fakeFetch(() => jsonResponse({ error: "Sesi tidak ditemukan." }, 404));
+    const api = createApiClient({ fetch });
+
+    const caught = await api.streamSideQuestion("s_x", "apa?", () => {}).catch((error) => error);
+    expect(caught).toBeInstanceOf(ApiError);
+    expect(caught).toMatchObject({ message: "Sesi tidak ditemukan.", status: 404 });
+  });
+
+  test("aliran berakhir tanpa done ditolak", async () => {
+    const { fetch } = fakeFetch(() => ndjson(['{"type":"delta","text":"Ha"}\n']));
+    const api = createApiClient({ fetch });
+
+    await expect(api.streamSideQuestion("s_1", "apa?", () => {})).rejects.toMatchObject({
+      message: "jawaban sampingan tidak lengkap",
+    });
+  });
+});

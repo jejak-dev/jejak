@@ -984,6 +984,16 @@ export interface ApiClient {
   stopBackgroundTask(id: string, taskId: string): Promise<{ ok: true }>;
   /** Pertanyaan sampingan dari salinan percakapan sesi (tidak masuk riwayat). */
   askSideQuestion(id: string, question: string): Promise<{ answer: string }>;
+  /**
+   * Pertanyaan sampingan yang jawabannya mengalir: `onDelta` dipanggil per
+   * potongan teks, lalu janji selesai dengan jawaban akhir.
+   */
+  streamSideQuestion(
+    id: string,
+    question: string,
+    onDelta: (text: string) => void,
+    signal?: AbortSignal,
+  ): Promise<{ answer: string }>;
   /** Mundur percakapan ke pesan pengguna; mengembalikan teks pesan yang dibuang. */
   rewindConversation(id: string, eventSeq: number): Promise<{ text: string }>;
   uploadAttachment(file: {
@@ -2969,6 +2979,84 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         { question },
       );
       return { answer: String(field(data, "answer") ?? "") };
+    },
+
+    async streamSideQuestion(id, question, onDelta, signal) {
+      let response: Response;
+      try {
+        response = await doFetch(
+          `${baseUrl}/api/sessions/${encodeURIComponent(id)}/btw/stream`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ question }),
+            ...(signal === undefined ? {} : { signal }),
+          },
+        );
+      } catch {
+        throw new ApiError("tidak dapat terhubung ke server", 0);
+      }
+      if (!response.ok || response.body === null) {
+        let message = `permintaan gagal (status ${response.status})`;
+        try {
+          const serverError = field(JSON.parse(await response.text()), "error");
+          if (typeof serverError === "string" && serverError !== "") message = serverError;
+        } catch {
+          // Badan galat bukan JSON; pesan bawaan dipakai.
+        }
+        if (response.status === 401) {
+          try {
+            options.onUnauthorized?.();
+          } catch {
+            // Callback tidak boleh mengubah galat.
+          }
+        }
+        throw new ApiError(message, response.status);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let answer: string | undefined;
+      let failure: string | undefined;
+      const handle = (line: string): void => {
+        if (line.trim() === "") return;
+        let item: unknown;
+        try {
+          item = JSON.parse(line);
+        } catch {
+          return;
+        }
+        const type = field(item, "type");
+        if (type === "delta") {
+          const text = field(item, "text");
+          if (typeof text === "string") onDelta(text);
+        } else if (type === "done") {
+          answer = String(field(item, "answer") ?? "");
+        } else if (type === "error") {
+          const message = field(item, "message");
+          failure = typeof message === "string" && message !== "" ? message : "gagal menjawab pertanyaan sampingan";
+        }
+      };
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let newline = buffer.indexOf("\n");
+          while (newline >= 0) {
+            handle(buffer.slice(0, newline));
+            buffer = buffer.slice(newline + 1);
+            newline = buffer.indexOf("\n");
+          }
+        }
+        handle(buffer + decoder.decode());
+      } catch {
+        throw new ApiError("sambungan jawaban sampingan terputus", 0);
+      }
+      if (failure !== undefined) throw new ApiError(failure, 200);
+      if (answer === undefined) throw new ApiError("jawaban sampingan tidak lengkap", 200);
+      return { answer };
     },
 
     async rewindConversation(id, eventSeq) {

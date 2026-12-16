@@ -1570,40 +1570,61 @@ code {
   cursor: not-allowed;
 }
 
-/* Kartu pertanyaan sampingan (/btw) */
+/* Tab Samping: chat samping (/btw) di panel kanan */
 
-.jk-btw-card {
-  margin-bottom: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  font-size: 12.5px;
-}
-
-.jk-btw-head {
+.jk-aside {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
   gap: 10px;
 }
 
-.jk-btw-question {
-  max-height: 96px;
+.jk-aside-list {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  color: var(--t3);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.jk-aside-entry {
+  font-size: 13px;
   overflow-wrap: anywhere;
+}
+
+.jk-aside-question {
+  margin: 0 0 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--hover);
+  color: var(--t1);
   white-space: pre-wrap;
+  max-height: 120px;
+  overflow-y: auto;
 }
 
-.jk-btw-waiting {
-  margin: 6px 0 0;
+.jk-aside-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
 }
 
-.jk-btw-answer {
-  margin-top: 6px;
-  overflow-wrap: anywhere;
+.jk-aside-input {
+  width: 100%;
+  resize: vertical;
+  min-height: 52px;
+  font: inherit;
+}
+
+.jk-aside-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
 }
 
 /* Mode Goal: pita tujuan, konfirmasi mulai, dan baris lanjutan otomatis */

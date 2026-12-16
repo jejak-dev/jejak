@@ -5,6 +5,7 @@ import { ApiError, type ApiClient, type SandboxMode, type SandboxState } from ".
 import { secretWarning } from "../lib/secret-warning";
 import { canSendToSession } from "../lib/worktree";
 import { BYPASS_WARNING } from "../lib/permission-mode";
+import { askAside, asideBusy } from "../lib/aside-thread";
 import { parseBtw } from "../lib/btw";
 import { parseGoalCommand, validateGoalOptions, type GoalView } from "../lib/goal";
 import { formatTokens, type ContextUsage } from "../lib/context";
@@ -23,7 +24,6 @@ import { mergeMention, folderMention } from "../lib/file-mention";
 import { asideDraft, quoteMarkdown, withQuote } from "../lib/selection";
 import type { SelectionAction } from "./SelectionToolbar";
 import { Icon } from "./Icon";
-import { Markdown } from "./Markdown";
 import { QueueList } from "./QueueList";
 import { SlashMenu } from "./SlashMenu";
 import { useAttachments } from "./useAttachments";
@@ -59,6 +59,8 @@ export interface ReplyBarProps {
   onInterrupt: () => void;
   /** Permintaan henti sedang dikirim; tombol stop dinonaktifkan. */
   interrupting: boolean;
+  /** Buka tab Samping di panel kanan setelah pertanyaan `/btw` dikirim. */
+  onOpenAside?: () => void;
 }
 
 const MAX_TEXTAREA_PX = 8 * 24;
@@ -71,13 +73,6 @@ const MODE_OPTIONS: { value: LiveMode; label: string }[] = [
   { value: "plan", label: "Rencana" },
   { value: "bypassPermissions", label: "Lewati izin (berbahaya)" },
 ];
-
-/** Kartu pertanyaan sampingan: satu kartu pada satu waktu. */
-interface AsideState {
-  question: string;
-  status: "menjawab" | "selesai";
-  answer?: string;
-}
 
 function autosize(element: HTMLTextAreaElement): void {
   element.style.height = "auto";
@@ -171,6 +166,7 @@ export function ReplyBar({
   onGoalChanged,
   onInterrupt,
   interrupting,
+  onOpenAside,
 }: ReplyBarProps) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -250,15 +246,6 @@ export function ReplyBar({
       element.setSelectionRange(caret, caret);
     }
   });
-
-  // Kartu pertanyaan sampingan; hilang saat ganti sesi.
-  const [aside, setAside] = useState<AsideState | undefined>(undefined);
-  const asideSessionRef = useRef(sessionId);
-
-  useEffect(() => {
-    asideSessionRef.current = sessionId;
-    setAside(undefined);
-  }, [sessionId]);
 
   // Teks hasil mundur percakapan ditaruh di kolom input agar bisa disunting.
   // Kutipan wiki memakai `append`: ditambahkan ke teks yang sudah diketik.
@@ -617,32 +604,24 @@ export function ReplyBar({
   }
   const visibleModeOptions = MODE_OPTIONS;
 
-  /** Pertanyaan sampingan (`/btw`): dijawab dari salinan percakapan. */
-  const submitAside = async (question: string): Promise<void> => {
-    if (busy) return;
-    const asked = sessionId;
-    setBusy(true);
-    setError(undefined);
-    setAside({ question, status: "menjawab" });
-    try {
-      const result = await api.askSideQuestion(asked, question);
-      if (asideSessionRef.current !== asked) return;
-      setAside({ question, status: "selesai", answer: result.answer });
-      setText("");
-      att.clear();
-      if (textareaRef.current !== null) {
-        autosize(textareaRef.current);
-        textareaRef.current.focus();
-      }
-    } catch (caught) {
-      if (asideSessionRef.current !== asked) return;
-      setAside(undefined);
-      setError(
-        caught instanceof ApiError ? caught.message : "gagal menjawab pertanyaan sampingan",
-      );
-    } finally {
-      setBusy(false);
+  /**
+   * Pertanyaan sampingan (`/btw`): dikirim ke tab Samping di panel kanan.
+   * Kolom pesan langsung kosong; jawaban mengalir di tab itu.
+   */
+  const submitAside = (question: string): void => {
+    if (asideBusy(sessionId)) {
+      setError("Pertanyaan samping sebelumnya masih dijawab.");
+      return;
     }
+    setError(undefined);
+    void askAside(api, sessionId, question);
+    setText("");
+    att.clear();
+    if (textareaRef.current !== null) {
+      autosize(textareaRef.current);
+      textareaRef.current.focus();
+    }
+    onOpenAside?.();
   };
 
   const submit = async (): Promise<void> => {
@@ -652,7 +631,7 @@ export function ReplyBar({
     if (goalForm !== undefined) return;
     const question = parseBtw(text.trim());
     if (question !== undefined) {
-      await submitAside(question);
+      submitAside(question);
       return;
     }
     const objective = parseGoalCommand(text.trim());
@@ -769,27 +748,6 @@ export function ReplyBar({
   return (
     <form class="jk-reply" onSubmit={onSubmit} aria-busy={busy}>
       <div class="jk-reply-inner">
-        {aside !== undefined && (
-          <div class="jk-btw-card" role="status" aria-label="Jawaban pertanyaan sampingan">
-            <div class="jk-btw-head">
-              <span class="jk-btw-question">{aside.question}</span>
-              <button
-                type="button"
-                class="jk-link-btn"
-                onClick={() => setAside(undefined)}
-              >
-                Tutup
-              </button>
-            </div>
-            {aside.status === "menjawab" ? (
-              <p class="jk-note jk-btw-waiting">Menjawab…</p>
-            ) : (
-              <div class="jk-btw-answer">
-                <Markdown text={aside.answer ?? ""} />
-              </div>
-            )}
-          </div>
-        )}
         <QueueList
           items={session.queuedMessages ?? []}
           onSendNow={(queueId) => void sendQueuedNow(queueId)}

@@ -14,7 +14,8 @@ export type PanelTab =
   | "report"
   | "team"
   | "context"
-  | "tasks";
+  | "tasks"
+  | "aside";
 
 export interface PanelPrefs {
   open: boolean;
@@ -41,6 +42,7 @@ export const PANEL_TAB_IDS: readonly PanelTab[] = [
   "team",
   "context",
   "tasks",
+  "aside",
 ];
 
 function isTab(value: unknown): value is PanelTab {
