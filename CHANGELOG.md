@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.2.0-beta.4] - 2026-12-16
+
 ### Ditambahkan
 
 - Tab Berkas punya pilihan "Semua berkas (folder sesi)" bila folder sesi bukan repo git tetapi berisi beberapa repo, sehingga folder di luar repo bisa dibuka. Tab Git dan Perubahan tetap per repo.
