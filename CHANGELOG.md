@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.2.0-beta.5] - 2026-12-16
+
 ### Diubah
 
 - Chat samping (`/btw`) pindah ke tab Samping di panel kanan: kolom pesan langsung kosong setelah bertanya, jawaban tampil mengalir, dan riwayat tanya-jawab sesi tersimpan selama halaman terbuka.
