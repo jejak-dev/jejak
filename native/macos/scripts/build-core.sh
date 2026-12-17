@@ -15,7 +15,7 @@ OUT="$AKAR/.build/manual"
 mkdir -p "$OUT"
 FW="/Library/Developer/CommandLineTools/Library/Developer/Frameworks"
 
-swiftc -swift-version 6 -parse-as-library -wmo -enable-testing \
+swiftc -swift-version 6 -parse-as-library -wmo -enable-testing -target "$JEJAK_SWIFT_TARGET" \
   -module-name JejakShellCore -emit-module -emit-module-path "$OUT/JejakShellCore.swiftmodule" \
   -emit-library -static -o "$OUT/libJejakShellCore.a" \
   "$AKAR"/Sources/JejakShellCore/*.swift
@@ -23,7 +23,7 @@ echo "Core terbangun: $OUT/libJejakShellCore.a"
 
 if [ "${1:-}" = "test" ]; then
   # Harness uji mini; swift-testing/XCTest tak serasi dengan CLT di sebagian mesin.
-  swiftc -swift-version 6 -enable-testing -I "$OUT" -L "$OUT" -lJejakShellCore \
+  swiftc -swift-version 6 -enable-testing -target "$JEJAK_SWIFT_TARGET" -I "$OUT" -L "$OUT" -lJejakShellCore \
     -o "$OUT/CoreTests" "$AKAR"/Tests/JejakShellCoreTests/*.swift
   "$OUT/CoreTests"
 fi

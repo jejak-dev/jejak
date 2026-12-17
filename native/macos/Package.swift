@@ -5,7 +5,7 @@ import PackageDescription
 // Tes memakai harness mini (scripts/build-core.sh test), bukan target SwiftPM.
 let package = Package(
   name: "JejakShell",
-  platforms: [.macOS(.v13)],
+  platforms: [.macOS(.v12)],
   products: [
     .library(name: "JejakShellCore", targets: ["JejakShellCore"]),
   ],

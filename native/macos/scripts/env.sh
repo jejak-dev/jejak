@@ -15,3 +15,9 @@ if [ -z "${SDKROOT:-}" ]; then
   done
 fi
 export SDKROOT
+
+# macOS minimum, sama dengan `minimumSystemVersion` Tauri. Tanpa `-target`,
+# swiftc memakai versi OS mesin build (mis. 26.0) sebagai minos biner.
+JEJAK_MACOS_MIN="12.0"
+JEJAK_SWIFT_TARGET="$(uname -m)-apple-macos${JEJAK_MACOS_MIN}"
+export JEJAK_MACOS_MIN JEJAK_SWIFT_TARGET

@@ -14,10 +14,17 @@ APP="$AKAR/build/Jejak.app"
 mkdir -p "$OUT"
 
 # Core dan UI dalam satu modul: tanpa `import JejakShellCore` (lihat canImport).
-swiftc -swift-version 5 -O -module-name JejakDesktop \
+swiftc -swift-version 5 -O -target "$JEJAK_SWIFT_TARGET" -module-name JejakDesktop \
   -o "$OUT/jejak-desktop" \
   "$AKAR"/Sources/JejakShellCore/*.swift "$AKAR"/Sources/jejak-desktop/*.swift \
   -framework AppKit -framework WebKit -framework UserNotifications
+
+# Jaga minos biner tetap sama dengan LSMinimumSystemVersion.
+MINOS="$(vtool -show-build "$OUT/jejak-desktop" | awk '$1 == "minos" { print $2; exit }')"
+if [ "$MINOS" != "$JEJAK_MACOS_MIN" ]; then
+  echo "minos jejak-desktop $MINOS, seharusnya $JEJAK_MACOS_MIN" >&2
+  exit 1
+fi
 
 PUBKEY="$(sed -n 's/.*"pubkey": *"\([^"]*\)".*/\1/p' "$REPO/src-tauri/tauri.conf.json" | head -1)"
 # Bundle id sama dengan Tauri: data WebKit, izin, dan preferensi ikut terbawa.
@@ -38,6 +45,10 @@ SIDECAR="${JEJAK_SIDECAR:-$REPO/src-tauri/binaries/jejak-aarch64-apple-darwin}"
 if [ -f "$SIDECAR" ]; then
   cp "$SIDECAR" "$APP/Contents/MacOS/jejak"
   chmod +x "$APP/Contents/MacOS/jejak"
+  MINOS_SIDECAR="$(vtool -show-build "$SIDECAR" 2>/dev/null | awk '$1 == "minos" { print $2; exit }')"
+  if [ -n "$MINOS_SIDECAR" ] && [ "$MINOS_SIDECAR" != "$JEJAK_MACOS_MIN" ]; then
+    echo "PERINGATAN: minos sidecar $MINOS_SIDECAR, cangkang $JEJAK_MACOS_MIN; sidecar tak jalan di macOS di bawah $MINOS_SIDECAR." >&2
+  fi
 else
   echo "PERINGATAN: sidecar tak ditemukan ($SIDECAR); aplikasi tak akan bisa memulai server." >&2
 fi
@@ -56,7 +67,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>${VERSI}</string>
   <key>CFBundleVersion</key><string>${VERSI}</string>
   <key>CFBundleIconFile</key><string>icon</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSMinimumSystemVersion</key><string>${JEJAK_MACOS_MIN}</string>
   <key>JejakUpdatePubKey</key><string>${PUBKEY}</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Jejak memakai mikrofon untuk dikte.</string>
