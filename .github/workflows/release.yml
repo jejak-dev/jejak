@@ -8,7 +8,7 @@
 #   - ANDROID_KEY_ALIAS                (alias kunci di keystore APK)
 #   Bila ANDROID_KEYSTORE_BASE64 kosong, job APK dilewati (rilis desktop tetap jalan).
 #   GITHUB_TOKEN disediakan otomatis oleh GitHub.
-#   Bila TAURI_SIGNING_PRIVATE_KEY kosong, build native macOS dilewati.
+#   Bila TAURI_SIGNING_PRIVATE_KEY kosong, build native macOS dilewati (tanpa dmg macOS).
 #
 # Cara memicu rilis:
 #   bun run release 1.0.0        # naikkan versi, commit, dan tag v1.0.0
@@ -73,6 +73,8 @@ jobs:
         id: kanal
         run: echo "channel=$(bun run check:version -- --print-channel)" >> "$GITHUB_OUTPUT"
 
+  # Cangkang Tauri, kini hanya Windows. macOS (dmg dan arsip pembaru) dibangun
+  # dari cangkang Swift di job native-macos, supaya tak ada dua dmg bernama sama.
   bangun:
     name: Bangun ${{ matrix.triple }}
     needs: gerbang
@@ -86,18 +88,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            target: bun-darwin-arm64
-            triple: aarch64-apple-darwin
-            bundles: app,dmg
-            binary: dist/jejak-darwin-arm64
-            beta: false
-          - os: macos-15-intel
-            target: bun-darwin-x64
-            triple: x86_64-apple-darwin
-            bundles: app,dmg
-            binary: dist/jejak-darwin-x64
-            beta: false
           - os: windows-latest
             target: bun-windows-x64
             triple: x86_64-pc-windows-msvc
@@ -174,13 +164,40 @@ jobs:
           includeUpdaterJson: true
           args: --target ${{ matrix.triple }} --bundles ${{ matrix.bundles }}
 
-  # Cangkang native macOS (AppKit + WKWebView): dibangun per arsitektur,
-  # arsipnya diunggah ke rilis, lalu satu job menggabungkan potongan platform
-  # `darwin-<arch>-native` ke latest.json (kunci Tauri tidak disentuh).
+  # Rilis biasanya dibuat tauri-action di job bangun. Kini job itu hanya Windows
+  # dan boleh gagal, jadi rilis dibuat di sini bila belum ada, supaya aset macOS,
+  # Linux, dan APK tetap punya tempat. Pengaturannya sama dengan tauri-action.
+  pastikan-rilis:
+    name: Pastikan rilis ada
+    needs: [gerbang, bangun]
+    if: ${{ !cancelled() && needs.gerbang.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Buat rilis bila belum ada
+        run: |
+          if [ "${{ needs.gerbang.outputs.channel }}" = "beta" ]; then
+            TAG=beta; NAMA="Jejak beta"; DRAF=false; PRA=true
+          else
+            TAG="$GITHUB_REF_NAME"; NAMA="Jejak $GITHUB_REF_NAME"; DRAF=true; PRA=false
+          fi
+          # Rilis draf tidak ditemukan lewat tag, jadi cari di daftar rilis.
+          RID="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name==\"$TAG\") | .id" | head -1)"
+          if [ -n "$RID" ]; then echo "Rilis $TAG sudah ada ($RID)"; exit 0; fi
+          echo "::warning::Rilis $TAG belum ada (build Tauri Windows gagal?), dibuat di sini."
+          gh api -X POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
+            -f name="$NAMA" -F draft="$DRAF" -F prerelease="$PRA" --jq '.id'
+
+  # Cangkang native macOS (AppKit + WKWebView): dibangun per arsitektur. Installer
+  # dmg dan arsip pembaru diunggah ke rilis, lalu satu job menggabungkan potongan
+  # platform `darwin-<arch>-native` ke latest.json.
   # Dilewati bila TAURI_SIGNING_PRIVATE_KEY kosong.
   native-macos:
     name: Bangun native ${{ matrix.triple }}
-    needs: [gerbang, bangun]
+    needs: [gerbang, pastikan-rilis]
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write
@@ -195,9 +212,14 @@ jobs:
           - os: macos-latest
             target: bun-darwin-arm64
             triple: aarch64-apple-darwin
+            binary: dist/jejak-darwin-arm64
+            dmg-arch: aarch64
           - os: macos-15-intel
             target: bun-darwin-x64
             triple: x86_64-apple-darwin
+            binary: dist/jejak-darwin-x64
+            # Sama dengan nama dmg Tauri sebelumnya (tauri-bundler: x86_64 -> x64).
+            dmg-arch: x64
     steps:
       - name: Periksa kunci penandatangan
         id: kunci
@@ -229,6 +251,11 @@ jobs:
           bun run build:binary --target ${{ matrix.target }}
           bun run stage:sidecar --target ${{ matrix.target }}
 
+      # Dulu dijalankan job bangun (Tauri) untuk macOS.
+      - name: Uji asap binary
+        if: steps.kunci.outputs.ada == 'true'
+        run: bun run smoke:binary -- ${{ matrix.binary }}
+
       - name: Uji inti native
         if: steps.kunci.outputs.ada == 'true'
         run: |
@@ -240,6 +267,14 @@ jobs:
         run: |
           export SDKROOT="$(xcrun --show-sdk-path)"
           JEJAK_SIDECAR="$PWD/src-tauri/binaries/jejak-${{ matrix.triple }}" bash native/macos/scripts/build-app.sh
+
+      - name: Kemas dmg
+        if: steps.kunci.outputs.ada == 'true'
+        run: |
+          VERSI="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' native/macos/build/Jejak.app/Contents/Info.plist)"
+          mkdir -p native/macos/build/update
+          bash native/macos/scripts/package-dmg.sh native/macos/build/Jejak.app \
+            "native/macos/build/update/Jejak_${VERSI}_${{ matrix.dmg-arch }}.dmg"
 
       - name: Kemas, tanda tangani, dan unggah arsip native
         if: steps.kunci.outputs.ada == 'true'
@@ -257,11 +292,13 @@ jobs:
           # Rilis draf tidak ditemukan lewat tag, jadi cari di daftar rilis.
           RID="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name==\"$TAG\") | .id" | head -1)"
           [ -n "$RID" ] || { echo "Rilis $TAG tidak ditemukan" >&2; exit 1; }
-          for BERKAS in "$NAMA" "platform-native-${ARCH}.json"; do
+          DMG="Jejak_${VERSI}_${{ matrix.dmg-arch }}.dmg"
+          for BERKAS in "$NAMA" "platform-native-${ARCH}.json" "$DMG"; do
             gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$RID/assets?per_page=100" --jq ".[] | select(.name==\"$BERKAS\") | .id" |
               while read -r AID; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$AID"; done
             case "$BERKAS" in
               *.json) TIPE="application/json" ;;
+              *.dmg) TIPE="application/x-apple-diskimage" ;;
               *) TIPE="application/gzip" ;;
             esac
             gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RID/assets?name=$BERKAS" \
@@ -351,7 +388,7 @@ jobs:
   # Beta: kegagalan tidak memblokir rilis.
   native-windows:
     name: Bangun native Windows
-    needs: [gerbang, bangun]
+    needs: [gerbang, pastikan-rilis]
     runs-on: windows-latest
     continue-on-error: true
     permissions:
@@ -418,7 +455,7 @@ jobs:
   # digabung ke latest.json oleh native-gabung. Beta: kegagalan tidak memblokir rilis.
   native-linux:
     name: Bangun native ${{ matrix.arch }}
-    needs: [gerbang, bangun]
+    needs: [gerbang, pastikan-rilis]
     runs-on: ${{ matrix.os }}
     continue-on-error: true
     permissions:
@@ -495,10 +532,10 @@ jobs:
           done
 
   # APK Android klien tipis (WebView ke server Jejak). Dibangun setelah rilis
-  # desktop supaya rilis draf/beta dari tauri-action sudah ada untuk dilampiri.
+  # dipastikan ada (tauri-action atau pastikan-rilis) supaya bisa dilampiri.
   apk:
     name: Bangun APK Android
-    needs: [gerbang, bangun]
+    needs: [gerbang, pastikan-rilis]
     runs-on: ubuntu-latest
     permissions:
       contents: write
