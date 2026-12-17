@@ -20,6 +20,8 @@ await run("SidecarProcessTests.tokenTidakBocorKeStderr") { try await SidecarProc
 await run("SidecarProcessTests.sidecarAsli") { try await SidecarProcessTests().sidecarAsli() }
 
 await run("LokalisasiTests.gantiArgumen") { try await LokalisasiTests().gantiArgumen() }
+await run("KesetaraanBundelTests.entitlementsSamaDenganTauri") { try await KesetaraanBundelTests().entitlementsSamaDenganTauri() }
+await run("KesetaraanBundelTests.infoPlistSetaraDenganTauri") { try await KesetaraanBundelTests().infoPlistSetaraDenganTauri() }
 await run("Blake2bTests.vektorResmi") { try await Blake2bTests().vektorResmi() }
 await run("Blake2bTests.streaming") { try await Blake2bTests().streamingSamaDenganSekaliJalan() }
 await run("Blake2bTests.blokJamak") { try await Blake2bTests().vektorBlokJamak() }

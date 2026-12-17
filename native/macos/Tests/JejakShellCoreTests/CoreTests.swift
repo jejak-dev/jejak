@@ -183,3 +183,35 @@ struct LokalisasiTests {
     expect(L("tak.ada", "nilai %@", "50% lagi") == "nilai 50% lagi")
   }
 }
+
+struct KesetaraanBundelTests {
+  private func akarMacos() -> URL {
+    URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+  }
+
+  func entitlementsSamaDenganTauri() throws {
+    let macos = akarMacos()
+    let swift = try require(NSDictionary(contentsOf: macos.appendingPathComponent("Entitlements.plist")))
+    let tauri = try require(
+      NSDictionary(contentsOf: macos.appendingPathComponent("../../src-tauri/Entitlements.plist").standardized))
+    expect(swift.isEqual(tauri))
+  }
+
+  func infoPlistSetaraDenganTauri() throws {
+    let macos = akarMacos()
+    let buildApp = try String(contentsOf: macos.appendingPathComponent("scripts/build-app.sh"), encoding: .utf8)
+    let tauriInfo = try require(
+      NSDictionary(contentsOf: macos.appendingPathComponent("../../src-tauri/Info.plist").standardized) as? [String: Any])
+    let mic = try require(tauriInfo["NSMicrophoneUsageDescription"] as? String)
+    expect(buildApp.contains("<key>NSMicrophoneUsageDescription</key><string>\(mic)</string>"))
+
+    let confURL = macos.appendingPathComponent("../../src-tauri/tauri.conf.json").standardized
+    let conf = try require(try JSONSerialization.jsonObject(with: Data(contentsOf: confURL)) as? [String: Any])
+    let bundle = try require(conf["bundle"] as? [String: Any])
+    expect(bundle["category"] as? String == "DeveloperTool")
+    expect(buildApp.contains("<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>"))
+  }
+}

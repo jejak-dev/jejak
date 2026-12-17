@@ -67,6 +67,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>${VERSI}</string>
   <key>CFBundleVersion</key><string>${VERSI}</string>
   <key>CFBundleIconFile</key><string>icon</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>LSMinimumSystemVersion</key><string>${JEJAK_MACOS_MIN}</string>
   <key>JejakUpdatePubKey</key><string>${PUBKEY}</string>
   <key>NSHighResolutionCapable</key><true/>
