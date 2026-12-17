@@ -156,9 +156,12 @@ struct SidecarProcessTests {
   func sidecarAsli() async throws {
     let bin = URL(fileURLWithPath: "../../src-tauri/binaries/jejak-aarch64-apple-darwin", relativeTo: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()).standardized
     guard FileManager.default.isExecutableFile(atPath: bin.path) else { return }
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("jejak-home-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: home) }
     let token = try DesktopToken.generate()
     let p = SidecarProcess()
-    try p.start(binary: bin, token: token)
+    try p.start(binary: bin, token: token, extraEnv: ["JEJAK_HOME": home.path])
     let info = try await p.waitReady(timeout: 30)
     var req = URLRequest(url: URL(string: NavigationPolicy.enterURL(port: info.port, token: token))!)
     req.httpShouldHandleCookies = false
