@@ -74,13 +74,26 @@ setelah mulai lalu tiap 6 jam (bila `autoCheck`).
 - Manifest HARUS memuat platform `darwin-<arch>-native`; kunci Tauri
   (`darwin-aarch64`) sengaja diabaikan agar artefak Tauri tak pernah menimpa
   cangkang native. Membuat artefaknya: `scripts/package-update.sh <url>`.
-  Menggabungkannya ke `latest.json` rilis = langkah CI yang belum dipasang.
+  CI (`native-gabung`) menggabungkannya ke `latest.json` rilis lewat
+  `scripts/merge-latest.sh`.
+- Peralihan dari Tauri: `merge-latest.sh` juga mengisi `darwin-<arch>` dan
+  `darwin-<arch>-app` dengan arsip native yang sama. Pembaru Tauri yang terpasang
+  mengganti bundel `.app` di tempatnya dengan cangkang Swift, lalu
+  `app.restart()` membukanya lewat `open -n` (nama executable sama). Satu arah:
+  cangkang Swift tak pernah membaca kunci Tauri.
 - Debug (`JEJAK_DEBUG=1`): `JEJAK_UPDATE_ENDPOINT` dan `JEJAK_UPDATE_PUBKEY`
   menimpa endpoint (boleh http/file) dan kunci; `JEJAK_UPDATE_SELFTEST=1`
   menjalankan alur periksa→pasang→mulai ulang otomatis dan melapor ke stderr.
   Rilis biasa selalu https dan kunci bawaan.
 
+## Installer dmg
+
+`scripts/package-dmg.sh build/Jejak.app <keluaran.dmg>` membuat dmg (volume
+`Jejak`, berisi Jejak.app dan tautan `/Applications`) dengan `hdiutil`. CI
+(`native-macos`) mengunggahnya sebagai `Jejak_<versi>_aarch64.dmg` dan
+`Jejak_<versi>_x64.dmg`, nama yang sama dengan dmg Tauri dulu; job Tauri kini
+hanya membangun Windows.
+
 ## Belum ada
 
-Langkah CI yang membuat dan menggabungkan artefak pembaru native ke rilis,
-notarisasi, ikon/menu lanjutan, dan paket distribusi (`.dmg`).
+Notarisasi dan ikon/menu lanjutan.
