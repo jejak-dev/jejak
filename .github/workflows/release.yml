@@ -308,6 +308,8 @@ jobs:
   native-gabung:
     name: Gabungkan latest.json native
     # Windows boleh gagal (continue-on-error); gabungkan apa pun yang sudah terunggah.
+    # Potongan macOS juga mengisi kunci Tauri darwin-<arch>(-app): aplikasi Tauri
+    # yang terpasang memperbarui dirinya menjadi cangkang Swift (peralihan).
     needs: [gerbang, native-macos, native-windows, native-linux]
     if: ${{ !cancelled() && needs.gerbang.result == 'success' && needs.native-macos.result != 'failure' }}
     runs-on: ubuntu-latest
@@ -333,7 +335,9 @@ jobs:
             gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$AID" > "$2"
           }
           mkdir -p kerja && cd kerja
-          unduh latest.json latest.json || { echo "latest.json belum ada di rilis $TAG" >&2; exit 1; }
+          # latest.json dibuat tauri-action (kini Windows saja). Bila build itu gagal,
+          # merge-latest.sh memulai manifest baru berversi rilis ini (VERSI_RILIS).
+          unduh latest.json latest.json || echo "::warning::latest.json belum ada di rilis $TAG"
           POTONGAN=()
           for ARCH in aarch64 x86_64; do
             if unduh "platform-native-$ARCH.json" "p-$ARCH.json"; then POTONGAN+=("p-$ARCH.json"); fi
@@ -343,9 +347,10 @@ jobs:
             if unduh "platform-native-linux-$ARCH.json" "p-linux-$ARCH.json"; then POTONGAN+=("p-linux-$ARCH.json"); fi
           done
           [ "${#POTONGAN[@]}" -ge 1 ] || { echo "tidak ada potongan native" >&2; exit 1; }
-          bash ../native/macos/scripts/merge-latest.sh latest.json "${POTONGAN[@]}" > latest.baru.json
+          VERSI="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' ../src-tauri/tauri.conf.json | head -1)"
+          VERSI_RILIS="$VERSI" bash ../native/macos/scripts/merge-latest.sh latest.json "${POTONGAN[@]}" > latest.baru.json
           AID="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$RID/assets?per_page=100" --jq '.[] | select(.name=="latest.json") | .id')"
-          gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$AID"
+          [ -z "$AID" ] || gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$AID"
           gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RID/assets?name=latest.json" \
             -H "Content-Type: application/json" --input latest.baru.json
           jq -c '.platforms | keys' latest.baru.json
