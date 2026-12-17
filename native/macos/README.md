@@ -51,6 +51,16 @@ teks = tambah kunci di KEDUA tabel; `scripts/check-strings.sh` (dijalankan
 terdaftar. Teks bawaan di kode menjaga pesan tetap terbaca bila tabel tak
 ada (mis. tes di luar bundel .app).
 
+## Unduhan
+
+Tautan `a[download]` (ekspor Design lewat blob/data URL, `?download=1`) dan
+respons `Content-Disposition: attachment` atau ber-MIME yang tak bisa
+ditampilkan menjadi `WKDownload` (`DownloadController.swift`). Berkas disimpan
+ke `~/Downloads` dengan nama bersih dan unik (`nama (1).ext`, ...; logikanya di
+`DownloadPolicy` inti), lalu ditampilkan di Finder; galat tampil sebagai dialog.
+Blob/data URL hanya diterima sebagai unduhan, daftar putih navigasi tak berubah.
+Uji: `JEJAK_DEBUG=1 JEJAK_DOWNLOAD_DIR=<folder>` mengganti folder tujuan.
+
 ## Pembaru otomatis
 
 Dibangun sendiri (`Updater.swift`), memakai kunci dan format manifest yang sama
