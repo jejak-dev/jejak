@@ -265,3 +265,156 @@ struct PengaturanPembaruTests {
     expectThrows { try UpdateManifest.parse(Data(#"{"version":"x"}"#.utf8)) }
   }
 }
+
+struct MigrasiPengaturanPembaruTests {
+  func parseNilaiSahDanTakSah() {
+    expect(
+      UpdaterSettingsMigration.parse(Data(#"{"autoCheck":false,"channel":"stable"}"#.utf8))
+        == LegacyUpdaterSettings(autoCheck: false, channel: "stable")
+    )
+    expect(
+      UpdaterSettingsMigration.parse(Data(#"{"autoCheck":true,"channel":"beta"}"#.utf8))
+        == LegacyUpdaterSettings(autoCheck: true, channel: "beta")
+    )
+    // Kanal tak dikenal diabaikan, autoCheck yang sah tetap terbaca.
+    expect(
+      UpdaterSettingsMigration.parse(Data(#"{"autoCheck":false,"channel":"nightly"}"#.utf8))
+        == LegacyUpdaterSettings(autoCheck: false, channel: nil)
+    )
+    // Hanya kanal tak dikenal -> tidak ada nilai sah.
+    expect(UpdaterSettingsMigration.parse(Data(#"{"channel":"nightly"}"#.utf8)) == nil)
+    // Tipe autoCheck salah (angka/string bukan bool) diabaikan, channel sah tetap terbaca.
+    expect(
+      UpdaterSettingsMigration.parse(Data(#"{"autoCheck":1,"channel":"stable"}"#.utf8))
+        == LegacyUpdaterSettings(autoCheck: nil, channel: "stable")
+    )
+    expect(
+      UpdaterSettingsMigration.parse(Data(#"{"autoCheck":"false","channel":"stable"}"#.utf8))
+        == LegacyUpdaterSettings(autoCheck: nil, channel: "stable")
+    )
+    // JSON rusak, bukan objek, atau kosong.
+    expect(UpdaterSettingsMigration.parse(Data("bukan json".utf8)) == nil)
+    expect(UpdaterSettingsMigration.parse(Data("[1,2]".utf8)) == nil)
+    expect(UpdaterSettingsMigration.parse(Data("{}".utf8)) == nil)
+  }
+
+  func migrasiBerkasSahSekaliDanUtuh() throws {
+    let dir = FileManager.default.temporaryDirectory
+      .appendingPathComponent("jejak-mig-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let berkas = dir.appendingPathComponent("desktop.json")
+    let asli = Data(#"{"autoCheck":false,"channel":"stable"}"#.utf8)
+    try asli.write(to: berkas)
+
+    let store = MemoryDefaultsStore()
+    expect(UpdaterSettingsMigration.migrateIfNeeded(into: store, from: berkas))
+    expect((store.object(forKey: UpdaterSettingsMigration.autoCheckKey) as? Bool) == false)
+    expect(store.string(forKey: UpdaterSettingsMigration.channelKey) == "stable")
+    expect(store.bool(forKey: UpdaterSettingsMigration.migratedKey))
+    // Berkas Tauri tidak diubah atau dihapus.
+    expect(FileManager.default.fileExists(atPath: berkas.path))
+    let sesudah = try Data(contentsOf: berkas)
+    expect(sesudah == asli)
+
+    // Panggilan kedua tidak membaca ulang / menimpa nilai walau berkas berubah.
+    try Data(#"{"autoCheck":true,"channel":"beta"}"#.utf8).write(to: berkas)
+    expect(!UpdaterSettingsMigration.migrateIfNeeded(into: store, from: berkas))
+    expect((store.object(forKey: UpdaterSettingsMigration.autoCheckKey) as? Bool) == false)
+    expect(store.string(forKey: UpdaterSettingsMigration.channelKey) == "stable")
+  }
+
+  func migrasiTidakMenimpaNilaiYangSudahAda() throws {
+    let dir = FileManager.default.temporaryDirectory
+      .appendingPathComponent("jejak-mig-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let berkas = dir.appendingPathComponent("desktop.json")
+    try Data(#"{"autoCheck":false,"channel":"stable"}"#.utf8).write(to: berkas)
+
+    let store = MemoryDefaultsStore()
+    store.set(true, forKey: UpdaterSettingsMigration.autoCheckKey)
+    store.set("beta", forKey: UpdaterSettingsMigration.channelKey)
+
+    expect(!UpdaterSettingsMigration.migrateIfNeeded(into: store, from: berkas))
+    expect((store.object(forKey: UpdaterSettingsMigration.autoCheckKey) as? Bool) == true)
+    expect(store.string(forKey: UpdaterSettingsMigration.channelKey) == "beta")
+  }
+
+  func migrasiBerkasHilangRusakDanKanalTakDikenal() throws {
+    let dir = FileManager.default.temporaryDirectory
+      .appendingPathComponent("jejak-mig-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    // Berkas tidak ada.
+    let hilang = MemoryDefaultsStore()
+    expect(!UpdaterSettingsMigration.migrateIfNeeded(into: hilang, from: dir.appendingPathComponent("tak-ada.json")))
+    expect(hilang.object(forKey: UpdaterSettingsMigration.autoCheckKey) == nil)
+    expect(hilang.object(forKey: UpdaterSettingsMigration.channelKey) == nil)
+    expect(hilang.bool(forKey: UpdaterSettingsMigration.migratedKey))
+
+    // Berkas JSON rusak: diabaikan dan tidak dihapus.
+    let rusakURL = dir.appendingPathComponent("rusak.json")
+    try Data("{rusak".utf8).write(to: rusakURL)
+    let rusak = MemoryDefaultsStore()
+    expect(!UpdaterSettingsMigration.migrateIfNeeded(into: rusak, from: rusakURL))
+    expect(rusak.object(forKey: UpdaterSettingsMigration.autoCheckKey) == nil)
+    expect(rusak.object(forKey: UpdaterSettingsMigration.channelKey) == nil)
+    expect(FileManager.default.fileExists(atPath: rusakURL.path))
+
+    // Kanal tak dikenal diabaikan, autoCheck yang sah tetap tersalin.
+    let campuranURL = dir.appendingPathComponent("campuran.json")
+    try Data(#"{"autoCheck":false,"channel":"nightly"}"#.utf8).write(to: campuranURL)
+    let campuran = MemoryDefaultsStore()
+    expect(UpdaterSettingsMigration.migrateIfNeeded(into: campuran, from: campuranURL))
+    expect((campuran.object(forKey: UpdaterSettingsMigration.autoCheckKey) as? Bool) == false)
+    expect(campuran.object(forKey: UpdaterSettingsMigration.channelKey) == nil)
+  }
+
+  func lokasiBerkasSesuaiTauriDanPenimpaDebug() throws {
+    // Pastikan nama berkas cocok dengan NAMA_BERKAS di src-tauri/src/updater.rs.
+    let akar = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let updaterRs = try String(
+      contentsOf: akar.appendingPathComponent("../../src-tauri/src/updater.rs").standardized,
+      encoding: .utf8)
+    expect(updaterRs.contains(#"pub const NAMA_BERKAS: &str = "desktop.json";"#))
+    expect(UpdaterSettingsMigration.legacyFileName == "desktop.json")
+
+    let appSupport = URL(fileURLWithPath: "/Users/contoh/Library/Application Support", isDirectory: true)
+    let bawaan = try require(UpdaterSettingsMigration.defaultLegacyFileURL(applicationSupportDirectory: appSupport))
+    expect(bawaan.path == "/Users/contoh/Library/Application Support/io.github.jejak-dev.jejak/desktop.json")
+
+    // Tanpa JEJAK_DEBUG=1: penimpa diabaikan.
+    expect(
+      UpdaterSettingsMigration.legacyFileURL(
+        env: ["JEJAK_TAURI_CONFIG": "/tmp/uji/desktop.json"],
+        applicationSupportDirectory: appSupport
+      )?.path == bawaan.path
+    )
+    // Dengan JEJAK_DEBUG=1 dan JEJAK_TAURI_CONFIG: memakai path penimpa.
+    expect(
+      UpdaterSettingsMigration.legacyFileURL(
+        env: ["JEJAK_DEBUG": "1", "JEJAK_TAURI_CONFIG": "/tmp/uji/desktop.json"],
+        applicationSupportDirectory: appSupport
+      )?.path == "/tmp/uji/desktop.json"
+    )
+    // Mode isolasi tanpa penimpa: nil agar tidak membaca ~/Library asli.
+    expect(
+      UpdaterSettingsMigration.legacyFileURL(
+        env: ["JEJAK_DEBUG": "1", "JEJAK_ISOLATED": "1"],
+        applicationSupportDirectory: appSupport
+      ) == nil
+    )
+    // Mode isolasi dengan penimpa eksplisit: memakai path penimpa.
+    expect(
+      UpdaterSettingsMigration.legacyFileURL(
+        env: ["JEJAK_DEBUG": "1", "JEJAK_ISOLATED": "1", "JEJAK_TAURI_CONFIG": "/tmp/uji/desktop.json"],
+        applicationSupportDirectory: appSupport
+      )?.path == "/tmp/uji/desktop.json"
+    )
+  }
+}

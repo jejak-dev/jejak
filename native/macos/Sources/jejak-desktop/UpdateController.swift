@@ -12,15 +12,19 @@ final class UpdateController {
 
   private let updater: Updater?
   private let versi: String
-  private let defaults = UserDefaults.standard
+  private let defaults: UpdaterDefaultsStore
   private var tugasOtomatis: Task<Void, Never>?
   /// Dipanggil saat pengguna meminta mulai ulang; AppDelegate yang keluar.
   var onRestart: ((URL) -> Void)?
 
   init() {
     versi = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
-    defaults.register(defaults: ["updater.autoCheck": true])
     let env = ProcessInfo.processInfo.environment
+    // Mode isolasi memakai penyimpanan memori agar preferensi asli di ~/Library tak tersentuh.
+    defaults = InstancePolicy.isIsolated(env: env) ? MemoryDefaultsStore() : UserDefaults.standard
+    if let berkasTauri = UpdaterSettingsMigration.legacyFileURL(env: env) {
+      UpdaterSettingsMigration.migrateIfNeeded(into: defaults, from: berkasTauri)
+    }
     // Override endpoint/kunci hanya untuk debug (sama seperti build debug Tauri).
     let debug = env["JEJAK_DEBUG"] == "1"
     let bundel = Bundle.main.bundleURL
@@ -43,9 +47,10 @@ final class UpdateController {
   // MARK: - Pengaturan
 
   var settings: UpdaterSettings {
-    let kanal = defaults.string(forKey: "updater.channel") ?? UpdaterSettings.defaultChannel(forVersion: versi)
+    let autoCheck = (defaults.object(forKey: UpdaterSettingsMigration.autoCheckKey) as? Bool) ?? true
+    let kanal = defaults.string(forKey: UpdaterSettingsMigration.channelKey) ?? UpdaterSettings.defaultChannel(forVersion: versi)
     return UpdaterSettings(
-      autoCheck: defaults.bool(forKey: "updater.autoCheck"),
+      autoCheck: autoCheck,
       channel: UpdaterSettings.isValid(channel: kanal) ? kanal : UpdaterSettings.defaultChannel(forVersion: versi))
   }
 
@@ -56,8 +61,8 @@ final class UpdateController {
       throw UpdateControllerError(description: L("update.bad_channel", "kanal pembaruan tak dikenal"))
     }
     let lama = settings.channel
-    defaults.set(baru.autoCheck, forKey: "updater.autoCheck")
-    defaults.set(baru.channel, forKey: "updater.channel")
+    defaults.set(baru.autoCheck, forKey: UpdaterSettingsMigration.autoCheckKey)
+    defaults.set(baru.channel, forKey: UpdaterSettingsMigration.channelKey)
     if lama != baru.channel { updater?.discardPending() }
   }
 

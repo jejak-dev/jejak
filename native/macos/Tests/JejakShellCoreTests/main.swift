@@ -60,6 +60,11 @@ await run("UpdaterTests.argumenMulaiUlang") { try await UpdaterTests().argumenMu
 await run("PengaturanPembaruTests.kanalBawaan") { try await PengaturanPembaruTests().kanalBawaan() }
 await run("PengaturanPembaruTests.transisiStatus") { try await PengaturanPembaruTests().transisiStatus() }
 await run("PengaturanPembaruTests.manifestRusak") { try await PengaturanPembaruTests().manifestRusak() }
+await run("MigrasiPengaturanPembaruTests.parseNilaiSahDanTakSah") { MigrasiPengaturanPembaruTests().parseNilaiSahDanTakSah() }
+await run("MigrasiPengaturanPembaruTests.migrasiBerkasSahSekaliDanUtuh") { try MigrasiPengaturanPembaruTests().migrasiBerkasSahSekaliDanUtuh() }
+await run("MigrasiPengaturanPembaruTests.migrasiTidakMenimpaNilaiYangSudahAda") { try MigrasiPengaturanPembaruTests().migrasiTidakMenimpaNilaiYangSudahAda() }
+await run("MigrasiPengaturanPembaruTests.migrasiBerkasHilangRusakDanKanalTakDikenal") { try MigrasiPengaturanPembaruTests().migrasiBerkasHilangRusakDanKanalTakDikenal() }
+await run("MigrasiPengaturanPembaruTests.lokasiBerkasSesuaiTauriDanPenimpaDebug") { try MigrasiPengaturanPembaruTests().lokasiBerkasSesuaiTauriDanPenimpaDebug() }
 await run("DownloadPolicyTests.namaBersih") { try await DownloadPolicyTests().namaBersih() }
 await run("DownloadPolicyTests.namaPanjangDipotong") { try await DownloadPolicyTests().namaPanjangDipotong() }
 await run("DownloadPolicyTests.namaUnik") { try await DownloadPolicyTests().namaUnik() }
