@@ -67,3 +67,5 @@
 "update.not_ready" = "belum ada pembaruan siap dijalankan";
 "update.incomplete" = "pengaturan pembaruan tak lengkap";
 "download.default_name" = "unduhan";
+"download.failed" = "Unduhan gagal";
+"download.failed_detail" = "%@ tak bisa disimpan: %@";

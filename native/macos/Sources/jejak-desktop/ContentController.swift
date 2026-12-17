@@ -10,6 +10,7 @@ final class ContentController: NSViewController {
   var onRetry: (() -> Void)?
   private var webView: WKWebView?
   private let bridge: Bridge
+  private let downloads = DownloadController()
   let updates: UpdateController
 
   init(updates: UpdateController) {
@@ -139,12 +140,37 @@ extension ContentController: WKNavigationDelegate {
   func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
     let url = navigationAction.request.url?.absoluteString ?? ""
-    if NavigationPolicy.isAllowedNavigation(url, port: port) {
+    // Tautan `a[download]` (ekspor Design: blob/data URL; berkas dari server).
+    if navigationAction.shouldPerformDownload, DownloadPolicy.isAllowedSource(url, port: port) {
+      decisionHandler(.download)
+    } else if NavigationPolicy.isAllowedNavigation(url, port: port) {
       decisionHandler(.allow)
     } else {
       bukaEksternal(url)
       decisionHandler(.cancel)
     }
+  }
+
+  /// Respons `Content-Disposition: attachment` atau yang tak bisa ditampilkan
+  /// disimpan sebagai berkas, bukan dibuka di webview.
+  func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+               decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+    let disposisi = (navigationResponse.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")
+    let unduh = DownloadPolicy.shouldDownload(
+      mimeType: navigationResponse.response.mimeType,
+      canShowMIMEType: navigationResponse.canShowMIMEType,
+      contentDisposition: disposisi)
+    decisionHandler(unduh ? .download : .allow)
+  }
+
+  func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+    downloads.window = view.window
+    downloads.track(download)
+  }
+
+  func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+    downloads.window = view.window
+    downloads.track(download)
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

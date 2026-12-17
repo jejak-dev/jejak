@@ -67,3 +67,5 @@
 "update.not_ready" = "there is no update ready to run";
 "update.incomplete" = "update settings are incomplete";
 "download.default_name" = "download";
+"download.failed" = "Download failed";
+"download.failed_detail" = "%@ could not be saved: %@";
