@@ -37,7 +37,7 @@ struct UpdateRig {
   let signer = TestSigner()
   let manifestURL: URL
 
-  static func buatApp(di folder: URL, versi: String, id: String = "io.github.jejak-dev.jejak.native") throws -> URL {
+  static func buatApp(di folder: URL, versi: String, id: String = Updater.bundleID) throws -> URL {
     let app = folder.appendingPathComponent("Jejak.app")
     try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents"), withIntermediateDirectories: true)
     let info: NSDictionary = ["CFBundleIdentifier": id, "CFBundleShortVersionString": versi]
@@ -49,7 +49,7 @@ struct UpdateRig {
 
   init(
     lama: String = "0.1.0-beta.1", baru: String = "0.1.0-beta.2", manifest: String = "0.1.0-beta.2",
-    idBaru: String = "io.github.jejak-dev.jejak.native", platformKey: String = "darwin-aarch64-native",
+    idBaru: String = Updater.bundleID, platformKey: String = "darwin-aarch64-native",
     penandaLain: TestSigner? = nil
   ) throws {
     root = FileManager.default.temporaryDirectory.appendingPathComponent("upd-\(UUID().uuidString)")
@@ -156,7 +156,33 @@ struct UpdaterTests {
     try u.install()
     let akhir = await tungguAkhir(u)
     expect(akhir.state == .error)
+    expect(akhir.error?.contains("bukan aplikasi Jejak") == true)
     expect(rig.versiTerpasang() == "0.1.0-beta.1")
+  }
+
+  func idLamaNativeDitolak() async throws {
+    // Arsip dengan bundle id lama cangkang native (sebelum disamakan dengan Tauri).
+    let rig = try UpdateRig(idBaru: "io.github.jejak-dev.jejak.native"); defer { rig.bersihkan() }
+    let u = rig.updater()
+    _ = await u.check(channel: "beta")
+    try u.install()
+    let akhir = await tungguAkhir(u)
+    expect(akhir.state == .error)
+    expect(akhir.error?.contains("bukan aplikasi Jejak") == true)
+    expect(rig.versiTerpasang() == "0.1.0-beta.1")
+    expect(rig.sisaSementara().isEmpty)
+  }
+
+  func bundleIDSamaDenganTauri() throws {
+    // Sumber kebenaran: `identifier` di src-tauri/tauri.conf.json (juga dibaca build-app.sh).
+    let akar = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let conf = akar.appendingPathComponent("../../src-tauri/tauri.conf.json").standardized
+    let json = try require(try JSONSerialization.jsonObject(with: Data(contentsOf: conf)) as? [String: Any])
+    expect(json["identifier"] as? String == Updater.bundleID)
+    let bawaan = Updater.Config(
+      currentVersion: Semver("0.1.0")!, bundleURL: URL(fileURLWithPath: "/Applications/Jejak.app"), pubkey: "",
+      endpoint: { _ in nil })
+    expect(bawaan.expectedBundleID == "io.github.jejak-dev.jejak")
   }
 
   func versiArsipTakSesuaiManifestDitolak() async throws {

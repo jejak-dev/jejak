@@ -20,6 +20,9 @@ swiftc -swift-version 5 -O -module-name JejakDesktop \
   -framework AppKit -framework WebKit -framework UserNotifications
 
 PUBKEY="$(sed -n 's/.*"pubkey": *"\([^"]*\)".*/\1/p' "$REPO/src-tauri/tauri.conf.json" | head -1)"
+# Bundle id sama dengan Tauri: data WebKit, izin, dan preferensi ikut terbawa.
+BUNDLE_ID="$(sed -n 's/.*"identifier": *"\([^"]*\)".*/\1/p' "$REPO/src-tauri/tauri.conf.json" | head -1)"
+[ -n "$BUNDLE_ID" ] || { echo "identifier tak ditemukan di src-tauri/tauri.conf.json" >&2; exit 1; }
 VERSI="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$REPO/package.json" | head -1)"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -46,7 +49,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDevelopmentRegion</key><string>id</string>
   <key>CFBundleLocalizations</key><array><string>id</string><string>en</string></array>
   <key>CFBundleExecutable</key><string>jejak-desktop</string>
-  <key>CFBundleIdentifier</key><string>io.github.jejak-dev.jejak.native</string>
+  <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
   <key>CFBundleName</key><string>Jejak</string>
   <key>CFBundleDisplayName</key><string>Jejak</string>
   <key>CFBundlePackageType</key><string>APPL</string>

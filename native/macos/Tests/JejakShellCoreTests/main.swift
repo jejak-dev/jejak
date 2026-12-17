@@ -37,6 +37,8 @@ await run("UpdaterTests.tanpaArtefakNativeDiabaikan") { try await UpdaterTests()
 await run("UpdaterTests.pasangPenuhMenggantiBundel") { try await UpdaterTests().pasangPenuhMenggantiBundel() }
 await run("UpdaterTests.tandaTanganSalahDitolakDanBundelUtuh") { try await UpdaterTests().tandaTanganSalahDitolakDanBundelUtuh() }
 await run("UpdaterTests.aplikasiLainDitolak") { try await UpdaterTests().aplikasiLainDitolak() }
+await run("UpdaterTests.idLamaNativeDitolak") { try await UpdaterTests().idLamaNativeDitolak() }
+await run("UpdaterTests.bundleIDSamaDenganTauri") { try await UpdaterTests().bundleIDSamaDenganTauri() }
 await run("UpdaterTests.versiArsipTakSesuaiManifestDitolak") { try await UpdaterTests().versiArsipTakSesuaiManifestDitolak() }
 await run("UpdaterTests.pasangTanpaPemeriksaanDitolak") { try await UpdaterTests().pasangTanpaPemeriksaanDitolak() }
 await run("UpdaterTests.httpTanpaOverrideDitolak") { try await UpdaterTests().httpTanpaOverrideDitolak() }

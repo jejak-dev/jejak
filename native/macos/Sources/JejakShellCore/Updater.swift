@@ -6,6 +6,10 @@ import Foundation
 /// Sengaja tak memakai kerangka pembaru pihak ketiga: kunci dan manifest sama
 /// dengan pipeline Tauri (`tauri signer`), tetapi artefaknya khusus native.
 public final class Updater: @unchecked Sendable {
+  /// Bundle id cangkang, sama dengan `identifier` di `src-tauri/tauri.conf.json`
+  /// agar data WebKit, izin, dan preferensi aplikasi Tauri ikut terbawa.
+  public static let bundleID = "io.github.jejak-dev.jejak"
+
   public struct Config: Sendable {
     public var currentVersion: Semver
     public var bundleURL: URL
@@ -22,7 +26,7 @@ public final class Updater: @unchecked Sendable {
     public init(
       currentVersion: Semver, bundleURL: URL, pubkey: String,
       platformKey: String = UpdateManifest.nativePlatformKey(),
-      expectedBundleID: String = "io.github.jejak-dev.jejak.native",
+      expectedBundleID: String = Updater.bundleID,
       endpoint: @escaping @Sendable (String) -> URL?, allowInsecure: Bool = false,
       verifyCodesign: Bool = true, session: URLSession = .shared
     ) {
