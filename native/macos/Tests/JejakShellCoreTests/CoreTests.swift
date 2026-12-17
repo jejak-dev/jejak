@@ -255,3 +255,70 @@ struct InstancePolicyTests {
     expect(InstancePolicy.redactedURLForLog("http://127.0.0.1:51234/") == "http://127.0.0.1:51234/")
   }
 }
+
+struct RenderRecoveryPolicyTests {
+  func urutanJedaDanBatas() {
+    var p = RenderRecoveryPolicy()
+    // Kematian 1..3 dalam 60 detik: muat ulang segera (0 dtk), 1 dtk, 2 dtk.
+    expect(p.recordTermination(at: 100) == .reload(delay: 0, attempt: 1))
+    expect(p.recordTermination(at: 102) == .reload(delay: 1, attempt: 2))
+    expect(p.recordTermination(at: 106) == .reload(delay: 2, attempt: 3))
+    // Kematian ke-4 (> 3 kali dalam 60 detik): berhenti dan tampilkan layar galat.
+    expect(p.recordTermination(at: 112) == .giveUp(attempts: 4))
+    expect(p.recentTerminationCount == 4)
+
+    // Pertumbuhan eksponensial dibatasi maxDelay (0, 1, 2, 4, 8, 10, 10).
+    var bertingkat = RenderRecoveryPolicy(windowSeconds: 120, stableSeconds: 60, maxAttempts: 7, baseDelay: 1, maxDelay: 10)
+    expect(bertingkat.recordTermination(at: 1) == .reload(delay: 0, attempt: 1))
+    expect(bertingkat.recordTermination(at: 2) == .reload(delay: 1, attempt: 2))
+    expect(bertingkat.recordTermination(at: 3) == .reload(delay: 2, attempt: 3))
+    expect(bertingkat.recordTermination(at: 4) == .reload(delay: 4, attempt: 4))
+    expect(bertingkat.recordTermination(at: 5) == .reload(delay: 8, attempt: 5))
+    expect(bertingkat.recordTermination(at: 6) == .reload(delay: 10, attempt: 6))
+    expect(bertingkat.recordTermination(at: 7) == .reload(delay: 10, attempt: 7))
+    expect(bertingkat.recordTermination(at: 8) == .giveUp(attempts: 8))
+  }
+
+  func resetLewatJendelaWaktu() {
+    var p = RenderRecoveryPolicy(windowSeconds: 60, stableSeconds: 30, maxAttempts: 3)
+    expect(p.recordTermination(at: 10) == .reload(delay: 0, attempt: 1))
+    expect(p.recordTermination(at: 20) == .reload(delay: 1, attempt: 2))
+    expect(p.recordTermination(at: 30) == .reload(delay: 2, attempt: 3))
+    // Di t=71, kematian t=10 sudah lewat 60 detik (tersisa t=20, t=30 + baru = 3).
+    expect(p.recordTermination(at: 71) == .reload(delay: 2, attempt: 3))
+    // Di t=200, seluruh riwayat lama sudah lewat 60 detik -> mulai dari 1 lagi (segera).
+    expect(p.recordTermination(at: 200) == .reload(delay: 0, attempt: 1))
+  }
+
+  func resetSetelahStabil() {
+    var p = RenderRecoveryPolicy(windowSeconds: 60, stableSeconds: 30, maxAttempts: 3)
+    expect(p.recordTermination(at: 10) == .reload(delay: 0, attempt: 1))
+    expect(p.recordTermination(at: 12) == .reload(delay: 1, attempt: 2))
+    p.recordLoadFinished(at: 14)
+    // Belum cukup stabil (baru 20 detik sejak selesai muat): tak direset.
+    expect(!p.resetIfStable(at: 34))
+    expect(p.recentTerminationCount == 2)
+    // Sudah 30 detik stabil sejak t=14: direset.
+    expect(p.resetIfStable(at: 44))
+    expect(p.recentTerminationCount == 0)
+    // Kematian berikutnya di t=45 (masih dalam 60 dtk dari t=10) dihitung percobaan 1 lagi.
+    expect(p.recordTermination(at: 45) == .reload(delay: 0, attempt: 1))
+
+    // Juga direset otomatis oleh recordTermination bila masa stabil sudah tercapai.
+    expect(p.recordTermination(at: 46) == .reload(delay: 1, attempt: 2))
+    p.recordLoadFinished(at: 48)
+    expect(p.recordTermination(at: 78) == .reload(delay: 0, attempt: 1))
+  }
+
+  func resetManual() {
+    var p = RenderRecoveryPolicy()
+    expect(p.recordTermination(at: 10) == .reload(delay: 0, attempt: 1))
+    expect(p.recordTermination(at: 11) == .reload(delay: 1, attempt: 2))
+    expect(p.recordTermination(at: 12) == .reload(delay: 2, attempt: 3))
+    expect(p.recordTermination(at: 13) == .giveUp(attempts: 4))
+    // Pengguna menekan Coba lagi / Muat Ulang -> hitungan kembali bersih.
+    p.reset()
+    expect(p.recentTerminationCount == 0)
+    expect(p.recordTermination(at: 14) == .reload(delay: 0, attempt: 1))
+  }
+}

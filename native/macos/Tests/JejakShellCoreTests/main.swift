@@ -25,6 +25,10 @@ await run("KesetaraanBundelTests.infoPlistSetaraDenganTauri") { try await Keseta
 await run("InstancePolicyTests.isolasiHanyaDenganDebug") { try await InstancePolicyTests().isolasiHanyaDenganDebug() }
 await run("InstancePolicyTests.pilihanInstansBawaanDanTerisolasi") { try await InstancePolicyTests().pilihanInstansBawaanDanTerisolasi() }
 await run("InstancePolicyTests.sensorQueryPadaLogURL") { try await InstancePolicyTests().sensorQueryPadaLogURL() }
+await run("RenderRecoveryPolicyTests.urutanJedaDanBatas") { RenderRecoveryPolicyTests().urutanJedaDanBatas() }
+await run("RenderRecoveryPolicyTests.resetLewatJendelaWaktu") { RenderRecoveryPolicyTests().resetLewatJendelaWaktu() }
+await run("RenderRecoveryPolicyTests.resetSetelahStabil") { RenderRecoveryPolicyTests().resetSetelahStabil() }
+await run("RenderRecoveryPolicyTests.resetManual") { RenderRecoveryPolicyTests().resetManual() }
 await run("Blake2bTests.vektorResmi") { try await Blake2bTests().vektorResmi() }
 await run("Blake2bTests.streaming") { try await Blake2bTests().streamingSamaDenganSekaliJalan() }
 await run("Blake2bTests.blokJamak") { try await Blake2bTests().vektorBlokJamak() }

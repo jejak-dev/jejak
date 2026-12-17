@@ -24,6 +24,10 @@ final class ContentController: NSViewController {
   private var splashView: NSView?
   private var failureView: NSView?
   private var ringkasanGalat = ""
+  private var renderRecovery = RenderRecoveryPolicy()
+  private var tugasMuatUlang: Task<Void, Never>?
+  private var tugasStabil: Task<Void, Never>?
+  private var galatRender = false
 
   override func loadView() {
     view = NSView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820))
@@ -33,6 +37,8 @@ final class ContentController: NSViewController {
   // MARK: - Keadaan
 
   func showSplash(_ teks: String) {
+    batalkanPemulihanRender()
+    galatRender = false
     bersihkanOverlay()
     let spin = NSProgressIndicator()
     spin.style = .spinning
@@ -46,6 +52,8 @@ final class ContentController: NSViewController {
   }
 
   func showFailure(title: String, detail: String) {
+    batalkanPemulihanRender()
+    galatRender = false
     bersihkanOverlay()
     ringkasanGalat = "\(title)\n\n\(detail)"
     let judul = NSTextField(labelWithString: title)
@@ -73,6 +81,9 @@ final class ContentController: NSViewController {
   }
 
   func showWeb(port: UInt16, enterURL: String) {
+    batalkanPemulihanRender()
+    renderRecovery.reset()
+    galatRender = false
     bersihkanOverlay()
     self.port = port
     bridge.port = port
@@ -82,7 +93,16 @@ final class ContentController: NSViewController {
     if let url = URL(string: enterURL) { wv.load(URLRequest(url: url)) }
   }
 
-  func reload() { webView?.reload() }
+  func reload() {
+    batalkanPemulihanRender()
+    renderRecovery.reset()
+    if galatRender {
+      galatRender = false
+      pulihkanWebView()
+      return
+    }
+    webView?.reload()
+  }
   func zoom(by delta: CGFloat) {
     guard let wv = webView else { return }
     wv.pageZoom = min(3, max(0.5, wv.pageZoom + delta))
@@ -91,10 +111,47 @@ final class ContentController: NSViewController {
 
   // MARK: - Internal
 
-  @objc private func cobaLagi() { onRetry?() }
+  @objc private func cobaLagi() {
+    if galatRender {
+      batalkanPemulihanRender()
+      renderRecovery.reset()
+      galatRender = false
+      pulihkanWebView()
+      return
+    }
+    renderRecovery.reset()
+    onRetry?()
+  }
   @objc private func salinGalat() {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(ringkasanGalat, forType: .string)
+  }
+
+  fileprivate func batalkanPemulihanRender() {
+    tugasMuatUlang?.cancel(); tugasMuatUlang = nil
+    tugasStabil?.cancel(); tugasStabil = nil
+  }
+
+  private func pulihkanWebView() {
+    guard let wv = webView, let url = wv.url, url.path != "/__desktop/enter" else {
+      onRetry?()
+      return
+    }
+    bersihkanOverlay()
+    wv.isHidden = false
+    catatDebug("memuat ulang halaman atas permintaan pengguna \(InstancePolicy.redactedURLForLog(url.absoluteString))")
+    wv.reload()
+  }
+
+  fileprivate func tampilkanGalatRender(attempts: Int) {
+    let judul = L("error.render_crashed", "Halaman Jejak berhenti berulang kali")
+    let rincian = L(
+      "error.render_crashed_detail",
+      "Proses tampilan berhenti %@ kali dalam %@ detik terakhir. Tekan Coba lagi atau Muat Ulang untuk membuka halaman kembali.",
+      "\(attempts)", "\(Int(renderRecovery.windowSeconds))"
+    )
+    showFailure(title: judul, detail: rincian)
+    galatRender = true
   }
 
   private func bersihkanOverlay() {
@@ -185,13 +242,48 @@ extension ContentController: WKNavigationDelegate {
     if let u = webView.url?.absoluteString {
       catatDebug("halaman dimuat: \(InstancePolicy.redactedURLForLog(u))")
     }
+    let sekarang = ProcessInfo.processInfo.systemUptime
+    renderRecovery.recordLoadFinished(at: sekarang)
+    tugasStabil?.cancel()
+    let tunggu = renderRecovery.stableSeconds
+    tugasStabil = Task { [weak self] in
+      try? await Task.sleep(nanoseconds: UInt64(tunggu * 1_000_000_000))
+      guard !Task.isCancelled, let self else { return }
+      self.tugasStabil = nil
+      if self.renderRecovery.resetIfStable(at: ProcessInfo.processInfo.systemUptime) {
+        self.catatDebug("halaman stabil \(Int(tunggu)) detik, hitungan pemulihan render direset")
+      }
+    }
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-    // Proses render mati (mis. kehabisan memori): muat ulang, jangan biarkan kosong.
+    // Abaikan bila webview sedang tersembunyi (splash atau layar galat aktif).
+    guard !webView.isHidden else { return }
+    // Proses render mati (mis. kehabisan memori): muat ulang dengan jeda
+    // bertahap dan batas percobaan agar tidak berputar tanpa henti.
+    batalkanPemulihanRender()
     let target = webView.url.map { InstancePolicy.redactedURLForLog($0.absoluteString) } ?? "-"
-    catatDebug("proses render mati, memuat ulang \(target)")
-    webView.reload()
+    let sekarang = ProcessInfo.processInfo.systemUptime
+    switch renderRecovery.recordTermination(at: sekarang) {
+    case .reload(let jeda, let percobaan):
+      if jeda <= 0 {
+        catatDebug("proses render mati (percobaan \(percobaan)/\(renderRecovery.maxAttempts)), memuat ulang segera \(target)")
+        webView.reload()
+      } else {
+        let detik = Int(jeda.rounded())
+        catatDebug("proses render mati (percobaan \(percobaan)/\(renderRecovery.maxAttempts)), menunda \(detik) detik sebelum memuat ulang \(target)")
+        tugasMuatUlang = Task { [weak self, weak webView] in
+          try? await Task.sleep(nanoseconds: UInt64(jeda * 1_000_000_000))
+          guard !Task.isCancelled, let self, let webView, !webView.isHidden else { return }
+          self.tugasMuatUlang = nil
+          self.catatDebug("memuat ulang proses render (percobaan \(percobaan)/\(self.renderRecovery.maxAttempts)) \(target)")
+          webView.reload()
+        }
+      }
+    case .giveUp(let jumlah):
+      catatDebug("proses render mati \(jumlah) kali dalam \(Int(renderRecovery.windowSeconds)) detik, batas terlampaui; menampilkan layar galat")
+      tampilkanGalatRender(attempts: jumlah)
+    }
   }
 }
 

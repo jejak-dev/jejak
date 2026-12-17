@@ -15,6 +15,8 @@
 "error.start_failed" = "Jejak tak bisa dimulai";
 "error.server_exited" = "Server Jejak berhenti tiba-tiba (kode %@)";
 "error.no_output" = "(tak ada keluaran dari server)";
+"error.render_crashed" = "Halaman Jejak berhenti berulang kali";
+"error.render_crashed_detail" = "Proses tampilan berhenti %@ kali dalam %@ detik terakhir. Tekan Coba lagi atau Muat Ulang untuk membuka halaman kembali.";
 "button.retry" = "Coba lagi";
 "button.copy" = "Salin";
 "button.ok" = "OK";

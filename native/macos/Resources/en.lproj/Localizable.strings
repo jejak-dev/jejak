@@ -15,6 +15,8 @@
 "error.start_failed" = "Jejak couldn't start";
 "error.server_exited" = "The Jejak server stopped unexpectedly (code %@)";
 "error.no_output" = "(no output from the server)";
+"error.render_crashed" = "The Jejak page stopped repeatedly";
+"error.render_crashed_detail" = "The rendering process stopped %@ times in the last %@ seconds. Click Try again or Reload to reopen the page.";
 "button.retry" = "Try again";
 "button.copy" = "Copy";
 "button.ok" = "OK";
