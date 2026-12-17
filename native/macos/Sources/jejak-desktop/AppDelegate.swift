@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var sidecar: SidecarProcess?
   private var sinyal: [DispatchSourceSignal] = []
   private var sedangKeluar = false
+  private let env = ProcessInfo.processInfo.environment
+  private var isolated: Bool { InstancePolicy.isIsolated(env: env) }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     if fokuskanInstanceLain() { exit(0) }
@@ -20,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     pasangSinyal()
     NSApp.activate(ignoringOtherApps: true)
     updates.onRestart = { [weak self] bundel in self?.mulaiUlangUntukPembaruan(bundel) }
-    updates.startAutoCheck()
+    if !isolated { updates.startAutoCheck() }
     updates.startSelfTestIfRequested()
     luncurkan()
   }
@@ -44,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard let sidecar, !sedangKeluar else { return .terminateNow }
     sedangKeluar = true
+    catatDebug("menghentikan sidecar dan keluar")
     DispatchQueue.global().async {
       sidecar.stop()
       // Saat terminateLater AppKit menunggu di mode run loop modal; blok
@@ -62,9 +65,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func fokuskanInstanceLain() -> Bool {
     guard let id = Bundle.main.bundleIdentifier else { return false }
     let saya = ProcessInfo.processInfo.processIdentifier
-    let lain = NSRunningApplication.runningApplications(withBundleIdentifier: id)
-      .first { $0.processIdentifier != saya }
-    guard let lain else { return false }
+    let jalan = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+    let calon = jalan.map {
+      InstancePolicy.Candidate(pid: $0.processIdentifier, bundlePath: $0.bundleURL?.path)
+    }
+    guard let pidLain = InstancePolicy.existingInstancePID(
+      selfPID: saya,
+      selfBundlePath: Bundle.main.bundleURL.path,
+      candidates: calon,
+      isolated: isolated
+    ), let lain = jalan.first(where: { $0.processIdentifier == pidLain }) else {
+      return false
+    }
+    catatDebug("instans lain sudah berjalan (pid \(pidLain)), keluar")
     lain.activate()
     return true
   }
@@ -80,8 +93,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     w.minSize = NSSize(width: 900, height: 600)
     w.contentViewController = content
     w.isReleasedWhenClosed = false
-    if !w.setFrameUsingName("JejakMain") { w.center() }
-    w.setFrameAutosaveName("JejakMain")
+    if isolated {
+      w.center()
+    } else {
+      if !w.setFrameUsingName("JejakMain") { w.center() }
+      w.setFrameAutosaveName("JejakMain")
+    }
     w.makeKeyAndOrderFront(nil)
     window = w
   }
@@ -112,6 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func siap(info: ReadyInfo, token: String, proses: SidecarProcess) {
     guard proses === sidecar else { return }
+    catatDebug("sidecar siap di \(NavigationPolicy.loopback):\(info.port)")
     proses.onUnexpectedExit { [weak self] kode in
       let ringkas = proses.stderr.summary()
       Task { @MainActor in
@@ -122,7 +140,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func gagal(_ judul: String, _ rincian: String) {
+    let ringkas = rincian.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+    catatDebug("layar galat: \(judul) | \(ringkas)")
     content.showFailure(title: judul, detail: rincian)
+  }
+
+  private func catatDebug(_ pesan: String) {
+    guard env["JEJAK_DEBUG"] == "1" else { return }
+    FileHandle.standardError.write(Data("jejak-desktop: \(pesan)\n".utf8))
   }
 
   // MARK: - Sinyal

@@ -218,3 +218,40 @@ struct KesetaraanBundelTests {
     expect(buildApp.contains("<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>"))
   }
 }
+
+struct InstancePolicyTests {
+  func isolasiHanyaDenganDebug() {
+    expect(!InstancePolicy.isIsolated(env: [:]))
+    expect(!InstancePolicy.isIsolated(env: ["JEJAK_ISOLATED": "1"]))
+    expect(!InstancePolicy.isIsolated(env: ["JEJAK_DEBUG": "1"]))
+    expect(!InstancePolicy.isIsolated(env: ["JEJAK_DEBUG": "0", "JEJAK_ISOLATED": "1"]))
+    expect(InstancePolicy.isIsolated(env: ["JEJAK_DEBUG": "1", "JEJAK_ISOLATED": "1"]))
+  }
+
+  func pilihanInstansBawaanDanTerisolasi() {
+    let daftar = [
+      InstancePolicy.Candidate(pid: 100, bundlePath: "/Applications/Jejak.app"),
+      InstancePolicy.Candidate(pid: 200, bundlePath: "/tmp/uji/Jejak.app"),
+      InstancePolicy.Candidate(pid: 300, bundlePath: "/tmp/uji/Jejak.app/"),
+    ]
+    // Bawaan pengguna: cocokkan semua instans dengan PID berbeda (termasuk /Applications).
+    expect(InstancePolicy.existingInstancePID(
+      selfPID: 200, selfBundlePath: "/tmp/uji/Jejak.app", candidates: daftar, isolated: false) == 100)
+    // Mode isolasi: abaikan /Applications, cocokkan bundel uji yang sama.
+    expect(InstancePolicy.existingInstancePID(
+      selfPID: 200, selfBundlePath: "/tmp/uji/Jejak.app", candidates: daftar, isolated: true) == 300)
+    // Mode isolasi tanpa duplikat di path yang sama: boleh jalan walau /Applications aktif.
+    let hanyaAsli = [
+      InstancePolicy.Candidate(pid: 100, bundlePath: "/Applications/Jejak.app"),
+      InstancePolicy.Candidate(pid: 200, bundlePath: "/tmp/uji/Jejak.app"),
+    ]
+    expect(InstancePolicy.existingInstancePID(
+      selfPID: 200, selfBundlePath: "/tmp/uji/Jejak.app", candidates: hanyaAsli, isolated: true) == nil)
+  }
+
+  func sensorQueryPadaLogURL() {
+    expect(InstancePolicy.redactedURLForLog("http://127.0.0.1:51234/__desktop/enter?t=RAHASIA#frag")
+      == "http://127.0.0.1:51234/__desktop/enter")
+    expect(InstancePolicy.redactedURLForLog("http://127.0.0.1:51234/") == "http://127.0.0.1:51234/")
+  }
+}

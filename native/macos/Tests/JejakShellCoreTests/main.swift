@@ -22,6 +22,9 @@ await run("SidecarProcessTests.sidecarAsli") { try await SidecarProcessTests().s
 await run("LokalisasiTests.gantiArgumen") { try await LokalisasiTests().gantiArgumen() }
 await run("KesetaraanBundelTests.entitlementsSamaDenganTauri") { try await KesetaraanBundelTests().entitlementsSamaDenganTauri() }
 await run("KesetaraanBundelTests.infoPlistSetaraDenganTauri") { try await KesetaraanBundelTests().infoPlistSetaraDenganTauri() }
+await run("InstancePolicyTests.isolasiHanyaDenganDebug") { try await InstancePolicyTests().isolasiHanyaDenganDebug() }
+await run("InstancePolicyTests.pilihanInstansBawaanDanTerisolasi") { try await InstancePolicyTests().pilihanInstansBawaanDanTerisolasi() }
+await run("InstancePolicyTests.sensorQueryPadaLogURL") { try await InstancePolicyTests().sensorQueryPadaLogURL() }
 await run("Blake2bTests.vektorResmi") { try await Blake2bTests().vektorResmi() }
 await run("Blake2bTests.streaming") { try await Blake2bTests().streamingSamaDenganSekaliJalan() }
 await run("Blake2bTests.blokJamak") { try await Blake2bTests().vektorBlokJamak() }

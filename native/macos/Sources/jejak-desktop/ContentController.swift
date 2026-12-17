@@ -114,8 +114,11 @@ final class ContentController: NSViewController {
   }
 
   private func buatWebView() -> WKWebView {
+    let env = ProcessInfo.processInfo.environment
     let config = WKWebViewConfiguration()
-    config.websiteDataStore = .default()  // persisten: cookie sesi 30 hari bertahan
+    config.websiteDataStore = InstancePolicy.isIsolated(env: env)
+      ? .nonPersistent()
+      : .default()  // persisten: cookie sesi 30 hari bertahan
     bridge.pasang(di: config.userContentController)
     let wv = JejakWebView(frame: view.bounds, configuration: config)
     wv.autoresizingMask = [.width, .height]
@@ -123,10 +126,15 @@ final class ContentController: NSViewController {
     wv.uiDelegate = self
     wv.allowsBackForwardNavigationGestures = false
     if #available(macOS 13.3, *) {
-      wv.isInspectable = ProcessInfo.processInfo.environment["JEJAK_DEBUG"] == "1"
+      wv.isInspectable = env["JEJAK_DEBUG"] == "1"
     }
     view.addSubview(wv, positioned: .below, relativeTo: nil)
     return wv
+  }
+
+  fileprivate func catatDebug(_ pesan: String) {
+    guard ProcessInfo.processInfo.environment["JEJAK_DEBUG"] == "1" else { return }
+    FileHandle.standardError.write(Data("jejak-desktop: \(pesan)\n".utf8))
   }
 
   fileprivate func bukaEksternal(_ url: String) {
@@ -173,8 +181,16 @@ extension ContentController: WKNavigationDelegate {
     downloads.track(download)
   }
 
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    if let u = webView.url?.absoluteString {
+      catatDebug("halaman dimuat: \(InstancePolicy.redactedURLForLog(u))")
+    }
+  }
+
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     // Proses render mati (mis. kehabisan memori): muat ulang, jangan biarkan kosong.
+    let target = webView.url.map { InstancePolicy.redactedURLForLog($0.absoluteString) } ?? "-"
+    catatDebug("proses render mati, memuat ulang \(target)")
     webView.reload()
   }
 }
