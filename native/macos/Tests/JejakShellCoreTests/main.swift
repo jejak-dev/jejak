@@ -48,5 +48,12 @@ await run("UpdaterTests.argumenMulaiUlang") { try await UpdaterTests().argumenMu
 await run("PengaturanPembaruTests.kanalBawaan") { try await PengaturanPembaruTests().kanalBawaan() }
 await run("PengaturanPembaruTests.transisiStatus") { try await PengaturanPembaruTests().transisiStatus() }
 await run("PengaturanPembaruTests.manifestRusak") { try await PengaturanPembaruTests().manifestRusak() }
+await run("DownloadPolicyTests.namaBersih") { try await DownloadPolicyTests().namaBersih() }
+await run("DownloadPolicyTests.namaPanjangDipotong") { try await DownloadPolicyTests().namaPanjangDipotong() }
+await run("DownloadPolicyTests.namaUnik") { try await DownloadPolicyTests().namaUnik() }
+await run("DownloadPolicyTests.namaUnikDiDisk") { try await DownloadPolicyTests().namaUnikDiDisk() }
+await run("DownloadPolicyTests.keputusanRespons") { try await DownloadPolicyTests().keputusanRespons() }
+await run("DownloadPolicyTests.sumberTautanUnduh") { try await DownloadPolicyTests().sumberTautanUnduh() }
+await run("DownloadPolicyTests.folderTujuan") { try await DownloadPolicyTests().folderTujuan() }
 
 finish()

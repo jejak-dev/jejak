@@ -66,3 +66,4 @@
 "update.unavailable" = "pembaruan hanya tersedia pada aplikasi terpasang (.app)";
 "update.not_ready" = "belum ada pembaruan siap dijalankan";
 "update.incomplete" = "pengaturan pembaruan tak lengkap";
+"download.default_name" = "unduhan";

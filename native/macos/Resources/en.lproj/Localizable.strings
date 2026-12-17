@@ -66,3 +66,4 @@
 "update.unavailable" = "updates are only available in an installed app (.app)";
 "update.not_ready" = "there is no update ready to run";
 "update.incomplete" = "update settings are incomplete";
+"download.default_name" = "download";
