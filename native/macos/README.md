@@ -35,6 +35,9 @@ dari `identifier` di `src-tauri/tauri.conf.json`), supaya data WebKit
 (localStorage, cookie), izin notifikasi/mikrofon, dan preferensi ikut terbawa
 saat peralihan. Akibatnya `build/Jejak.app` lokal berbagi data itu dengan
 Jejak terpasang, dan cek satu instans menganggap keduanya aplikasi yang sama.
+Untuk uji lokal tanpa menyentuh Jejak terpasang dan datanya di `~/Library`,
+jalankan dengan `JEJAK_DEBUG=1 JEJAK_ISOLATED=1` (dan `JEJAK_HOME` ke folder
+sementara).
 
 macOS minimum 12.0, sama dengan Tauri (`JEJAK_MACOS_MIN` di `scripts/env.sh`,
 dipakai untuk `-target` swiftc dan `LSMinimumSystemVersion`). `build-app.sh`
