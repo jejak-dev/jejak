@@ -90,8 +90,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       styleMask: [.titled, .closable, .miniaturizable, .resizable],
       backing: .buffered, defer: false)
     w.title = "Jejak"
-    w.minSize = NSSize(width: 900, height: 600)
     w.contentViewController = content
+    w.contentMinSize = NSSize(width: 900, height: 600)
     w.isReleasedWhenClosed = false
     if isolated {
       w.center()

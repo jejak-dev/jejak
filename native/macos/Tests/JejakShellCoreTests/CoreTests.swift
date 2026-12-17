@@ -217,6 +217,19 @@ struct KesetaraanBundelTests {
     expect(bundle["category"] as? String == "DeveloperTool")
     expect(buildApp.contains("<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>"))
   }
+
+  func ukuranMinimumJendelaSetaraDenganTauri() throws {
+    let macos = akarMacos()
+    let libRs = try String(
+      contentsOf: macos.appendingPathComponent("../../src-tauri/src/lib.rs").standardized,
+      encoding: .utf8)
+    let appDelegate = try String(
+      contentsOf: macos.appendingPathComponent("Sources/jejak-desktop/AppDelegate.swift"),
+      encoding: .utf8)
+    expect(libRs.contains(".min_inner_size(900.0, 600.0)"))
+    expect(appDelegate.contains("w.contentMinSize = NSSize(width: 900, height: 600)"))
+    expect(!appDelegate.contains(".minSize ="))
+  }
 }
 
 struct InstancePolicyTests {
