@@ -223,4 +223,129 @@ describe.skipIf(process.platform === "win32" || Bun.which("jq") === null)("merge
     expect(baru.platforms["windows-x86_64"]).toBeUndefined();
     expect(baru.platforms["darwin-x86_64-app"]).toEqual(MAC_INTEL);
   });
+
+  test("tanpa potongan macOS (0 potongan): semua kunci darwin-* dihapus, Windows dan Linux utuh", async () => {
+    const linuxLama = { signature: "sig-linux", url: `${URL_RILIS}/Jejak-native_${VERSI}_amd64-linux.tar.gz` };
+    const darwinLama = { signature: "lama", url: `${URL_RILIS}/Jejak-native_0.2.0-beta.5_aarch64.app.tar.gz` };
+    const latest = await tulis("latest.json", {
+      ...WINDOWS_SAJA,
+      platforms: {
+        ...WINDOWS_SAJA.platforms,
+        "linux-x86_64-native": linuxLama,
+        "darwin-aarch64": darwinLama,
+        "darwin-aarch64-app": darwinLama,
+        "darwin-aarch64-native": darwinLama,
+        "darwin-x86_64": darwinLama,
+        "darwin-x86_64-app": darwinLama,
+        "darwin-x86_64-native": darwinLama,
+      },
+    });
+    const hasil = await gabung([latest], { VERSI_RILIS: VERSI });
+    expect(hasil.kode).toBe(0);
+    const baru = JSON.parse(hasil.keluar) as Manifest;
+    expect(baru.version).toBe(VERSI);
+    expect(baru.notes).toBe("catatan rilis");
+    expect(Object.keys(baru.platforms).filter((kunci) => kunci.startsWith("darwin-"))).toEqual([]);
+    expect(baru.platforms["windows-x86_64"]).toEqual(WINDOWS_SAJA.platforms["windows-x86_64"]);
+    expect(baru.platforms["windows-x86_64-nsis"]).toEqual(
+      WINDOWS_SAJA.platforms["windows-x86_64-nsis"],
+    );
+    expect(baru.platforms["linux-x86_64-native"]).toEqual(linuxLama);
+  });
+
+  test("tanpa potongan macOS (hanya potongan Windows/Linux): semua kunci darwin-* lama dihapus", async () => {
+    const darwinLama = { signature: "lama", url: `${URL_RILIS}/Jejak-native_0.2.0-beta.5_aarch64.app.tar.gz` };
+    const winBaru = { signature: "sig-wn", url: `${URL_RILIS}/Jejak-native_${VERSI}_x64-windows.zip` };
+    const linuxBaru = { signature: "sig-ln", url: `${URL_RILIS}/Jejak-native_${VERSI}_amd64-linux.tar.gz` };
+    const latest = await tulis("latest.json", {
+      ...WINDOWS_SAJA,
+      platforms: {
+        ...WINDOWS_SAJA.platforms,
+        "darwin-aarch64": darwinLama,
+        "darwin-aarch64-app": darwinLama,
+        "darwin-aarch64-native": darwinLama,
+        "darwin-x86_64": darwinLama,
+        "darwin-x86_64-app": darwinLama,
+        "darwin-x86_64-native": darwinLama,
+      },
+    });
+    const hasil = await gabung(
+      [
+        latest,
+        await tulis("p-win.json", { "windows-x86_64-native": winBaru }),
+        await tulis("p-linux.json", { "linux-x86_64-native": linuxBaru }),
+      ],
+      { VERSI_RILIS: VERSI },
+    );
+    expect(hasil.kode).toBe(0);
+    const baru = JSON.parse(hasil.keluar) as Manifest;
+    expect(Object.keys(baru.platforms).filter((kunci) => kunci.startsWith("darwin-"))).toEqual([]);
+    expect(baru.platforms["windows-x86_64"]).toEqual(WINDOWS_SAJA.platforms["windows-x86_64"]);
+    expect(baru.platforms["windows-x86_64-nsis"]).toEqual(
+      WINDOWS_SAJA.platforms["windows-x86_64-nsis"],
+    );
+    expect(baru.platforms["windows-x86_64-native"]).toEqual(winBaru);
+    expect(baru.platforms["linux-x86_64-native"]).toEqual(linuxBaru);
+  });
+
+  test("hanya satu arsitektur macOS: arsitektur macOS lain yang usang ikut terhapus", async () => {
+    const darwinLama = { signature: "lama", url: `${URL_RILIS}/Jejak-native_0.2.0-beta.5_x86_64.app.tar.gz` };
+    const latest = await tulis("latest.json", {
+      ...WINDOWS_SAJA,
+      platforms: {
+        ...WINDOWS_SAJA.platforms,
+        "darwin-x86_64": darwinLama,
+        "darwin-x86_64-app": darwinLama,
+        "darwin-x86_64-native": darwinLama,
+      },
+    });
+    const hasil = await gabung(
+      [latest, await tulis("p-aarch64.json", { "darwin-aarch64-native": MAC_ARM })],
+      { VERSI_RILIS: VERSI },
+    );
+    expect(hasil.kode).toBe(0);
+    const baru = JSON.parse(hasil.keluar) as Manifest;
+    expect(
+      Object.keys(baru.platforms)
+        .filter((kunci) => kunci.startsWith("darwin-"))
+        .sort(),
+    ).toEqual(["darwin-aarch64", "darwin-aarch64-app", "darwin-aarch64-native"]);
+    expect(baru.platforms["darwin-aarch64"]).toEqual(MAC_ARM);
+    expect(baru.platforms["windows-x86_64"]).toEqual(WINDOWS_SAJA.platforms["windows-x86_64"]);
+  });
+
+  test("latest.json awal tak ada + VERSI_RILIS + tanpa potongan macOS: manifest baru tanpa kunci darwin", async () => {
+    const winBaru = { signature: "sig-wn", url: `${URL_RILIS}/Jejak-native_${VERSI}_x64-windows.zip` };
+    const denganWin = await gabung(
+      [join(dir, "tak-ada.json"), await tulis("p-win.json", { "windows-x86_64-native": winBaru })],
+      { VERSI_RILIS: VERSI },
+    );
+    expect(denganWin.kode).toBe(0);
+    const manifestWin = JSON.parse(denganWin.keluar) as Manifest;
+    expect(manifestWin.version).toBe(VERSI);
+    expect(Object.keys(manifestWin.platforms)).toEqual(["windows-x86_64-native"]);
+    expect(manifestWin.platforms["windows-x86_64-native"]).toEqual(winBaru);
+
+    const kosong = await gabung([join(dir, "tak-ada.json")], { VERSI_RILIS: VERSI });
+    expect(kosong.kode).toBe(0);
+    const manifestKosong = JSON.parse(kosong.keluar) as Manifest;
+    expect(manifestKosong.version).toBe(VERSI);
+    expect(manifestKosong.platforms).toEqual({});
+  });
+});
+
+describe("workflow release.yml native-gabung", () => {
+  test("tetap berjalan bila gerbang sukses walau native-macos gagal atau dilewati", async () => {
+    const teks = await Bun.file(
+      join(import.meta.dir, "..", ".github", "workflows", "release.yml"),
+    ).text();
+    const doc = Bun.YAML.parse(teks) as {
+      jobs?: Record<string, { if?: string; needs?: string[] }>;
+    };
+    const job = doc.jobs?.["native-gabung"];
+    expect(job?.needs).toContain("gerbang");
+    expect(job?.needs).toContain("native-macos");
+    expect(job?.if).toContain("needs.gerbang.result == 'success'");
+    expect(job?.if).not.toContain("needs.native-macos.result");
+  });
 });

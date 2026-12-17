@@ -307,11 +307,12 @@ jobs:
 
   native-gabung:
     name: Gabungkan latest.json native
-    # Windows boleh gagal (continue-on-error); gabungkan apa pun yang sudah terunggah.
-    # Potongan macOS juga mengisi kunci Tauri darwin-<arch>(-app): aplikasi Tauri
-    # yang terpasang memperbarui dirinya menjadi cangkang Swift (peralihan).
+    # Tetap berjalan bila gerbang sukses walau native-macos gagal atau dilewati,
+    # supaya merge-latest.sh menghapus kunci darwin-* lama dari latest.json
+    # buatan tauri-action (Windows saja). Potongan macOS juga mengisi kunci Tauri
+    # darwin-<arch>(-app) agar aplikasi Tauri beralih ke cangkang Swift.
     needs: [gerbang, native-macos, native-windows, native-linux]
-    if: ${{ !cancelled() && needs.gerbang.result == 'success' && needs.native-macos.result != 'failure' }}
+    if: ${{ !cancelled() && needs.gerbang.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -334,21 +335,43 @@ jobs:
             [ -n "$AID" ] || return 1
             gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$AID" > "$2"
           }
+          VERSI="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' src-tauri/tauri.conf.json | head -1)"
           mkdir -p kerja && cd kerja
           # latest.json dibuat tauri-action (kini Windows saja). Bila build itu gagal,
           # merge-latest.sh memulai manifest baru berversi rilis ini (VERSI_RILIS).
           unduh latest.json latest.json || echo "::warning::latest.json belum ada di rilis $TAG"
+          # Di rilis beta bergulir, potongan lama masih tertinggal di aset bila job
+          # platformnya gagal; hanya terima potongan yang menunjuk arsip versi ini.
+          ambil_potongan() {
+            unduh "$1" "$2" || return 1
+            if jq -e --arg v "_${VERSI}_" 'to_entries | length > 0 and all(.[]; (.value.url // "") | contains($v))' "$2" >/dev/null 2>&1; then
+              POTONGAN+=("$2")
+            else
+              echo "::warning::abaikan potongan usang $1 (bukan versi $VERSI)"
+              rm -f "$2"
+            fi
+          }
           POTONGAN=()
-          for ARCH in aarch64 x86_64; do
-            if unduh "platform-native-$ARCH.json" "p-$ARCH.json"; then POTONGAN+=("p-$ARCH.json"); fi
-          done
-          if unduh "platform-native-windows-x86_64.json" "p-windows-x86_64.json"; then POTONGAN+=("p-windows-x86_64.json"); fi
-          for ARCH in x86_64 aarch64; do
-            if unduh "platform-native-linux-$ARCH.json" "p-linux-$ARCH.json"; then POTONGAN+=("p-linux-$ARCH.json"); fi
-          done
-          [ "${#POTONGAN[@]}" -ge 1 ] || { echo "tidak ada potongan native" >&2; exit 1; }
-          VERSI="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' ../src-tauri/tauri.conf.json | head -1)"
-          VERSI_RILIS="$VERSI" bash ../native/macos/scripts/merge-latest.sh latest.json "${POTONGAN[@]}" > latest.baru.json
+          if [ "${{ needs.native-macos.result }}" != "skipped" ]; then
+            for ARCH in aarch64 x86_64; do
+              ambil_potongan "platform-native-$ARCH.json" "p-$ARCH.json" || true
+            done
+          fi
+          if [ "${{ needs.native-windows.result }}" != "skipped" ]; then
+            ambil_potongan "platform-native-windows-x86_64.json" "p-windows-x86_64.json" || true
+          fi
+          if [ "${{ needs.native-linux.result }}" != "skipped" ]; then
+            for ARCH in x86_64 aarch64; do
+              ambil_potongan "platform-native-linux-$ARCH.json" "p-linux-$ARCH.json" || true
+            done
+          fi
+          VERSI_LATEST=""
+          [ -f latest.json ] && VERSI_LATEST="$(jq -r '.version // "" | sub("^v"; "")' latest.json 2>/dev/null || true)"
+          if [ "${#POTONGAN[@]}" -eq 0 ] && [ "$VERSI_LATEST" != "${VERSI#v}" ]; then
+            echo "tidak ada potongan native maupun latest.json untuk versi $VERSI" >&2
+            exit 1
+          fi
+          VERSI_RILIS="$VERSI" bash ../native/macos/scripts/merge-latest.sh latest.json ${POTONGAN[@]+"${POTONGAN[@]}"} > latest.baru.json
           AID="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$RID/assets?per_page=100" --jq '.[] | select(.name=="latest.json") | .id')"
           [ -z "$AID" ] || gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$AID"
           gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RID/assets?name=latest.json" \
