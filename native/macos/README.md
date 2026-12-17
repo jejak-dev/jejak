@@ -17,7 +17,7 @@ tengah. Pengganti `src-tauri` di macOS; Windows dan Linux menyusul.
 
 ```bash
 bun run build:binary && bun run stage:sidecar   # sidecar segar (jangan pakai yang usang)
-bash scripts/build-core.sh test                 # build core + 17 tes
+bash scripts/build-core.sh test                 # build core + tes harness mini
 bash scripts/build-app.sh                       # build/Jejak.app (ad-hoc signed)
 open build/Jejak.app
 ```
@@ -27,6 +27,19 @@ yang tak serasi (SDK lebih baru dari compiler) `swift-package` gagal dimuat dan
 `swiftc` perlu `SDKROOT` lama; `scripts/env.sh` memilihnya otomatis. swift-testing
 juga tak bisa dipakai di sana, jadi tes memakai harness mini (`Tests/.../Harness.swift`).
 `Package.swift` dipertahankan untuk mesin dengan toolchain yang sehat.
+
+## Identitas dan macOS minimum
+
+Bundle id sama dengan Tauri: `io.github.jejak-dev.jejak` (dibaca `build-app.sh`
+dari `identifier` di `src-tauri/tauri.conf.json`), supaya data WebKit
+(localStorage, cookie), izin notifikasi/mikrofon, dan preferensi ikut terbawa
+saat peralihan. Akibatnya `build/Jejak.app` lokal berbagi data itu dengan
+Jejak terpasang, dan cek satu instans menganggap keduanya aplikasi yang sama.
+
+macOS minimum 12.0, sama dengan Tauri (`JEJAK_MACOS_MIN` di `scripts/env.sh`,
+dipakai untuk `-target` swiftc dan `LSMinimumSystemVersion`). `build-app.sh`
+gagal bila minos biner berbeda, dan memperingatkan bila minos sidecar lebih
+tinggi. API yang lebih baru wajib dipagari `if #available`.
 
 ## Bahasa (id/en)
 
