@@ -56,7 +56,6 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
   private struct Galat: Error, CustomStringConvertible { let description: String }
 
   private func tangani(_ cmd: String, _ args: [String: Any]?) async throws -> Any? {
-    let d = UserDefaults.standard
     switch cmd {
     case "desktop_info":
       let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
@@ -98,7 +97,14 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
       let isi = UNMutableNotificationContent()
       isi.title = opsi["title"] as? String ?? "Jejak"
       isi.body = opsi["body"] as? String ?? ""
-      isi.sound = .default
+      switch NotificationPolicy.sound(from: opsi) {
+      case .none:
+        break
+      case .defaultSound:
+        isi.sound = .default
+      case .named(let nama):
+        isi.sound = UNNotificationSound(named: UNNotificationSoundName(rawValue: nama))
+      }
       try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: isi, trigger: nil))
       return NSNull()
     default:

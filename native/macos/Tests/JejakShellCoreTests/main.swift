@@ -29,6 +29,9 @@ await run("RenderRecoveryPolicyTests.urutanJedaDanBatas") { RenderRecoveryPolicy
 await run("RenderRecoveryPolicyTests.resetLewatJendelaWaktu") { RenderRecoveryPolicyTests().resetLewatJendelaWaktu() }
 await run("RenderRecoveryPolicyTests.resetSetelahStabil") { RenderRecoveryPolicyTests().resetSetelahStabil() }
 await run("RenderRecoveryPolicyTests.resetManual") { RenderRecoveryPolicyTests().resetManual() }
+await run("NotificationPolicyTests.tanpaSoundSenyap") { NotificationPolicyTests().tanpaSoundSenyap() }
+await run("NotificationPolicyTests.silentMenekanSound") { NotificationPolicyTests().silentMenekanSound() }
+await run("NotificationPolicyTests.soundEksplisitDipakai") { NotificationPolicyTests().soundEksplisitDipakai() }
 await run("Blake2bTests.vektorResmi") { try await Blake2bTests().vektorResmi() }
 await run("Blake2bTests.streaming") { try await Blake2bTests().streamingSamaDenganSekaliJalan() }
 await run("Blake2bTests.blokJamak") { try await Blake2bTests().vektorBlokJamak() }

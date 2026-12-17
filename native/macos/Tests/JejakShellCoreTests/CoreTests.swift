@@ -322,3 +322,31 @@ struct RenderRecoveryPolicyTests {
     expect(p.recordTermination(at: 14) == .reload(delay: 0, attempt: 1))
   }
 }
+
+struct NotificationPolicyTests {
+  func tanpaSoundSenyap() {
+    // Bentuk payload baku dari src-tauri/shim/notification.js: tanpa sound.
+    expect(NotificationPolicy.sound(from: ["title": "Selesai", "body": "Uji"]) == .none)
+    expect(NotificationPolicy.sound(from: [:]) == .none)
+    expect(NotificationPolicy.sound(from: ["title": "Selesai", "silent": false]) == .none)
+    expect(NotificationPolicy.sound(from: ["title": "Selesai", "sound": ""]) == .none)
+    expect(NotificationPolicy.sound(from: ["title": "Selesai", "sound": "   \n"]) == .none)
+    expect(NotificationPolicy.sound(from: ["title": "Selesai", "sound": NSNull()]) == .none)
+    expect(NotificationPolicy.sound(from: ["title": "Selesai", "sound": true]) == .none)
+  }
+
+  func silentMenekanSound() {
+    expect(NotificationPolicy.sound(from: ["title": "Selesai", "sound": "default", "silent": true]) == .none)
+    expect(NotificationPolicy.sound(from: ["title": "Selesai", "sound": "Ping", "silent": true]) == .none)
+  }
+
+  func soundEksplisitDipakai() {
+    expect(NotificationPolicy.sound(from: ["title": "Selesai", "sound": "default"]) == .defaultSound)
+    expect(NotificationPolicy.sound(from: ["title": "Selesai", "sound": "Default"]) == .defaultSound)
+    expect(NotificationPolicy.sound(from: ["title": "Selesai", "sound": "  DEFAULT "]) == .defaultSound)
+    expect(NotificationPolicy.sound(from: ["title": "Selesai", "sound": "Ping"]) == .named("Ping"))
+    expect(NotificationPolicy.sound(from: ["title": "Selesai", "sound": "Glass", "silent": false]) == .named("Glass"))
+    // Angka 1 bukan boolean true untuk silent.
+    expect(NotificationPolicy.sound(from: ["title": "Selesai", "sound": "Ping", "silent": 1]) == .named("Ping"))
+  }
+}
