@@ -26,6 +26,13 @@ import { prepareMarkdownPreview } from "../lib/md-preview";
 import { CodeEditor } from "./CodeEditor";
 import { CodeView } from "./CodeView";
 import { FileTree } from "./FileTree";
+import { PaneResizer } from "./PaneResizer";
+import {
+  FILE_TREE_WIDTH_DEFAULT,
+  FILE_TREE_WIDTH_MAX,
+  FILE_TREE_WIDTH_MIN,
+  fileTreeWidth,
+} from "../lib/file-tree-width";
 import { AddContextButton } from "./AddContextButton";
 import { fileContextItems, useContextMenu } from "./ContextMenu";
 import { Icon } from "./Icon";
@@ -488,6 +495,21 @@ export function FilesTab({
   const isMarkdown = file !== undefined && isMarkdownPath(file.path);
   const showPreview = isMarkdown && !codeMode;
   const showTree = !treeHidden;
+  const [treeWidth, setTreeWidth] = useState<number>(() => {
+    try {
+      return fileTreeWidth.load(window.localStorage);
+    } catch {
+      return FILE_TREE_WIDTH_DEFAULT;
+    }
+  });
+  const commitTreeWidth = (width: number): void => {
+    setTreeWidth(width);
+    try {
+      fileTreeWidth.save(window.localStorage, width);
+    } catch {
+      // penyimpanan tidak tersedia
+    }
+  };
   const previewText = useMemo(
     () => prepareMarkdownPreview(file?.content ?? ""),
     [file?.content],
@@ -530,7 +552,10 @@ export function FilesTab({
 
       {file !== undefined ? (
         <div class="jk-panel-file-view">
-          <div class={showTree ? "jk-file-split" : undefined}>
+          <div
+            class={showTree ? "jk-file-split" : undefined}
+            style={showTree ? { "--file-tree-w": `${treeWidth}px` } : undefined}
+          >
             <div class="jk-file-main">
             <div class="jk-panel-file-head">
               <button
@@ -677,6 +702,22 @@ export function FilesTab({
               </>
             )}
           </div>
+          {showTree && (
+            <PaneResizer
+              width={treeWidth}
+              min={FILE_TREE_WIDTH_MIN}
+              max={FILE_TREE_WIDTH_MAX}
+              def={FILE_TREE_WIDTH_DEFAULT}
+              label="Lebar daftar berkas"
+              edge="start"
+              className="jk-resizer-file-tree"
+              style={{ right: `${treeWidth - 3}px` }}
+              clamp={fileTreeWidth.clamp}
+              keyFor={(current, key) => fileTreeWidth.forKey(current, key, "ArrowLeft")}
+              onChange={setTreeWidth}
+              onCommit={commitTreeWidth}
+            />
+          )}
           {showTree && (
             <FileTree
               listings={treeListings}

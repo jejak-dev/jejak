@@ -55,7 +55,7 @@ describe("penampil berkas ala VS Code", () => {
     const blok = blokContainer();
     expect(blok).not.toBe("");
     expect(blok).toContain(".jk-file-split");
-    expect(blok).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)\s*240px/);
+    expect(blok).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)\s*min\(var\(--file-tree-w,\s*240px\),\s*60%\)/);
   });
 
   test("variabel --vs-bg ada di tema terang dan gelap", () => {

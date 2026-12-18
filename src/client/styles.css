@@ -4647,10 +4647,23 @@ h2.jk-md-heading {
   white-space: nowrap;
 }
 
+.jk-file-split {
+  position: relative;
+}
+
+/* Pemisah penampil dan pohon hanya ada saat pohon tampil di samping. */
+.jk-file-split > .jk-resizer-file-tree {
+  display: none;
+}
+
 @container (min-width: 560px) {
+  .jk-file-split > .jk-resizer-file-tree {
+    display: block;
+  }
+
   .jk-file-split {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 240px;
+    grid-template-columns: minmax(0, 1fr) min(var(--file-tree-w, 240px), 60%);
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
     flex: 1;
