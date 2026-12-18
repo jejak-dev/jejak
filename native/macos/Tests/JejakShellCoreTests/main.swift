@@ -73,5 +73,11 @@ await run("DownloadPolicyTests.namaUnikDiDisk") { try await DownloadPolicyTests(
 await run("DownloadPolicyTests.keputusanRespons") { try await DownloadPolicyTests().keputusanRespons() }
 await run("DownloadPolicyTests.sumberTautanUnduh") { try await DownloadPolicyTests().sumberTautanUnduh() }
 await run("DownloadPolicyTests.folderTujuan") { try await DownloadPolicyTests().folderTujuan() }
+await run("ProcessStatsTests.byteKeMB") { ProcessStatsTests().byteKeMB() }
+await run("ProcessStatsTests.konversiMachTimebase") { ProcessStatsTests().konversiMachTimebase() }
+await run("ProcessStatsTests.cpuDariDuaSampel") { ProcessStatsTests().cpuDariDuaSampel() }
+await run("ProcessStatsTests.sampelTakSahJadiNil") { ProcessStatsTests().sampelTakSahJadiNil() }
+await run("ProcessStatsTests.pelacakPerPid") { ProcessStatsTests().pelacakPerPid() }
+await run("ProcessStatsTests.bentukJSON") { ProcessStatsTests().bentukJSON() }
 
 finish()
