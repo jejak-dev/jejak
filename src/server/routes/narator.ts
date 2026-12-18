@@ -1,16 +1,30 @@
 import { Elysia } from "elysia";
+import type { AuditStore } from "../audit/audit-store";
+import { recordAudit } from "../audit/record";
+import { resolveProvider, type ProviderRegistry } from "../provider";
 import {
   NaratorError,
   parseNaratorRequest,
   type NaratorRequest,
   type NaratorService,
 } from "../narator/service";
+import {
+  parseNaratorSettings,
+  type NaratorSettings,
+  type NaratorSettingsStore,
+} from "../narator/settings-store";
 
 const KEEP_ALIVE_MS = 15_000;
 const encoder = new TextEncoder();
 
 export interface NaratorRoutesOptions {
   service: Pick<NaratorService, "ask">;
+  /** Penyimpanan pengaturan model narator; bila diisi, rute GET/PUT aktif. */
+  settings?: NaratorSettingsStore;
+  /** Pemuat registry provider untuk memvalidasi pilihan profil/model narator. */
+  loadRegistry?: () => Promise<ProviderRegistry>;
+  /** Penyimpanan log audit; tanpa opsi ini tidak ada pencatatan. */
+  audit?: AuditStore;
   /** Selang keep-alive baris kosong (ms); default 15.000. */
   keepAliveMs?: number;
 }
@@ -22,17 +36,19 @@ function jsonResponse(status: number, payload: unknown): Response {
   });
 }
 
-function parseBody(body: unknown): NaratorRequest {
+function parseJsonBody(body: unknown): unknown {
   if (typeof body !== "string" || body.trim() === "") {
     throw new NaratorError("Body permintaan harus berupa JSON.", "tidak-valid");
   }
-  let parsed: unknown;
   try {
-    parsed = JSON.parse(body);
+    return JSON.parse(body);
   } catch {
     throw new NaratorError("Body permintaan harus berupa JSON yang valid.", "tidak-valid");
   }
-  return parseNaratorRequest(parsed);
+}
+
+function parseBody(body: unknown): NaratorRequest {
+  return parseNaratorRequest(parseJsonBody(body));
 }
 
 /**
@@ -123,6 +139,60 @@ export function naratorRoutes(options: NaratorRoutesOptions): Elysia {
     },
     { parse: "text" },
   );
+
+  if (options.settings !== undefined) {
+    const store = options.settings;
+    plugin
+      .get("/api/narator/settings", () => store.get())
+      .put(
+        "/api/narator/settings",
+        async ({ body }) => {
+          let next: NaratorSettings;
+          try {
+            next = parseNaratorSettings(parseJsonBody(body));
+          } catch (error) {
+            const message =
+              error instanceof Error && error.message !== ""
+                ? error.message
+                : "Permintaan tidak valid.";
+            return jsonResponse(400, { error: message });
+          }
+
+          if (
+            options.loadRegistry !== undefined &&
+            (next.profileId !== undefined || next.model !== undefined)
+          ) {
+            try {
+              const registry = await options.loadRegistry();
+              resolveProvider(registry, {
+                ...(next.profileId === undefined ? {} : { profileId: next.profileId }),
+                ...(next.model === undefined ? {} : { model: next.model }),
+              });
+            } catch (error) {
+              const message =
+                error instanceof Error && error.message !== ""
+                  ? error.message
+                  : "Profil atau model narator tidak valid.";
+              return jsonResponse(400, { error: message });
+            }
+          }
+
+          const saved = store.set(next);
+          recordAudit(options.audit, {
+            kind: "pengaturan",
+            summary:
+              saved.model !== undefined
+                ? `Model narator diatur ke ${saved.model}`
+                : saved.profileId !== undefined
+                  ? `Profil narator diatur ke ${saved.profileId}`
+                  : "Model narator dikembalikan ke bawaan",
+            meta: { aksi: "narator-model" },
+          });
+          return saved;
+        },
+        { parse: "text" },
+      );
+  }
 
   return plugin as unknown as Elysia;
 }

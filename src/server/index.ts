@@ -83,6 +83,10 @@ import { goalRoutes } from "./routes/goal";
 import { reportRoutes } from "./routes/report";
 import { naratorRoutes } from "./routes/narator";
 import { NaratorService } from "./narator/service";
+import {
+  defaultNaratorSettingsStore,
+  type NaratorSettingsStore,
+} from "./narator/settings-store";
 import { gitRoutes } from "./routes/git";
 import { worktreeRoutes } from "./routes/worktree";
 import { secretAllowRoutes } from "./routes/secret-allow";
@@ -284,6 +288,8 @@ export interface CreateAppOptions {
   browser?: BrowserManager;
   /** Penyimpanan status fitur (terminal, browser); default berkas di JEJAK_HOME. */
   features?: FeatureStore;
+  /** Penyimpanan pengaturan model narator; default berkas di JEJAK_HOME. */
+  naratorSettings?: NaratorSettingsStore;
   /** Probe agent ACP; disuntikkan tes agar tidak menjalankan agent sungguhan. */
   acpProbe?: (id: string) => Promise<AcpAgentStatus | undefined>;
   /** Pencari perintah di PATH untuk daftar agent; bawaan `Bun.which`. */
@@ -1122,16 +1128,25 @@ export function createApp(options: CreateAppOptions = {}) {
     }),
   );
   // Rute narator dipasang di luar rantai karena batas kedalaman tipe Elysia.
+  const naratorSettingsStore = options.naratorSettings ?? defaultNaratorSettingsStore(env);
   const naratorService = new NaratorService({
     runner: agentRunner,
     manager,
     resolveProvider: async (selection) =>
       detectWindow(resolveRegistryProvider(await loadRegistry(path, env), selection)),
+    selection: () => naratorSettingsStore.get(),
     cwd: jejakHome(env),
     heldPrompts,
     ...(questionService === undefined ? {} : { questions: questionService }),
   });
-  (app as unknown as Elysia).use(naratorRoutes({ service: naratorService }));
+  (app as unknown as Elysia).use(
+    naratorRoutes({
+      service: naratorService,
+      settings: naratorSettingsStore,
+      loadRegistry: () => loadRegistry(path, env),
+      audit: options.audit,
+    }),
+  );
   const result = app.use(clientRoutes(options.client));
   if (memoryBridge !== undefined) {
     // Seam untuk tes dan integrasi in-process: membuka sesi memory tanpa HTTP.

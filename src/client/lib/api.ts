@@ -96,6 +96,7 @@ import type {
 import type { WorkspaceView } from "../../server/workspaces/workspace-service";
 import type { WikiPage, WikiPageRef, WikiProject, WikiSync } from "./wiki";
 import { parseFeatureStatus, type FeatureName, type FeatureStatus } from "./features";
+import { parseNaratorSettings, type NaratorSettings } from "./narator-settings";
 import {
   parseAcpAgentList,
   parseAcpAgentStatus,
@@ -1233,6 +1234,10 @@ export interface ApiClient {
   getFeatures(): Promise<FeatureStatus>;
   /** Nyalakan atau matikan fitur; status terbaru dikembalikan. */
   putFeatures(patch: Partial<Record<FeatureName, boolean>>): Promise<FeatureStatus>;
+  /** Pengaturan profil/model narator. */
+  getNaratorSettings(): Promise<NaratorSettings>;
+  /** Simpan profil/model narator; objek kosong mengembalikan ke bawaan. */
+  putNaratorSettings(settings: NaratorSettings): Promise<NaratorSettings>;
   /** Daftar agent eksternal (ACP); tidak menjalankan agent. */
   getAcpAgents(): Promise<AcpAgentInfo[]>;
   /** Periksa satu agent eksternal (terpasang, login, siap). */
@@ -4150,6 +4155,24 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (patch.browser !== undefined) body.browser = patch.browser;
       const data = await request("PUT", "/api/features", body);
       const parsed = parseFeatureStatus(data);
+      if (parsed === undefined) throw new ApiError("respons server tidak valid", 200);
+      return parsed;
+    },
+
+    async getNaratorSettings() {
+      const data = await request("GET", "/api/narator/settings");
+      const parsed = parseNaratorSettings(data);
+      if (parsed === undefined) throw new ApiError("respons server tidak valid", 200);
+      return parsed;
+    },
+
+    async putNaratorSettings(settings) {
+      const body: Record<string, string | null> = {
+        profileId: settings.profileId ?? null,
+        model: settings.model ?? null,
+      };
+      const data = await request("PUT", "/api/narator/settings", body);
+      const parsed = parseNaratorSettings(data);
       if (parsed === undefined) throw new ApiError("respons server tidak valid", 200);
       return parsed;
     },

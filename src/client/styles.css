@@ -7029,6 +7029,31 @@ h2.jk-md-heading {
   font-weight: 500;
 }
 
+/* Pengaturan model narator di bagian Fitur */
+
+.jk-narator-form {
+  display: grid;
+  gap: 12px;
+  max-width: 520px;
+}
+
+.jk-narator-fields {
+  display: grid;
+  gap: 10px;
+}
+
+.jk-narator-field {
+  display: grid;
+  gap: 5px;
+}
+
+.jk-narator-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .jk-switch {
   flex: none;
   position: relative;
