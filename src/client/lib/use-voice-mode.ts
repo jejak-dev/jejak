@@ -130,7 +130,14 @@ const EMPTY_SNAPSHOT: VoiceModeSnapshot = {
  * sesi mode suara yang sedang aktif tetap utuh saat berpindah antara layar
  * awal dan sesi, serta mencegah dua komposer berebut mikrofon.
  */
-export function useVoiceMode({ api }: { api: ApiClient }): VoiceModeState {
+export function useVoiceMode({
+  api,
+  sessionId,
+}: {
+  api: ApiClient;
+  /** Sesi yang sedang dibuka; modelnya dipakai narator bila model narator kosong. */
+  sessionId?: () => string | undefined;
+}): VoiceModeState {
   const [dictationSource, setDictationSource] = useState<DictationSource | null>(
     initialDictationSource,
   );
@@ -140,6 +147,8 @@ export function useVoiceMode({ api }: { api: ApiClient }): VoiceModeState {
 
   const apiRef = useRef(api);
   apiRef.current = api;
+  const sessionIdRef = useRef(sessionId);
+  sessionIdRef.current = sessionId;
   const dictSourceRef = useRef(dictationSource);
   dictSourceRef.current = dictationSource;
   const speechPlayerRef = useRef<SpeechOutPlayer | undefined>(undefined);
@@ -205,8 +214,14 @@ export function useVoiceMode({ api }: { api: ApiClient }): VoiceModeState {
         }
         return createDictation({ ctor, lang, ...handlers });
       },
-      askNarator: ({ pertanyaan, riwayat, onDelta, signal }) =>
-        apiRef.current.streamNarator({ pertanyaan, riwayat }, onDelta, signal),
+      askNarator: ({ pertanyaan, riwayat, onDelta, signal }) => {
+        const sesiId = sessionIdRef.current?.();
+        return apiRef.current.streamNarator(
+          { pertanyaan, riwayat, ...(sesiId === undefined ? {} : { sesiId }) },
+          onDelta,
+          signal,
+        );
+      },
       speechOut: player,
       lang: currentVoiceLang,
     });

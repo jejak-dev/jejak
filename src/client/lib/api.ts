@@ -1241,7 +1241,7 @@ export interface ApiClient {
   putNaratorSettings(settings: NaratorSettings): Promise<NaratorSettings>;
   /** Kirim pertanyaan ke narator dan alirkan potongan jawabannya lewat NDJSON. */
   streamNarator(
-    input: { pertanyaan: string; riwayat?: readonly VoiceModeTurn[] },
+    input: { pertanyaan: string; riwayat?: readonly VoiceModeTurn[]; sesiId?: string },
     onDelta: (text: string) => void,
     signal?: AbortSignal,
   ): Promise<NaratorAnswer>;
@@ -4195,6 +4195,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
             ...(input.riwayat !== undefined && input.riwayat.length > 0
               ? { riwayat: input.riwayat }
               : {}),
+            ...(input.sesiId === undefined ? {} : { sesiId: input.sesiId }),
           }),
           ...(signal === undefined ? {} : { signal }),
         });

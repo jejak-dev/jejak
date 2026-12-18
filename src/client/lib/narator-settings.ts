@@ -79,13 +79,16 @@ export function targetNaratorProfile(
   return registry.profiles[0];
 }
 
+/** Label pilihan bawaan: narator ikut model sesi yang sedang dibuka. */
+export const NARATOR_DEFAULT_LABEL = "Bawaan (ikut model sesi yang sedang dibuka)";
+
 /** Opsi profil untuk pemilih profil narator. */
 export function naratorProfileOptions(
   registry: RegistryView | undefined,
   currentProfileId: string,
 ): SelectOption[] {
   const profiles = registry?.profiles ?? [];
-  const options: SelectOption[] = [{ value: "", label: "Bawaan (sama dengan sesi baru)" }];
+  const options: SelectOption[] = [{ value: "", label: NARATOR_DEFAULT_LABEL }];
   for (const profile of profiles) {
     options.push({ value: profile.id, label: profile.name || profile.id });
   }
@@ -109,7 +112,7 @@ export function naratorModelOptions(
       value: "",
       label:
         profileId.trim() === ""
-          ? "Bawaan (sama dengan sesi baru)"
+          ? NARATOR_DEFAULT_LABEL
           : `Bawaan profil ${profile.name || profile.id}`,
     },
   ];

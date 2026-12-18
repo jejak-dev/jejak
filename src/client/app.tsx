@@ -102,7 +102,9 @@ export function App() {
     () => createApiClient({ onUnauthorized: () => unauthorizedRef.current() }),
     [],
   );
-  const voiceMode = useVoiceMode({ api });
+  // Id sesi yang sedang dibuka, untuk model bawaan narator; diisi setelah rute dibaca.
+  const openSessionRef = useRef<string | undefined>(undefined);
+  const voiceMode = useVoiceMode({ api, sessionId: () => openSessionRef.current });
   const [auth, setAuth] = useState<AuthStatus | undefined>(undefined);
   const [loginError, setLoginError] = useState<string | undefined>(undefined);
   const [retryAfterSec, setRetryAfterSec] = useState<number | undefined>(undefined);
@@ -210,6 +212,7 @@ export function App() {
   const { items: workspaces } = useWorkspaces(api);
 
   const selected = sessions.find((session) => session.id === selectedId);
+  openSessionRef.current = selectedId ?? undefined;
   const timeline = useTimeline(api, selected);
 
   const onOpenSession = useCallback(

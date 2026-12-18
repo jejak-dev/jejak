@@ -465,12 +465,14 @@ describe("describeAnsweredBy", () => {
 });
 
 describe("api.streamNarator profil dan model", () => {
-  test("membawa profil dan model dari baris done", async () => {
+  test("membawa profil dan model dari baris done, dan mengirim sesiId", async () => {
     const encoder = new TextEncoder();
+    const bodies: string[] = [];
     const api = createApiClient({
       baseUrl: "http://127.0.0.1:3000",
-      fetch: (async () =>
-        new Response(
+      fetch: (async (_url: RequestInfo | URL, init?: RequestInit) => {
+        bodies.push(String(init?.body ?? ""));
+        return new Response(
           new ReadableStream<Uint8Array>({
             start(controller) {
               controller.enqueue(
@@ -482,10 +484,12 @@ describe("api.streamNarator profil dan model", () => {
             },
           }),
           { status: 200, headers: { "content-type": "application/x-ndjson" } },
-        )) as unknown as typeof fetch,
+        );
+      }) as unknown as typeof fetch,
     });
-    const result = await api.streamNarator({ pertanyaan: "Halo" }, () => {});
+    const result = await api.streamNarator({ pertanyaan: "Halo", sesiId: "s_buka" }, () => {});
     expect(result).toEqual({ answer: "Aman.", profil: "kenari-id", model: "deepseek-v4-1-flash" });
+    expect(JSON.parse(bodies[0]!)).toEqual({ pertanyaan: "Halo", sesiId: "s_buka" });
   });
 });
 

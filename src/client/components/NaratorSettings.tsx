@@ -48,6 +48,9 @@ export function NaratorSettingsView(props: NaratorSettingsViewProps) {
   const modelOptions = naratorModelOptions(registry, draft.profileId, draft.model);
   const dirty = isNaratorSettingsDirty(draft, saved);
   const hasCustom = draft.profileId.trim() !== "" || draft.model.trim() !== "";
+  // Saat profil Bawaan, model ikut sesi yang dibuka; daftar model profil aktif
+  // justru menyesatkan, jadi kolom model hanya tampil bila profil dipilih.
+  const showModel = !showProfile || hasCustom;
 
   const onSubmit = (event: Event): void => {
     event.preventDefault();
@@ -61,9 +64,10 @@ export function NaratorSettingsView(props: NaratorSettingsViewProps) {
         Model narator
       </h2>
       <p class="jk-help">
-        Narator menjawab pertanyaan suara tentang progres sesi tanpa memakai tool. Pilih model
-        yang cepat bila ingin balasan suara lebih sigap, atau biarkan kosong untuk memakai profil
-        dan model bawaan yang sama dengan sesi baru.
+        Narator menjawab pertanyaan suara tentang progres sesi tanpa memakai tool. Biarkan
+        Bawaan supaya narator memakai model sesi yang sedang kamu buka (di layar awal: profil
+        aktif). Pilih profil dan model sendiri bila ingin narator selalu memakai model yang
+        cepat.
       </p>
 
       {loading && <p class="jk-note">Memuat pengaturan narator…</p>}
@@ -92,32 +96,34 @@ export function NaratorSettingsView(props: NaratorSettingsViewProps) {
               </div>
             )}
 
-            <div class="jk-narator-field">
-              <label class="jk-label" for="jk-narator-model">
-                Model narator
-              </label>
-              {modelOptions !== undefined ? (
-                <Select
-                  id="jk-narator-model"
-                  value={draft.model}
-                  options={modelOptions}
-                  disabled={saving}
-                  onChange={props.onModelChange}
-                />
-              ) : (
-                <input
-                  id="jk-narator-model"
-                  type="text"
-                  class="jk-input"
-                  value={draft.model}
-                  placeholder="Kosongkan untuk model bawaan"
-                  disabled={saving}
-                  onInput={(event) =>
-                    props.onModelChange((event.currentTarget as HTMLInputElement).value)
-                  }
-                />
-              )}
-            </div>
+            {showModel && (
+              <div class="jk-narator-field">
+                <label class="jk-label" for="jk-narator-model">
+                  Model narator
+                </label>
+                {modelOptions !== undefined ? (
+                  <Select
+                    id="jk-narator-model"
+                    value={draft.model}
+                    options={modelOptions}
+                    disabled={saving}
+                    onChange={props.onModelChange}
+                  />
+                ) : (
+                  <input
+                    id="jk-narator-model"
+                    type="text"
+                    class="jk-input"
+                    value={draft.model}
+                    placeholder="Kosongkan untuk model bawaan"
+                    disabled={saving}
+                    onInput={(event) =>
+                      props.onModelChange((event.currentTarget as HTMLInputElement).value)
+                    }
+                  />
+                )}
+              </div>
+            )}
           </div>
 
           <div class="jk-narator-actions">

@@ -117,8 +117,27 @@ describe("NaratorSettingsView", () => {
     }) as unknown as ComponentChild;
 
     expect(textOf(tree)).toContain("Model narator");
+    expect(textOf(tree)).toContain("model sesi yang sedang kamu buka");
+    // Profil Bawaan: model ikut sesi yang dibuka, jadi hanya pemilih profil yang tampil.
     const selects = findNodes(tree, (v) => v.type === Select);
-    expect(selects).toHaveLength(2);
+    expect(selects).toHaveLength(1);
+    const profilOpsi = (selects[0]!.props as unknown as { options: { label: string }[] }).options;
+    expect(profilOpsi[0]!.label).toBe("Bawaan (ikut model sesi yang sedang dibuka)");
+
+    const pilihProfil = NaratorSettingsView({
+      saved: {},
+      draft: { profileId: "utama", model: "" },
+      registry: REGISTRY_MULTI,
+      loading: false,
+      saving: false,
+      savedOk: false,
+      error: undefined,
+      onProfileChange: NOOP,
+      onModelChange: NOOP,
+      onSave: NOOP,
+      onReset: NOOP,
+    }) as unknown as ComponentChild;
+    expect(findNodes(pilihProfil, (v) => v.type === Select)).toHaveLength(2);
 
     const submit = findNodes(
       tree,
