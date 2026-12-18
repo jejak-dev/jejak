@@ -14,12 +14,19 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ### Ditambahkan
 
-- Mode suara narator ("Bicara dengan Jejak"): tombol gelombang di sebelah ikon mikrofon membuka percakapan suara bolak-balik untuk menanyakan progres sesi, izin yang menunggu, antrean, dan status tim. Model narator bisa diatur di Pengaturan > Fitur.
+- Mode suara narator ("Bicara dengan Jejak"): tombol gelombang di sebelah ikon mikrofon membuka percakapan suara bolak-balik untuk menanyakan progres sesi, izin yang menunggu, antrean, dan status tim. Narator memfokuskan jawaban pada sesi yang sedang dibuka dan memakai model sesi itu bila model narator di Pengaturan > Fitur dikosongkan.
+- Dikte dan tombol Bacakan memakai pengenal dan suara native macOS di cangkang Swift. Suara Bacakan bisa dipilih di Pengaturan > Fitur > Suara narator.
+- Tab Kinerja di panel kanan menampilkan pemakaian CPU dan memori Jejak.
+- Nada notifikasi bisa diunggah sendiri (Pengaturan > Fitur > Nada notifikasi, maksimal 1 MB).
+- Seleksi baris di penampil kode atau teks di pratinjau Markdown bisa disematkan ke konteks sebagai `@berkas#L4-19`.
+- Lebar kolom chat bisa digeser dari kedua tepinya, dan pemisah penampil dengan pohon di panel Berkas bisa digeser.
+- Usulan "Gabungkan ringkasan sesi" di Memory bisa diabaikan.
 - Unduhan dari halaman Jejak (berkas di panel Berkas, ekspor Design) tersimpan di folder Downloads lalu ditampilkan di Finder.
 
 ### Diperbaiki
 
 - Bundle id cangkang Swift disamakan dengan Tauri (`io.github.jejak-dev.jejak`), sehingga keduanya berbagi data dan izin.
+- Koreksi otomatis macOS tidak lagi mengubah ketikan di kolom pesan.
 
 ## [0.2.0-beta.5] - 2026-12-16
 
