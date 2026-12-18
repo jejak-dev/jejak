@@ -97,6 +97,7 @@ import type { WorkspaceView } from "../../server/workspaces/workspace-service";
 import type { WikiPage, WikiPageRef, WikiProject, WikiSync } from "./wiki";
 import { parseFeatureStatus, type FeatureName, type FeatureStatus } from "./features";
 import { parseNaratorSettings, type NaratorSettings } from "./narator-settings";
+import type { VoiceModeTurn } from "./voice-mode";
 import {
   parseAcpAgentList,
   parseAcpAgentStatus,
@@ -1238,6 +1239,12 @@ export interface ApiClient {
   getNaratorSettings(): Promise<NaratorSettings>;
   /** Simpan profil/model narator; objek kosong mengembalikan ke bawaan. */
   putNaratorSettings(settings: NaratorSettings): Promise<NaratorSettings>;
+  /** Kirim pertanyaan ke narator dan alirkan potongan jawabannya lewat NDJSON. */
+  streamNarator(
+    input: { pertanyaan: string; riwayat?: readonly VoiceModeTurn[] },
+    onDelta: (text: string) => void,
+    signal?: AbortSignal,
+  ): Promise<{ answer: string }>;
   /** Daftar agent eksternal (ACP); tidak menjalankan agent. */
   getAcpAgents(): Promise<AcpAgentInfo[]>;
   /** Periksa satu agent eksternal (terpasang, login, siap). */
@@ -4175,6 +4182,89 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const parsed = parseNaratorSettings(data);
       if (parsed === undefined) throw new ApiError("respons server tidak valid", 200);
       return parsed;
+    },
+
+    async streamNarator(input, onDelta, signal) {
+      let response: Response;
+      try {
+        response = await doFetch(`${baseUrl}/api/narator/stream`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            pertanyaan: input.pertanyaan,
+            ...(input.riwayat !== undefined && input.riwayat.length > 0
+              ? { riwayat: input.riwayat }
+              : {}),
+          }),
+          ...(signal === undefined ? {} : { signal }),
+        });
+      } catch {
+        throw new ApiError("tidak dapat terhubung ke server", 0);
+      }
+      if (!response.ok || response.body === null) {
+        let message = `permintaan gagal (status ${response.status})`;
+        try {
+          const serverError = field(JSON.parse(await response.text()), "error");
+          if (typeof serverError === "string" && serverError !== "") message = serverError;
+        } catch {
+          // Badan galat bukan JSON; pesan bawaan dipakai.
+        }
+        if (response.status === 401) {
+          try {
+            options.onUnauthorized?.();
+          } catch {
+            // Callback tidak boleh mengubah galat.
+          }
+        }
+        throw new ApiError(message, response.status);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let answer: string | undefined;
+      let failure: string | undefined;
+      const handle = (line: string): void => {
+        if (line.trim() === "") return;
+        let item: unknown;
+        try {
+          item = JSON.parse(line);
+        } catch {
+          return;
+        }
+        const type = field(item, "type");
+        if (type === "delta") {
+          const text = field(item, "text");
+          if (typeof text === "string") onDelta(text);
+        } else if (type === "done") {
+          answer = String(field(item, "answer") ?? "");
+        } else if (type === "error") {
+          const message = field(item, "message");
+          failure =
+            typeof message === "string" && message !== ""
+              ? message
+              : "narator gagal menjawab pertanyaan";
+        }
+      };
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let newline = buffer.indexOf("\n");
+          while (newline >= 0) {
+            handle(buffer.slice(0, newline));
+            buffer = buffer.slice(newline + 1);
+            newline = buffer.indexOf("\n");
+          }
+        }
+        handle(buffer + decoder.decode());
+      } catch {
+        throw new ApiError("sambungan narator terputus", 0);
+      }
+      if (failure !== undefined) throw new ApiError(failure, 200);
+      if (answer === undefined) throw new ApiError("jawaban narator tidak lengkap", 200);
+      return { answer };
     },
 
     async getAcpAgents() {
