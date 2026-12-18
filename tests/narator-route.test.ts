@@ -556,6 +556,19 @@ describe("pilihan provider narator", () => {
     expect(result.profileId).toBe("minimax");
   });
 
+  test("konteks narator memfokuskan sesi yang sedang dibuka", async () => {
+    const { service } = setup({ session: { profileId: "kenari-id" } });
+    const fokus: (string | undefined)[] = [];
+    const asli = service.buildContext.bind(service);
+    service.buildContext = (id?: string) => {
+      fokus.push(id);
+      return asli(id);
+    };
+    await service.ask({ pertanyaan: "Halo", riwayat: [], sesiId: "s_buka" });
+    await service.ask({ pertanyaan: "Halo", riwayat: [] });
+    expect(fokus).toEqual(["s_buka", undefined]);
+  });
+
   test("tanpa sesi terbuka, sesi tak dikenal, atau profil sesi bukan provider: bawaan sesi baru", async () => {
     const tanpaSesi = setup({});
     expect((await tanpaSesi.service.ask({ pertanyaan: "Halo", riwayat: [] })).profileId).toBe("poly-ai");

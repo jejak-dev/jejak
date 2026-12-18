@@ -185,8 +185,8 @@ export class NaratorService {
     this.probe = options.probe ?? tcpProbe;
   }
 
-  /** Susun ringkasan konteks dari seluruh sesi, tahanan, dan pertanyaan yang ada di server. */
-  buildContext(): string {
+  /** Susun ringkasan konteks seluruh sesi; sesi yang sedang dibuka (bila ada) ditaruh paling atas. */
+  buildContext(focusSessionId?: string): string {
     const sessions: NaratorSessionInput[] = [];
     for (const info of this.manager.list()) {
       if (info.archivedAt !== undefined) continue;
@@ -218,6 +218,7 @@ export class NaratorService {
       heldPrompts,
       openQuestions,
       now: this.now(),
+      ...(focusSessionId === undefined ? {} : { focusSessionId }),
     });
   }
 
@@ -283,7 +284,7 @@ export class NaratorService {
       // Abaikan bila direktori sudah ada atau tidak dapat diubah izinnya.
     }
 
-    const context = this.buildContext();
+    const context = this.buildContext(request.sesiId);
     const prompt = buildNaratorPrompt({
       pertanyaan: request.pertanyaan,
       konteks: context,

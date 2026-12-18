@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   CONTEXT_DATA_END,
   CONTEXT_DATA_START,
+  FOCUS_SECTION_LABEL,
   NARATOR_CONTEXT_MAX_CHARS,
   NARATOR_MAX_SESSIONS,
   NARATOR_SNIPPET_MAX_CHARS,
@@ -370,6 +371,72 @@ describe("buildNaratorContext", () => {
     expect(out).toContain(CONTEXT_DATA_START);
     expect(out).toContain("Belum ada sesi Jejak");
     expect(out).toContain(CONTEXT_DATA_END);
+  });
+});
+
+describe("buildNaratorContext sesi yang sedang dibuka", () => {
+  const panjang = "Render video langit biru selesai. ".repeat(30);
+  const sessions: NaratorSessionInput[] = [
+    {
+      info: makeSession({ id: "s_erp", title: "Upload foto kendaraan", updatedAt: isoMinutesAgo(1) }),
+      events: [{ seq: 1, event: { type: "text", text: "Fitur upload foto selesai." } }],
+    },
+    {
+      info: makeSession({ id: "s_yt", title: "Proyek youtube", updatedAt: isoMinutesAgo(40) }),
+      events: [
+        { seq: 1, event: { type: "user_message", text: "jelaskan isi folder ini" } },
+        { seq: 2, event: { type: "text", text: panjang } },
+      ],
+    },
+  ];
+
+  test("tanpa fokus: tidak ada bagian sesi yang dibuka", () => {
+    const out = buildNaratorContext({ sessions, now: NOW });
+    expect(out).not.toContain(FOCUS_SECTION_LABEL);
+  });
+
+  test("sesi yang dibuka ditaruh paling atas dengan permintaan terakhir dan cuplikan lebih panjang", () => {
+    const out = buildNaratorContext({ sessions, now: NOW, focusSessionId: "s_yt" });
+    const fokus = out.indexOf(FOCUS_SECTION_LABEL);
+    expect(fokus).toBeGreaterThan(-1);
+    expect(out.indexOf("Proyek youtube")).toBeGreaterThan(fokus);
+    expect(out.indexOf("Proyek youtube")).toBeLessThan(out.indexOf("Upload foto kendaraan"));
+    expect(out).toContain("Permintaan terakhir pengguna: jelaskan isi folder ini");
+    const jawaban = out.split("Jawaban terakhir: ")[1]!.split("\n")[0]!;
+    expect(jawaban.length).toBeGreaterThan(NARATOR_SNIPPET_MAX_CHARS);
+    expect(out).toContain("Sesi lain");
+    // Sesi fokus hanya muncul sekali.
+    expect(out.split("Proyek youtube").length).toBe(2);
+  });
+
+  test("anak tim yang dibuka membawa induknya ke bagian fokus", () => {
+    const out = buildNaratorContext({
+      now: NOW,
+      focusSessionId: "s_anak",
+      sessions: [
+        ...sessions,
+        {
+          info: makeSession({
+            id: "s_anak",
+            title: "Anak tim",
+            updatedAt: isoMinutesAgo(50),
+            team: { parentId: "s_yt" } as SessionInfo["team"],
+          }),
+        },
+      ],
+    });
+    expect(out.indexOf("Proyek youtube")).toBeLessThan(out.indexOf("Upload foto kendaraan"));
+    expect(out).toContain(FOCUS_SECTION_LABEL);
+  });
+
+  test("id fokus yang tidak dikenal diabaikan", () => {
+    const out = buildNaratorContext({ sessions, now: NOW, focusSessionId: "s_hilang" });
+    expect(out).not.toContain(FOCUS_SECTION_LABEL);
+    expect(out).toContain("Proyek youtube");
+  });
+
+  test("system prompt menyuruh menjawab tentang sesi yang dibuka", () => {
+    expect(NARATOR_SYSTEM_PROMPT).toContain(FOCUS_SECTION_LABEL);
   });
 });
 

@@ -9,6 +9,18 @@ export const NARATOR_MAX_SESSIONS = 15;
 /** Panjang maksimum cuplikan jawaban agent terakhir per sesi. */
 export const NARATOR_SNIPPET_MAX_CHARS = 300;
 
+/** Panjang maksimum cuplikan jawaban terakhir untuk sesi yang sedang dibuka. */
+export const NARATOR_FOCUS_SNIPPET_MAX_CHARS = 1_200;
+
+/** Panjang maksimum cuplikan permintaan terakhir pengguna di sesi yang sedang dibuka. */
+const MAX_FOCUS_REQUEST_CHARS = 300;
+
+/** Judul bagian sesi yang sedang dibuka pengguna di ringkasan konteks. */
+export const FOCUS_SECTION_LABEL = "SESI YANG SEDANG DIBUKA PENGGUNA:";
+
+/** Judul bagian sesi lain bila ada sesi yang sedang dibuka. */
+export const OTHER_SECTION_LABEL = "Sesi lain (latar belakang, sebut hanya bila ditanya atau butuh perhatian):";
+
 /** Batas total panjang ringkasan konteks narator (karakter). */
 export const NARATOR_CONTEXT_MAX_CHARS = 12_000;
 
@@ -49,6 +61,8 @@ export interface NaratorContextInput {
   openQuestions?: number;
   /** Waktu acuan (ms epoch); default `Date.now()`. */
   now?: number;
+  /** Id sesi yang sedang dibuka pengguna; sesi ini ditaruh paling atas dengan rincian lebih banyak. */
+  focusSessionId?: string;
   /** Maksimum sesi yang dimasukkan; default `NARATOR_MAX_SESSIONS`. */
   maxSessions?: number;
   /** Maksimum panjang cuplikan jawaban terakhir; default `NARATOR_SNIPPET_MAX_CHARS`. */
@@ -377,12 +391,23 @@ function formatTeamLine(children: readonly NaratorSessionInput[]): string | unde
   return `  Tim agent (${children.length} anak: ${counts.join(", ")}): ${summaries.join("; ")}${extra}`;
 }
 
+function extractLastUserRequest(events: readonly ReportEvent[]): string | undefined {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index]!.event;
+    if (event.type !== "user_message") continue;
+    const stripped = stripCodeBlocks(sanitizeContextText(event.text));
+    if (stripped !== "") return clipText(stripped, MAX_FOCUS_REQUEST_CHARS);
+  }
+  return undefined;
+}
+
 function formatSessionEntry(
   group: GroupedSession,
   index: number,
   nowMs: number,
   heldBySession: ReadonlyMap<string, number>,
   maxSnippetChars: number,
+  focused = false,
 ): string {
   const { info } = group.entry;
   const events = group.entry.events ?? [];
@@ -417,7 +442,17 @@ function formatSessionEntry(
     lines.push(teamLine);
   }
 
-  const snippet = extractLastAnswerSnippet(events, maxSnippetChars);
+  if (focused) {
+    const request = extractLastUserRequest(events);
+    if (request !== undefined) {
+      lines.push(`  Permintaan terakhir pengguna: ${request}`);
+    }
+  }
+
+  const snippet = extractLastAnswerSnippet(
+    events,
+    focused ? Math.max(maxSnippetChars, NARATOR_FOCUS_SNIPPET_MAX_CHARS) : maxSnippetChars,
+  );
   if (snippet !== undefined) {
     lines.push(`  Jawaban terakhir: ${snippet}`);
   }
@@ -527,7 +562,17 @@ export function buildNaratorContext(input: NaratorContextInput): string {
     headerLines.push(`Antrean & status lain: ${extras.join(", ")}.`);
   }
 
-  const selected = groups.slice(0, maxSessions);
+  // Sesi yang sedang dibuka (atau induk timnya) ditarik keluar dan ditaruh paling atas.
+  const focusId = input.focusSessionId;
+  const focusIndex =
+    focusId === undefined
+      ? -1
+      : groups.findIndex(
+          (group) => group.entry.info.id === focusId || group.children.some((child) => child.info.id === focusId),
+        );
+  const focusGroup = focusIndex === -1 ? undefined : groups.splice(focusIndex, 1)[0];
+
+  const selected = groups.slice(0, Math.max(0, maxSessions - (focusGroup === undefined ? 0 : 1)));
   const omittedByCount = Math.max(0, groups.length - selected.length);
 
   const prefix = `${CONTEXT_DATA_START}\n`;
@@ -535,7 +580,7 @@ export function buildNaratorContext(input: NaratorContextInput): string {
   const bodyBudget = Math.max(40, maxChars - prefix.length - suffix.length);
 
   const headerBlock = headerLines.join("\n");
-  if (selected.length === 0) {
+  if (selected.length === 0 && focusGroup === undefined) {
     const emptyBody = `${headerBlock}\nBelum ada sesi Jejak yang aktif atau tersimpan.`;
     return `${prefix}${clipText(emptyBody, bodyBudget)}${suffix}`;
   }
@@ -543,13 +588,20 @@ export function buildNaratorContext(input: NaratorContextInput): string {
   const formattedEntries = selected.map((group, idx) =>
     formatSessionEntry(group, idx, nowMs, heldBySession, maxSnippetChars),
   );
+  const focusBlock =
+    focusGroup === undefined
+      ? undefined
+      : `${FOCUS_SECTION_LABEL}\n${formatSessionEntry(focusGroup, 0, nowMs, heldBySession, maxSnippetChars, true).replace(/^1\. /, "")}`;
+  if (focusBlock !== undefined && formattedEntries.length > 0) {
+    formattedEntries[0] = `${OTHER_SECTION_LABEL}\n${formattedEntries[0]}`;
+  }
 
   // Masukkan sesi dari yang terbaru; potong yang paling lama lebih dulu bila melebihi batas.
   const included: string[] = [];
   let droppedByLength = 0;
 
   const buildBody = (items: readonly string[], omittedTotal: number): string => {
-    const parts = [headerBlock, ...items];
+    const parts = focusBlock === undefined ? [headerBlock, ...items] : [headerBlock, focusBlock, ...items];
     if (omittedTotal > 0) {
       parts.push(`(... ${omittedTotal} sesi lebih lama tidak ditampilkan karena batas ringkasan)`);
     }
@@ -569,7 +621,7 @@ export function buildNaratorContext(input: NaratorContextInput): string {
   }
 
   let body: string;
-  if (included.length === 0) {
+  if (included.length === 0 && formattedEntries.length > 0 && focusBlock === undefined) {
     // Bila bahkan satu sesi terbaru pun melebihi `bodyBudget`, potong isinya dengan rapi.
     const raw = buildBody([formattedEntries[0]!], omittedByCount + formattedEntries.length - 1);
     body = clipText(raw, bodyBudget);
