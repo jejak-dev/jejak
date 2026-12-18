@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   /// Menutup sidecar di luar main thread supaya UI tak membeku saat keluar.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    content.hentikanSuara(alasan: "aplikasi keluar")
     guard let sidecar, !sedangKeluar else { return .terminateNow }
     sedangKeluar = true
     catatDebug("menghentikan sidecar dan keluar")

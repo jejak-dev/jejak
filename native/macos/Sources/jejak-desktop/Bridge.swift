@@ -17,6 +17,18 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
   var serverPID: () -> pid_t? = { nil }
   /// Pid proses WebContent webview utama; diisi ContentController.
   var webPID: () -> pid_t? = { nil }
+  /// Dikte native (`dikte_*`).
+  let dikte = DictationService()
+
+  /// Menjalankan skrip event (`jejak-dikte`) di halaman; diisi ContentController.
+  var kirimSkrip: (String) -> Void = { _ in } {
+    didSet { dikte.kirimSkrip = kirimSkrip }
+  }
+
+  /// Menghentikan dikte saat halaman tak lagi bisa menerima hasilnya.
+  func hentikanSuara(alasan: String) {
+    dikte.batalkan(alasan: alasan)
+  }
 
   init(updates: UpdateController) {
     self.updates = updates
@@ -67,6 +79,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
       return ["version": v, "platform": "macos"]
     case "desktop_stats":
       return monitor.snapshot(serverPID: serverPID(), webPID: webPID())
+    case "dikte_status":
+      return dikte.status(lang: args?["lang"] as? String)
+    case "dikte_mulai":
+      return try await dikte.mulai(lang: args?["lang"] as? String)
+    case "dikte_berhenti":
+      dikte.berhenti()
+      return NSNull()
     case "updater_get_settings":
       return updates.settingsJSON
     case "updater_set_settings":

@@ -71,3 +71,15 @@
 "download.default_name" = "download";
 "download.failed" = "Download failed";
 "download.failed_detail" = "%@ could not be saved: %@";
+"dictation.busy" = "Dictation is already running.";
+"dictation.unsupported" = "Language %@ is not supported by macOS speech recognition.";
+"dictation.no_on_device" = "On-device speech recognition for %@ is not available on this Mac, so dictation did not start (audio is never sent to a server).";
+"dictation.unavailable" = "macOS speech recognition is currently unavailable.";
+"dictation.start_failed" = "Dictation could not start: %@";
+"dictation.speech_restricted" = "Speech recognition is restricted on this Mac.";
+"dictation.speech_denied" = "Speech recognition permission was denied. Change it in System Settings › Privacy & Security › Speech Recognition.";
+"dictation.mic_restricted" = "Microphone access is restricted on this Mac.";
+"dictation.mic_denied" = "Microphone permission was denied. Change it in System Settings › Privacy & Security › Microphone.";
+"dictation.no_mic" = "No microphone found.";
+"dictation.failed" = "Dictation stopped: %@";
+"dictation.silence" = "Dictation stopped after %@ seconds without speech.";

@@ -222,6 +222,20 @@ struct KesetaraanBundelTests {
     expect(buildApp.contains("<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>"))
   }
 
+  /// Dikte native: Info.plist wajib menjelaskan pengenalan ucapan (tanpanya
+  /// `requestAuthorization` menghentikan aplikasi), dan entitlement hardened
+  /// runtime untuk mikrofon tetap ada.
+  func izinDikteNative() throws {
+    let macos = akarMacos()
+    let buildApp = try String(contentsOf: macos.appendingPathComponent("scripts/build-app.sh"), encoding: .utf8)
+    expect(buildApp.contains("<key>NSSpeechRecognitionUsageDescription</key><string>"))
+    expect(buildApp.contains("-framework Speech"))
+    expect(buildApp.contains("-framework AVFoundation"))
+    expect(buildApp.contains("--options runtime"))
+    let ent = try require(NSDictionary(contentsOf: macos.appendingPathComponent("Entitlements.plist")))
+    expect(ent["com.apple.security.device.audio-input"] as? Bool == true)
+  }
+
   func ukuranMinimumJendelaSetaraDenganTauri() throws {
     let macos = akarMacos()
     let libRs = try String(

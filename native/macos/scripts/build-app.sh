@@ -17,7 +17,8 @@ mkdir -p "$OUT"
 swiftc -swift-version 5 -O -target "$JEJAK_SWIFT_TARGET" -module-name JejakDesktop \
   -o "$OUT/jejak-desktop" \
   "$AKAR"/Sources/JejakShellCore/*.swift "$AKAR"/Sources/jejak-desktop/*.swift \
-  -framework AppKit -framework WebKit -framework UserNotifications
+  -framework AppKit -framework WebKit -framework UserNotifications \
+  -framework Speech -framework AVFoundation
 
 # Jaga minos biner tetap sama dengan LSMinimumSystemVersion.
 MINOS="$(vtool -show-build "$OUT/jejak-desktop" | awk '$1 == "minos" { print $2; exit }')"
@@ -72,6 +73,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>JejakUpdatePubKey</key><string>${PUBKEY}</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Jejak memakai mikrofon untuk dikte.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Jejak mengenali ucapan dikte di Mac ini; audio tidak dikirim ke server.</string>
 </dict></plist>
 PLIST
 

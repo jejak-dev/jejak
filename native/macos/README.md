@@ -17,6 +17,15 @@ tengah. Pengganti `src-tauri` di macOS; Windows dan Linux menyusul.
   pertama) untuk cangkang, sidecar, dan proses WebContent. Logika hitung di
   `ProcessStats` inti. Uji: `JEJAK_DEBUG=1 JEJAK_STATS_SELFTEST=1` memanggilnya
   dua kali dari halaman dan mencatat hasilnya ke stderr.
+- Dikte native (`DictationService.swift`, logika di `SpeechPolicy` inti):
+  `dikte_status({ lang? })` → `{ tersedia, onDevice, izin }` (tanpa meminta
+  izin); `dikte_mulai({ lang })` → `{ sesi, locale }`, meminta izin pengenalan
+  ucapan dan mikrofon saat pertama; `dikte_berhenti`. `SFSpeechRecognizer`
+  dengan `requiresOnDeviceRecognition` (galat bila tak ada model di perangkat,
+  tak pernah ke server Apple) + `AVAudioEngine`. Hasil berupa event
+  `jejak-dikte` di `window`, `detail = { jenis: sementara|final|galat|selesai,
+  teks?, pesan?, sesi }`. Satu sesi sekaligus; berhenti saat jendela ditutup,
+  halaman dimuat ulang, proses render mati, atau diam 60 detik.
 
 ## Build dan uji
 

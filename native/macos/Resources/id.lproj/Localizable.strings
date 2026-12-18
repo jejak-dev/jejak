@@ -71,3 +71,15 @@
 "download.default_name" = "unduhan";
 "download.failed" = "Unduhan gagal";
 "download.failed_detail" = "%@ tak bisa disimpan: %@";
+"dictation.busy" = "Dikte sedang berjalan.";
+"dictation.unsupported" = "Bahasa %@ tidak didukung pengenal suara macOS.";
+"dictation.no_on_device" = "Pengenalan suara di perangkat untuk %@ tidak tersedia di Mac ini, jadi dikte tidak dijalankan (audio tidak dikirim ke server).";
+"dictation.unavailable" = "Pengenal suara macOS sedang tidak tersedia.";
+"dictation.start_failed" = "Dikte gagal dimulai: %@";
+"dictation.speech_restricted" = "Pengenalan ucapan dibatasi di Mac ini.";
+"dictation.speech_denied" = "Izin pengenalan ucapan ditolak. Ubah di Pengaturan Sistem › Privasi & Keamanan › Pengenalan Ucapan.";
+"dictation.mic_restricted" = "Akses mikrofon dibatasi di Mac ini.";
+"dictation.mic_denied" = "Izin mikrofon ditolak. Ubah di Pengaturan Sistem › Privasi & Keamanan › Mikrofon.";
+"dictation.no_mic" = "Mikrofon tidak ditemukan.";
+"dictation.failed" = "Dikte berhenti: %@";
+"dictation.silence" = "Dikte berhenti karena tidak ada suara selama %@ detik.";

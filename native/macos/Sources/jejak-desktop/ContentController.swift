@@ -18,6 +18,17 @@ final class ContentController: NSViewController {
     self.bridge = Bridge(updates: updates)
     super.init(nibName: nil, bundle: nil)
     bridge.webPID = { [weak self] in self?.webView.flatMap(ProcessMonitor.webProcessID(of:)) }
+    bridge.dikte.catat = { [weak self] in self?.catatDebug($0) }
+  }
+
+  /// Menghentikan dikte (mis. aplikasi akan keluar).
+  func hentikanSuara(alasan: String) {
+    bridge.hentikanSuara(alasan: alasan)
+  }
+
+  override func viewWillDisappear() {
+    super.viewWillDisappear()
+    bridge.hentikanSuara(alasan: "jendela ditutup")
   }
 
   /// Sumber pid sidecar untuk `desktop_stats`.
@@ -45,6 +56,7 @@ final class ContentController: NSViewController {
   // MARK: - Keadaan
 
   func showSplash(_ teks: String) {
+    bridge.hentikanSuara(alasan: "halaman diganti layar mulai")
     batalkanPemulihanRender()
     galatRender = false
     bersihkanOverlay()
@@ -60,6 +72,7 @@ final class ContentController: NSViewController {
   }
 
   func showFailure(title: String, detail: String) {
+    bridge.hentikanSuara(alasan: "halaman diganti layar galat")
     batalkanPemulihanRender()
     galatRender = false
     bersihkanOverlay()
@@ -186,6 +199,8 @@ final class ContentController: NSViewController {
       : .default()  // persisten: cookie sesi 30 hari bertahan
     bridge.pasang(di: config.userContentController)
     let wv = JejakWebView(frame: view.bounds, configuration: config)
+    // Event dikte dikirim ke dunia halaman (sama dengan listener klien).
+    bridge.kirimSkrip = { [weak wv] js in wv?.evaluateJavaScript(js, completionHandler: nil) }
     wv.autoresizingMask = [.width, .height]
     wv.navigationDelegate = self
     wv.uiDelegate = self
@@ -271,6 +286,11 @@ extension ContentController: WKNavigationDelegate {
     downloads.track(download)
   }
 
+  func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+    // Halaman dimuat ulang atau berpindah: halaman lama tak lagi mendengar.
+    bridge.hentikanSuara(alasan: "halaman dimuat ulang")
+  }
+
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     if let u = webView.url?.absoluteString {
       catatDebug("halaman dimuat: \(InstancePolicy.redactedURLForLog(u))")
@@ -291,6 +311,7 @@ extension ContentController: WKNavigationDelegate {
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    bridge.hentikanSuara(alasan: "proses render mati")
     // Abaikan bila webview sedang tersembunyi (splash atau layar galat aktif).
     guard !webView.isHidden else { return }
     // Proses render mati (mis. kehabisan memori): muat ulang dengan jeda

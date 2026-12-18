@@ -22,6 +22,7 @@ await run("SidecarProcessTests.sidecarAsli") { try await SidecarProcessTests().s
 await run("LokalisasiTests.gantiArgumen") { try await LokalisasiTests().gantiArgumen() }
 await run("KesetaraanBundelTests.entitlementsSamaDenganTauri") { try await KesetaraanBundelTests().entitlementsSamaDenganTauri() }
 await run("KesetaraanBundelTests.infoPlistSetaraDenganTauri") { try await KesetaraanBundelTests().infoPlistSetaraDenganTauri() }
+await run("KesetaraanBundelTests.izinDikteNative") { try KesetaraanBundelTests().izinDikteNative() }
 await run("KesetaraanBundelTests.ukuranMinimumJendelaSetaraDenganTauri") { try KesetaraanBundelTests().ukuranMinimumJendelaSetaraDenganTauri() }
 await run("InstancePolicyTests.isolasiHanyaDenganDebug") { try await InstancePolicyTests().isolasiHanyaDenganDebug() }
 await run("InstancePolicyTests.pilihanInstansBawaanDanTerisolasi") { try await InstancePolicyTests().pilihanInstansBawaanDanTerisolasi() }
