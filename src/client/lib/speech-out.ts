@@ -11,6 +11,7 @@
  */
 import type { DesktopBridge } from "./desktop";
 import { parseMarkdown, type MdBlock, type MdInline } from "./markdown";
+import { readSpeechVoice } from "./speech-voice";
 
 /** Nama perintah jembatan Bacakan; kontrak dengan `Bridge.swift`. */
 export const NATIVE_SPEECH_COMMANDS = {
@@ -437,9 +438,12 @@ export function pickWebVoice(
 export function createNativeSpeechOut({
   bridge,
   target,
+  voice = readSpeechVoice,
 }: {
   bridge: DesktopBridge;
   target: SpeechEventTarget;
+  /** Identifier suara pilihan pengguna, dibaca tiap ucapan; `undefined` = otomatis. */
+  voice?: () => string | undefined;
 }): SpeechOutPlayer {
   let token = 0;
   let active: { token: number; id?: number; handlers: SpeechOutHandlers } | undefined;
@@ -494,9 +498,11 @@ export function createNativeSpeechOut({
       ensureListening();
 
       try {
+        const suara = voice();
         const raw = await bridge.invoke<unknown>(NATIVE_SPEECH_COMMANDS.speak, {
           teks: cleaned,
           lang: options?.lang ?? DEFAULT_SPEECH_LANG,
+          ...(suara === undefined ? {} : { suara }),
         });
         const id = isRecord(raw) && typeof raw.id === "number" && Number.isFinite(raw.id)
           ? raw.id
