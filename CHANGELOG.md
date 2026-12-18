@@ -14,6 +14,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ### Ditambahkan
 
+- Mode suara narator ("Bicara dengan Jejak"): tombol gelombang di sebelah ikon mikrofon membuka percakapan suara bolak-balik untuk menanyakan progres sesi, izin yang menunggu, antrean, dan status tim. Model narator bisa diatur di Pengaturan > Fitur.
 - Unduhan dari halaman Jejak (berkas di panel Berkas, ekspor Design) tersimpan di folder Downloads lalu ditampilkan di Finder.
 
 ### Diperbaiki
