@@ -542,6 +542,21 @@ code {
   outline: none;
 }
 
+/* Pegangan lebar kolom chat: menempel di kedua tepi kolom, setinggi isinya. */
+.jk-col > .jk-resizer-chat-start {
+  left: -3px;
+}
+
+.jk-col > .jk-resizer-chat-end {
+  right: -3px;
+}
+
+@media (max-width: 760px), (hover: none) {
+  .jk-col > .jk-resizer {
+    display: none;
+  }
+}
+
 .jk-app:has(.jk-resizer-active) {
   cursor: col-resize;
   user-select: none;
@@ -1502,7 +1517,7 @@ code {
 }
 
 .jk-reply-inner {
-  width: min(740px, 100%);
+  width: min(var(--chat-col, 740px), 100%);
   margin: 0 auto;
 }
 
@@ -1630,7 +1645,7 @@ code {
 /* Mode Goal: pita tujuan, konfirmasi mulai, dan baris lanjutan otomatis */
 
 .jk-goal-slot {
-  width: min(740px, 100%);
+  width: min(var(--chat-col, 740px), 100%);
   margin: 0 auto 8px;
 }
 
@@ -1804,7 +1819,8 @@ code {
 }
 
 .jk-col {
-  width: min(740px, 100%);
+  position: relative;
+  width: min(var(--chat-col, 740px), 100%);
   margin: 0 auto;
   padding: 14px 20px 120px;
   display: flex;

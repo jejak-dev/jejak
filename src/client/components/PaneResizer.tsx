@@ -15,11 +15,15 @@ export interface PaneResizerProps {
   onChange: (width: number) => void;
   /** Dipanggil saat geseran selesai atau tombol dipakai; untuk menyimpan. */
   onCommit: (width: number) => void;
+  /** Pengali geseran; 2 untuk kolom di tengah yang melebar ke dua sisi. */
+  scale?: number;
+  /** Kelas tambahan untuk penempatan lewat CSS. */
+  className?: string;
 }
 
 /** Pegangan tipis: seret, panah kiri/kanan, atau klik dua kali untuk reset. */
 export function PaneResizer(props: PaneResizerProps) {
-  const { width, min, max, def, label, edge, style, clamp, keyFor, onChange, onCommit } = props;
+  const { width, min, max, def, label, edge, style, clamp, keyFor, onChange, onCommit, scale = 1, className } = props;
   const [dragging, setDragging] = useState(false);
   const startRef = useRef({ x: 0, width });
   const sign = edge === "end" ? 1 : -1;
@@ -31,11 +35,11 @@ export function PaneResizer(props: PaneResizerProps) {
     return () => document.body.classList.remove("jk-resizing");
   }, [dragging]);
   const widthAt = (clientX: number): number =>
-    clamp(startRef.current.width + sign * (clientX - startRef.current.x));
+    clamp(startRef.current.width + sign * scale * (clientX - startRef.current.x));
 
   return (
     <div
-      class={`jk-resizer${dragging ? " jk-resizer-active" : ""}`}
+      class={`jk-resizer${className === undefined ? "" : ` ${className}`}${dragging ? " jk-resizer-active" : ""}`}
       role="separator"
       aria-orientation="vertical"
       aria-label={label}

@@ -1,4 +1,5 @@
 import { Fragment, type ComponentChildren } from "preact";
+import { ChatColumnResizer } from "./ChatColumnResizer";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { CANCELLED_MESSAGE, dedupeToolPermission, type TimelineItem } from "../lib/timeline";
 import { resumablePermissionIds } from "../lib/plans";
@@ -707,6 +708,7 @@ export function Timeline({
         aria-label="Timeline sesi"
       >
         <div class="jk-col">
+          <ChatColumnResizer />
           {items.length === 0 && <p class="jk-empty-line">Belum ada aktivitas.</p>}
 
           {foldWork(groupSteps(visibleItems), { live: running === true }).map((block) => {
