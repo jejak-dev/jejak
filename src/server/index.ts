@@ -95,6 +95,7 @@ import {
 } from "./claude-config/plugin-installer";
 import { sandboxRoutes } from "./routes/sandbox";
 import { infoRoutes } from "./routes/info";
+import { systemRoutes } from "./routes/system";
 import { networkRoutes } from "./routes/network";
 import { mcpServerRoutes, defaultMcpServerService } from "./routes/mcp-servers";
 import { memoryRoutes } from "./routes/memory";
@@ -1084,6 +1085,8 @@ export function createApp(options: CreateAppOptions = {}) {
   (app as unknown as Elysia).use(
     tunnelRoutes({ tunnel: options.tunnel, audit: options.audit }),
   );
+  // Statistik proses server (tab Kinerja) juga di luar rantai.
+  (app as unknown as Elysia).use(systemRoutes());
   // Rute env perintah dipasang di luar rantai demi alasan yang sama.
   (app as unknown as Elysia).use(
     commandEnvRoutes({
