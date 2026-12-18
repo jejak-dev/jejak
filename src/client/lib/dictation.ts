@@ -88,7 +88,7 @@ export function defaultLang(navLang: string | undefined): string {
 }
 
 /** Gabung dua potong teks dengan satu spasi pemisah yang wajar. */
-function joinText(left: string, right: string): string {
+export function joinText(left: string, right: string): string {
   if (left === "") return right;
   if (right === "") return left;
   if (/\s$/.test(left) || /^\s/.test(right)) return left + right;
@@ -158,8 +158,11 @@ export function describeError(code: string): string | undefined {
 export interface DictationHandlers {
   /** Teks final terkumpul dan teks sementara terakhir. */
   onResult: (final: string, interim: string) => void;
-  /** Kode galat dari peramban. */
-  onError: (code: string) => void;
+  /**
+   * Kode galat dari sumber dikte. Sumber native juga mengirim `message`
+   * yang sudah siap ditampilkan.
+   */
+  onError: (code: string, message?: string) => void;
   /** Pengenalan suara berakhir: selesai, dihentikan, atau gagal. */
   onEnd: () => void;
 }

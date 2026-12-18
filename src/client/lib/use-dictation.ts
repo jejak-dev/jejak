@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { desktopBridge } from "./desktop";
 import {
   CONSENT_KEY,
   DICTATION_LANG_OPTIONS,
@@ -9,8 +10,15 @@ import {
   getRecognitionCtor,
   mergeTranscript,
   type DictationController,
+  type DictationHandlers,
   type RecognitionHost,
 } from "./dictation";
+import {
+  chooseDictationSource,
+  createNativeDictation,
+  type DictationEventTarget,
+  type DictationSource,
+} from "./dictation-native";
 
 /** Lama pesan galat tetap tampil sebelum menghilang sendiri. */
 const NOTE_TIMEOUT_MS = 6000;
@@ -25,8 +33,10 @@ export interface UseDictationOptions {
 }
 
 export interface DictationState {
-  /** Peramban mendukung pengenalan suara. */
+  /** Dikte bisa dipakai (sumber native atau Web Speech tersedia). */
   supported: boolean;
+  /** Sumber dikte terpilih; `null` bila tidak ada atau masih diperiksa. */
+  source: DictationSource | null;
   /** Sedang merekam. */
   active: boolean;
   /** Kartu persetujuan sedang diminta. */
@@ -60,6 +70,21 @@ function host(): RecognitionHost | undefined {
 
 function detectSupport(): boolean {
   return getRecognitionCtor(host()) !== undefined;
+}
+
+/**
+ * Sumber awal sebelum pemeriksaan jembatan selesai. Di dalam cangkang
+ * desktop tombol menunggu jawaban `dikte_status` dulu supaya dikte tak
+ * sempat berjalan lewat Web Speech (audio ke server vendor).
+ */
+function initialSource(): DictationSource | null {
+  if (desktopBridge() !== undefined) return null;
+  return detectSupport() ? "web" : null;
+}
+
+function eventTarget(): DictationEventTarget | undefined {
+  if (typeof window === "undefined") return undefined;
+  return window;
 }
 
 function secureContext(): boolean {
@@ -134,7 +159,8 @@ export function useDictation({
   setDraft,
   disabled = false,
 }: UseDictationOptions): DictationState {
-  const [supported] = useState(detectSupport);
+  const [source, setSource] = useState<DictationSource | null>(initialSource);
+  const supported = source !== null;
   const [active, setActive] = useState(false);
   const [askingConsent, setAskingConsent] = useState(false);
   const [consented, setConsented] = useState(readConsent);
@@ -201,23 +227,31 @@ export function useDictation({
   const start = useCallback(
     (caret?: number): void => {
       const ctor = getRecognitionCtor(host());
-      if (ctor === undefined) return;
+      const bridge = desktopBridge();
+      const target = eventTarget();
+      const makeController =
+        source === "native" && bridge !== undefined && target !== undefined
+          ? (handlers: DictationHandlers) =>
+              createNativeDictation({ bridge, target, lang: langRef.current, ...handlers })
+          : ctor !== undefined
+            ? (handlers: DictationHandlers) =>
+                createDictation({ ctor, lang: langRef.current, ...handlers })
+            : undefined;
+      if (makeController === undefined) return;
       showNote(undefined);
       const current = draftRef.current;
       baseRef.current = current;
       caretRef.current =
         caret === undefined ? current.length : Math.max(0, Math.min(caret, current.length));
       shownRef.current = current;
-      const controller = createDictation({
-        ctor,
-        lang: langRef.current,
-        onResult: (final, interim) => {
+      const controller = makeController({
+        onResult: (final: string, interim: string) => {
           const merged = mergeTranscript(baseRef.current, caretRef.current, final, interim);
           shownRef.current = merged.text;
           setDraft(merged.text);
         },
-        onError: (code) => {
-          showNote(describeError(code));
+        onError: (code: string, message?: string) => {
+          showNote(message ?? describeError(code));
         },
         onEnd: () => {
           finish();
@@ -227,7 +261,7 @@ export function useDictation({
       controller.start();
       setActive(true);
     },
-    [finish, showNote],
+    [finish, showNote, source],
   );
 
   const toggle = useCallback(
@@ -237,7 +271,7 @@ export function useDictation({
         stop();
         return;
       }
-      if (!secureContext()) {
+      if (source === "web" && !secureContext()) {
         showNote("Dikte butuh HTTPS atau localhost.");
         return;
       }
@@ -248,7 +282,7 @@ export function useDictation({
       }
       start(caret);
     },
-    [consented, showNote, start, stop, supported],
+    [consented, showNote, source, start, stop, supported],
   );
 
   const acceptConsent = useCallback((): void => {
@@ -321,6 +355,22 @@ export function useDictation({
     };
   }, []);
 
+  // Di cangkang desktop: pakai pengenal bawaan macOS bila `dikte_status`
+  // menjawab tersedia, selain itu Web Speech.
+  useEffect(() => {
+    const bridge = desktopBridge();
+    if (bridge === undefined) return;
+    let cancelled = false;
+    void chooseDictationSource({ bridge, recognitionHost: host(), lang: langRef.current }).then(
+      (chosen) => {
+        if (!cancelled && mountedRef.current) setSource(chosen);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Komponen dilepas: pengenal dibatalkan supaya mikrofon bebas.
   useEffect(() => {
     mountedRef.current = true;
@@ -337,6 +387,7 @@ export function useDictation({
 
   return {
     supported,
+    source,
     active,
     askingConsent,
     consented,

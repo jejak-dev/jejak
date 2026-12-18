@@ -12,6 +12,10 @@ const CONSENT_TEXT =
   "Dikte memakai pengenal suara peramban Anda. Di Chrome dan Safari audio dikirim ke " +
   "server Google/Apple. Jejak sendiri tidak menyimpan audio.";
 
+const NATIVE_CONSENT_TEXT =
+  "Dikte memakai pengenal suara bawaan macOS. Audio diproses di Mac ini dan tidak " +
+  "dikirim ke server mana pun. Jejak sendiri tidak menyimpan audio.";
+
 /** Posisi kursor di kolom pesan; `undefined` bila kolom tidak ditemukan. */
 function caretAt(element: Element | null): number | undefined {
   const form = element?.closest("form");
@@ -40,7 +44,9 @@ export function DictationButton({ dict }: DictationButtonProps) {
         <div class="jk-dictation-pop">
           {dict.askingConsent && !dict.consented && (
             <div class="jk-dictation-consent" role="note">
-              <p class="jk-dictation-text">{CONSENT_TEXT}</p>
+              <p class="jk-dictation-text">
+                {dict.source === "native" ? NATIVE_CONSENT_TEXT : CONSENT_TEXT}
+              </p>
               <div class="jk-dictation-actions">
                 <button
                   type="button"

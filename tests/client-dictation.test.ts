@@ -115,6 +115,7 @@ function teksVNode(node: ComponentChild): string {
 function statusPalsu(ubah: Partial<DictationState> = {}): DictationState {
   return {
     supported: true,
+    source: "web",
     active: false,
     askingConsent: false,
     consented: false,
@@ -405,6 +406,18 @@ describe("DictationButton", () => {
     const label = tombol.map((n) => teksVNode(n.props.children as ComponentChild));
     expect(label).toContain("Mengerti, aktifkan");
     expect(label).toContain("Batal");
+  });
+
+  test("kartu persetujuan sumber native menyebut audio diproses di Mac", () => {
+    const vnode = DictationButton({
+      dict: statusPalsu({ source: "native", askingConsent: true, consented: false }),
+    }) as VNode;
+    const kartu = cariVNode(vnode, (n) => propVNode(n)["class"] === "jk-dictation-consent");
+    expect(kartu).toHaveLength(1);
+    const teks = teksVNode(kartu[0]?.props.children as ComponentChild);
+    expect(teks).toContain("pengenal suara bawaan macOS");
+    expect(teks).toContain("Audio diproses di Mac ini dan tidak dikirim");
+    expect(teks).not.toContain("Google");
   });
 
   test("kartu persetujuan tidak muncul bila sudah disetujui", () => {
