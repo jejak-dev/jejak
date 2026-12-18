@@ -94,6 +94,30 @@ function goalMarker(objective: string): "progress" | "done" | "blocked" | undefi
   return undefined;
 }
 
+/** Jawaban tiruan narator dari ringkasan konteks yang dikirim server. */
+function buildMockNaratorReply(prompt: string): string {
+  const entries: Array<{ title: string; location: string; status: string }> = [];
+  const lineRe = /^\d+\.\s+"([^"]+)"\s+\|\s+([^|]+?)\s+\|\s+status:\s+([^|\n]+?)(?:\s+\||$)/gm;
+  let match = lineRe.exec(prompt);
+  while (match !== null) {
+    entries.push({
+      title: match[1]!.trim(),
+      location: match[2]!.trim(),
+      status: match[3]!.trim(),
+    });
+    match = lineRe.exec(prompt);
+  }
+  if (entries.length === 0) {
+    return "Saat ini belum ada sesi Jejak yang aktif di ringkasan.";
+  }
+  const first = entries[0]!;
+  if (entries.length === 1) {
+    return `Saat ini ada satu sesi, yaitu ${first.title} di ${first.location} dengan status ${first.status}.`;
+  }
+  const second = entries[1]!;
+  return `Saat ini ada ${entries.length} sesi. Yang terbaru adalah ${first.title} di ${first.location} dengan status ${first.status}, lalu ${second.title} dengan status ${second.status}.`;
+}
+
 export function createMockRunner(options: MockRunnerOptions = {}): AgentRunner {
   const delayMs = options.delayMs ?? 0;
   const provided = options.script;
@@ -117,6 +141,29 @@ export function createMockRunner(options: MockRunnerOptions = {}): AgentRunner {
   return {
     async *run(input) {
       const signal = input.signal;
+      // Mode narator (tanpa tool + systemPrompt kustom): baca ringkasan konteks
+      // dari prompt dan alirkan jawaban lisan tiruan agar mode MOCK bisa diuji nyata.
+      if (provided === undefined && input.noTools === true && input.systemPrompt !== undefined) {
+        const reply = buildMockNaratorReply(input.prompt);
+        const step = 18;
+        for (let at = 0; at < reply.length; at += step) {
+          if (signal?.aborted) {
+            yield { type: "error", message: "dibatalkan" };
+            yield { type: "result", ok: false, error: "dibatalkan" };
+            return;
+          }
+          yield { type: "text_delta", text: reply.slice(at, at + step) };
+          if (delayMs > 0) await wait(delayMs, signal);
+        }
+        if (signal?.aborted) {
+          yield { type: "error", message: "dibatalkan" };
+          yield { type: "result", ok: false, error: "dibatalkan" };
+          return;
+        }
+        yield { type: "text", text: reply };
+        yield withAnchor({ type: "result", ok: true });
+        return;
+      }
       if (input.prompt.trim() === "/compact") {
         yield { type: "text", text: "Percakapan dipadatkan." };
         yield withAnchor({ type: "result", ok: true, contextTokens: 4_200, contextWindow: 200_000 });

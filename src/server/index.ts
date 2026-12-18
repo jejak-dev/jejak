@@ -81,6 +81,8 @@ import { fileRoutes } from "./routes/files";
 import { fsRoutes } from "./routes/fs";
 import { goalRoutes } from "./routes/goal";
 import { reportRoutes } from "./routes/report";
+import { naratorRoutes } from "./routes/narator";
+import { NaratorService } from "./narator/service";
 import { gitRoutes } from "./routes/git";
 import { worktreeRoutes } from "./routes/worktree";
 import { secretAllowRoutes } from "./routes/secret-allow";
@@ -1119,6 +1121,17 @@ export function createApp(options: CreateAppOptions = {}) {
       ...(options.usageLedger === undefined ? {} : { ledger: options.usageLedger }),
     }),
   );
+  // Rute narator dipasang di luar rantai karena batas kedalaman tipe Elysia.
+  const naratorService = new NaratorService({
+    runner: agentRunner,
+    manager,
+    resolveProvider: async (selection) =>
+      detectWindow(resolveRegistryProvider(await loadRegistry(path, env), selection)),
+    cwd: jejakHome(env),
+    heldPrompts,
+    ...(questionService === undefined ? {} : { questions: questionService }),
+  });
+  (app as unknown as Elysia).use(naratorRoutes({ service: naratorService }));
   const result = app.use(clientRoutes(options.client));
   if (memoryBridge !== undefined) {
     // Seam untuk tes dan integrasi in-process: membuka sesi memory tanpa HTTP.

@@ -165,6 +165,11 @@ export interface RunInput {
   resumeAt?: string;
   /** Tanpa tool sama sekali (tool bawaan, MCP memory, dan MCP eksternal). */
   noTools?: boolean;
+  /**
+   * System prompt kustom pengganti preset `claude_code` bawaan (mis. narator).
+   * Tanpa field ini runner tetap memakai preset bawaan seperti biasa.
+   */
+  systemPrompt?: string;
   memory?: RunMemory;
   workspace?: RunWorkspace;
   /** Server MCP eksternal (nilai penuh); tidak pernah dikirim ke klien. */

@@ -712,6 +712,7 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
         append = `${append}\n\n${agentsNote}`;
       }
 
+      const customSystemPrompt = input.systemPrompt;
       const sdkOptions: Record<string, unknown> = {
         cwd: input.cwd,
         env: withMaxRetries(
@@ -721,16 +722,21 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
         permissionMode: input.permissionMode ?? "default",
         abortController,
         includePartialMessages: true,
-        settingSources: ["project"],
-        systemPrompt: {
-          type: "preset",
-          preset: "claude_code",
-          append,
-        },
+        settingSources: customSystemPrompt === undefined ? ["project"] : [],
+        systemPrompt:
+          customSystemPrompt === undefined
+            ? {
+                type: "preset",
+                preset: "claude_code",
+                append,
+              }
+            : customSystemPrompt,
       };
 
       // Saran prompt berikutnya: dikirim SDK setelah pesan `result`.
-      const wantSuggestions = promptSuggestionsEnabled(baseEnv);
+      // Tidak dipakai saat memakai system prompt kustom (narator) atau tanpa tool.
+      const wantSuggestions =
+        customSystemPrompt === undefined && !noTools && promptSuggestionsEnabled(baseEnv);
       if (wantSuggestions) {
         sdkOptions.promptSuggestions = true;
       }

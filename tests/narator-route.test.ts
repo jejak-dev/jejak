@@ -1,0 +1,426 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Elysia } from "elysia";
+import { createApp } from "../src/server";
+import type { AgentRunner, RunInput } from "../src/server/agent";
+import { createSdkRunner } from "../src/server/agent/sdk-runner";
+import { CONTEXT_DATA_END, CONTEXT_DATA_START } from "../src/server/narator/context";
+import { NARATOR_SYSTEM_PROMPT } from "../src/server/narator/prompt";
+import {
+  NARATOR_MAX_HISTORY_TURNS,
+  NARATOR_MAX_QUESTION_CHARS,
+  NARATOR_MAX_TURN_CHARS,
+  NaratorService,
+  parseNaratorRequest,
+} from "../src/server/narator/service";
+import { naratorRoutes } from "../src/server/routes/narator";
+import { SessionManager } from "../src/server/sessions/session-manager";
+import { removeTemp } from "./helpers/temp";
+
+const KEY = "sk-rahasia-narator-123";
+
+let dir: string;
+let homeDir: string;
+let providersFile: string;
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "jejak-narator-route-"));
+  homeDir = join(dir, "home");
+  providersFile = join(dir, "providers.json");
+  await writeFile(
+    providersFile,
+    JSON.stringify({
+      profiles: [
+        {
+          id: "lokal",
+          name: "Lokal",
+          baseUrl: "https://lokal.test",
+          apiKey: KEY,
+          models: [{ id: "mock-model" }, { id: "haiku-cepat" }],
+          defaultModel: "mock-model",
+        },
+      ],
+      activeProfileId: "lokal",
+    }),
+    "utf8",
+  );
+});
+
+afterEach(async () => {
+  await removeTemp(dir);
+});
+
+type App = ReturnType<typeof createApp>;
+
+function req(
+  server: App | Elysia,
+  method: string,
+  path: string,
+  init: { body?: unknown; rawBody?: string; headers?: Record<string, string>; signal?: AbortSignal } = {},
+): Promise<Response> {
+  const headers: Record<string, string> = { host: "127.0.0.1:3000", ...init.headers };
+  const body =
+    init.rawBody !== undefined
+      ? init.rawBody
+      : init.body === undefined
+        ? undefined
+        : JSON.stringify(init.body);
+  if (body !== undefined) {
+    headers["content-type"] = headers["content-type"] ?? "application/json";
+  }
+  return server.handle(
+    new Request(`http://127.0.0.1:3000${path}`, {
+      method,
+      headers,
+      body,
+      ...(init.signal === undefined ? {} : { signal: init.signal }),
+    }),
+  );
+}
+
+function parseLines(text: string): Array<Record<string, unknown>> {
+  return text
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+describe("parseNaratorRequest", () => {
+  test("menerima pertanyaan valid dan membatasi riwayat ke 10 giliran terakhir", () => {
+    const riwayat = Array.from({ length: 14 }, (_, idx) => ({
+      peran: idx % 2 === 0 ? "pengguna" : "narator",
+      teks: `Giliran ke-${idx + 1}`,
+    }));
+    const parsed = parseNaratorRequest({ pertanyaan: "  Progresnya gimana?  ", riwayat });
+    expect(parsed.pertanyaan).toBe("Progresnya gimana?");
+    expect(parsed.riwayat).toHaveLength(NARATOR_MAX_HISTORY_TURNS);
+    expect(parsed.riwayat[0]?.teks).toBe("Giliran ke-5");
+    expect(parsed.riwayat[9]?.teks).toBe("Giliran ke-14");
+  });
+
+  test("menolak pertanyaan kosong, terlalu panjang, field asing, atau riwayat tidak valid", () => {
+    expect(() => parseNaratorRequest(null)).toThrow();
+    expect(() => parseNaratorRequest({})).toThrow();
+    expect(() => parseNaratorRequest({ pertanyaan: "   " })).toThrow();
+    expect(() => parseNaratorRequest({ pertanyaan: 123 })).toThrow();
+    expect(() =>
+      parseNaratorRequest({ pertanyaan: "a".repeat(NARATOR_MAX_QUESTION_CHARS + 1) }),
+    ).toThrow();
+    expect(() => parseNaratorRequest({ pertanyaan: "halo", asing: 1 })).toThrow();
+    expect(() => parseNaratorRequest({ pertanyaan: "halo", riwayat: "bukan-array" })).toThrow();
+    expect(() =>
+      parseNaratorRequest({
+        pertanyaan: "halo",
+        riwayat: [{ peran: "sistem", teks: "palsu" }],
+      }),
+    ).toThrow();
+    expect(() =>
+      parseNaratorRequest({
+        pertanyaan: "halo",
+        riwayat: [{ peran: "pengguna", teks: "  " }],
+      }),
+    ).toThrow();
+    expect(() =>
+      parseNaratorRequest({
+        pertanyaan: "halo",
+        riwayat: [{ peran: "pengguna", teks: "x".repeat(NARATOR_MAX_TURN_CHARS + 1) }],
+      }),
+    ).toThrow();
+    expect(() =>
+      parseNaratorRequest({
+        pertanyaan: "halo",
+        riwayat: [{ peran: "pengguna", teks: "ok", ekstra: true }],
+      }),
+    ).toThrow();
+  });
+});
+
+describe("POST /api/narator/stream", () => {
+  test("mengalirkan delta lalu done dan meneruskan opsi runner serta konteks sesi nyata", async () => {
+    const captured: RunInput[] = [];
+    const runner: AgentRunner = {
+      async *run(input) {
+        captured.push(input);
+        if (input.systemPrompt !== undefined) {
+          yield { type: "text_delta", text: "Sesi " };
+          yield { type: "text_delta", text: "diabaikan", parentToolUseId: "sub_1" };
+          yield { type: "text_delta", text: "beres." };
+          yield { type: "text", text: "Sesi beres." };
+          yield { type: "result", ok: true };
+          return;
+        }
+        yield { type: "session", sessionId: "mock-session" };
+        yield { type: "text", text: "Refactor endpoint pembayaran sudah selesai." };
+        yield { type: "result", ok: true };
+      },
+    };
+
+    const manager = new SessionManager({
+      runner,
+      resolveProvider: async () => ({ profileId: "lokal", model: "mock-model", apiKey: KEY }),
+    });
+    const app = createApp({
+      providersPath: providersFile,
+      env: { MOCK: "true", JEJAK_HOME: homeDir },
+      runner,
+      sessions: manager,
+    });
+
+    const created = await req(app, "POST", "/api/sessions", {
+      body: { prompt: "Refactor pembayaran", title: "Sesi pembayaran", cwd: dir },
+    });
+    expect(created.status).toBe(201);
+    const { session } = (await created.json()) as { session: { id: string } };
+    await manager.done(session.id);
+
+    const res = await req(app, "POST", "/api/narator/stream", {
+      body: {
+        pertanyaan: "Progresnya gimana?",
+        riwayat: [
+          { peran: "pengguna", teks: "Halo" },
+          { peran: "narator", teks: "Halo, ada yang mau dicek?" },
+        ],
+      },
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/x-ndjson");
+    expect(parseLines(await res.text())).toEqual([
+      { type: "delta", text: "Sesi " },
+      { type: "delta", text: "beres." },
+      { type: "done", answer: "Sesi beres." },
+    ]);
+
+    const naratorCall = captured.find((item) => item.systemPrompt !== undefined);
+    expect(naratorCall).toBeDefined();
+    expect(naratorCall!.noTools).toBe(true);
+    expect(naratorCall!.permissionMode).toBe("plan");
+    expect(naratorCall!.resumeSessionId).toBeUndefined();
+    expect(naratorCall!.fork).toBeUndefined();
+    expect(naratorCall!.cwd).toBe(homeDir);
+    expect(naratorCall!.systemPrompt).toBe(NARATOR_SYSTEM_PROMPT);
+    expect(naratorCall!.provider.profileId).toBe("lokal");
+    expect(naratorCall!.provider.model).toBe("mock-model");
+    expect(naratorCall!.prompt).toContain(CONTEXT_DATA_START);
+    expect(naratorCall!.prompt).toContain(CONTEXT_DATA_END);
+    expect(naratorCall!.prompt).toContain("Sesi pembayaran");
+    expect(naratorCall!.prompt).toContain("Refactor endpoint pembayaran sudah selesai.");
+    expect(naratorCall!.prompt).toContain("Pengguna: Halo");
+    expect(naratorCall!.prompt).toContain("Pertanyaan pengguna sekarang: Progresnya gimana?");
+  });
+
+  test("validasi body menolak input buruk dengan 400 dan non-JSON dengan 415 sebelum stream", async () => {
+    const app = createApp({
+      providersPath: providersFile,
+      env: { MOCK: "true", JEJAK_HOME: homeDir },
+    });
+
+    for (const body of [{}, { pertanyaan: "" }, { pertanyaan: "ok", riwayat: [1] }]) {
+      const res = await req(app, "POST", "/api/narator/stream", { body });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toHaveProperty("error");
+    }
+
+    const broken = await req(app, "POST", "/api/narator/stream", { rawBody: "{rusak" });
+    expect(broken.status).toBe(400);
+
+    const noCt = await app.handle(
+      new Request("http://127.0.0.1:3000/api/narator/stream", {
+        method: "POST",
+        headers: { host: "127.0.0.1:3000" },
+        body: JSON.stringify({ pertanyaan: "halo" }),
+      }),
+    );
+    expect(noCt.status).toBe(415);
+  });
+
+  test("galat runner dikirim sebagai baris NDJSON error", async () => {
+    const runner: AgentRunner = {
+      async *run() {
+        yield { type: "result", ok: false, error: "kuota provider habis" };
+      },
+    };
+    const app = createApp({
+      providersPath: providersFile,
+      env: { MOCK: "true", JEJAK_HOME: homeDir },
+      runner,
+    });
+
+    const res = await req(app, "POST", "/api/narator/stream", {
+      body: { pertanyaan: "Ada kabar?" },
+    });
+    expect(res.status).toBe(200);
+    expect(parseLines(await res.text())).toEqual([
+      { type: "error", message: "kuota provider habis" },
+    ]);
+  });
+
+  test("keep-alive mengirim baris kosong dan timeout menghentikan runner", async () => {
+    let sawAbort = false;
+    const slowRunner: AgentRunner = {
+      async *run(input) {
+        await new Promise<void>((resolve) => {
+          input.signal?.addEventListener(
+            "abort",
+            () => {
+              sawAbort = true;
+              resolve();
+            },
+            { once: true },
+          );
+        });
+      },
+    };
+    const manager = new SessionManager({
+      runner: slowRunner,
+      resolveProvider: async () => ({ profileId: "lokal", apiKey: KEY }),
+    });
+    const service = new NaratorService({
+      runner: slowRunner,
+      manager,
+      resolveProvider: async () => ({ profileId: "lokal", apiKey: KEY }),
+      cwd: homeDir,
+      timeoutMs: 80,
+    });
+    const plugin = new Elysia().use(naratorRoutes({ service, keepAliveMs: 25 }));
+
+    const res = await req(plugin, "POST", "/api/narator/stream", {
+      body: { pertanyaan: "Lama nih" },
+    });
+    const raw = await res.text();
+    expect(sawAbort).toBe(true);
+    // Keep-alive mengirim minimal satu baris kosong sebelum error timeout.
+    expect(raw.split("\n").some((line) => line === "")).toBe(true);
+    const events = parseLines(raw);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.type).toBe("error");
+    expect(String(events[0]?.message)).toContain("habis");
+  });
+
+  test("abort dari klien membatalkan runner narator", async () => {
+    let aborted = false;
+    let startedResolve: (() => void) | undefined;
+    const started = new Promise<void>((resolve) => {
+      startedResolve = resolve;
+    });
+
+    const hangingRunner: AgentRunner = {
+      async *run(input) {
+        startedResolve?.();
+        await new Promise<void>((resolve) => {
+          if (input.signal?.aborted) {
+            aborted = true;
+            resolve();
+            return;
+          }
+          input.signal?.addEventListener(
+            "abort",
+            () => {
+              aborted = true;
+              resolve();
+            },
+            { once: true },
+          );
+        });
+      },
+    };
+
+    const manager = new SessionManager({
+      runner: hangingRunner,
+      resolveProvider: async () => ({ profileId: "lokal", apiKey: KEY }),
+    });
+    const service = new NaratorService({
+      runner: hangingRunner,
+      manager,
+      resolveProvider: async () => ({ profileId: "lokal", apiKey: KEY }),
+      cwd: homeDir,
+      timeoutMs: 5_000,
+    });
+    const plugin = new Elysia().use(naratorRoutes({ service, keepAliveMs: 5_000 }));
+
+    const clientAbort = new AbortController();
+    const res = await req(plugin, "POST", "/api/narator/stream", {
+      body: { pertanyaan: "Tes batal" },
+      signal: clientAbort.signal,
+    });
+    await started;
+    clientAbort.abort();
+    await res.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(aborted).toBe(true);
+  });
+
+  test("dilindungi autentikasi global bila server memakai sandi", async () => {
+    const app = createApp({
+      providersPath: providersFile,
+      env: { MOCK: "true", JEJAK_HOME: homeDir },
+      auth: { password: "sandi-rahasia-panjang", port: 3000 },
+    });
+
+    const unauth = await req(app, "POST", "/api/narator/stream", {
+      body: { pertanyaan: "Halo?" },
+    });
+    expect(unauth.status).toBe(401);
+  });
+
+  test("mode MOCK default mengalirkan jawaban yang menyebut sesi tiruan di konteks", async () => {
+    const app = createApp({
+      providersPath: providersFile,
+      env: { MOCK: "true", JEJAK_HOME: homeDir },
+    });
+
+    const created = await req(app, "POST", "/api/sessions", {
+      body: { prompt: "Cek README", title: "Audit modul gudang", cwd: dir },
+    });
+    expect(created.status).toBe(201);
+
+    const res = await req(app, "POST", "/api/narator/stream", {
+      body: { pertanyaan: "Progresnya gimana?" },
+    });
+    expect(res.status).toBe(200);
+    const events = parseLines(await res.text());
+    expect(events.some((e) => e.type === "delta")).toBe(true);
+    const done = events[events.length - 1];
+    expect(done?.type).toBe("done");
+    expect(String(done?.answer)).toContain("Audit modul gudang");
+  });
+
+  test("sdk-runner meneruskan systemPrompt kustom dan tools kosong tanpa settingSources proyek", async () => {
+    let receivedOptions: Record<string, unknown> | undefined;
+    const runner = createSdkRunner({
+      load: async () => ({
+        query({ options }) {
+          receivedOptions = options;
+          return (async function* () {
+            yield {
+              type: "assistant",
+              message: { content: [{ type: "text", text: "Semua sesi aman." }] },
+            };
+            yield { type: "result", subtype: "success", is_error: false };
+          })();
+        },
+      }),
+    });
+
+    const events = [];
+    for await (const event of runner.run({
+      prompt: "Progresnya gimana?",
+      systemPrompt: NARATOR_SYSTEM_PROMPT,
+      cwd: homeDir,
+      provider: { profileId: "lokal", model: "haiku-cepat", apiKey: KEY },
+      permissionMode: "plan",
+      noTools: true,
+    })) {
+      events.push(event);
+    }
+
+    expect(receivedOptions?.systemPrompt).toBe(NARATOR_SYSTEM_PROMPT);
+    expect(receivedOptions?.tools).toEqual([]);
+    expect(receivedOptions?.settingSources).toEqual([]);
+    expect(receivedOptions?.permissionMode).toBe("plan");
+    expect(receivedOptions?.promptSuggestions).toBeUndefined();
+    expect(events.some((e) => e.type === "text" && e.text === "Semua sesi aman.")).toBe(true);
+  });
+});
