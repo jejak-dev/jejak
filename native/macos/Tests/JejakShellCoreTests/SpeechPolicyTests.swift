@@ -221,6 +221,20 @@ struct SpeechPolicyTests {
     expect(VoicePicker.best(for: "en-AU", among: suara)?.name == "Zoe")
     // Bahasa tak terpasang.
     expect(VoicePicker.best(for: "ja-JP", among: suara) == nil)
+    // Daftar per bahasa: kualitas tertinggi dulu, bahasa lain disaring.
+    let daftarEn = VoicePicker.forLanguage("en-US", among: suara).map(\.name)
+    expect(daftarEn == ["Zoe", "Daniel", "Samantha"])
+    expect(VoicePicker.forLanguage("id", among: suara).map(\.name) == ["Damayanti (Enhanced)", "Damayanti"])
+    expect(VoicePicker.forLanguage("ja-JP", among: suara).isEmpty)
+    // Pilihan pengguna yang terpasang dipakai walau ada yang lebih baik.
+    expect(VoicePicker.choose(preferred: "com.apple.voice.compact.id-ID.Damayanti", for: "id-ID", among: suara)?.name == "Damayanti")
+    // Pilihan yang sudah tak terpasang atau kosong jatuh ke suara terbaik.
+    expect(VoicePicker.choose(preferred: "com.apple.voice.premium.id-ID.Hilang", for: "id-ID", among: suara)?.name == "Damayanti (Enhanced)")
+    expect(VoicePicker.choose(preferred: "", for: "id-ID", among: suara)?.name == "Damayanti (Enhanced)")
+    expect(VoicePicker.choose(preferred: nil, for: "id-ID", among: suara)?.name == "Damayanti (Enhanced)")
+    expect(VoicePicker.qualityName(3) == "premium")
+    expect(VoicePicker.qualityName(2) == "enhanced")
+    expect(VoicePicker.qualityName(1) == "default")
     // Format garis bawah juga dikenali.
     let garis = [VoiceCandidate(identifier: "x", name: "X", language: "id_ID", quality: 1)]
     expect(VoicePicker.best(for: "id-ID", among: garis)?.name == "X")

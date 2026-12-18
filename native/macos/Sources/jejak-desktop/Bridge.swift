@@ -95,7 +95,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     case "bacakan_status":
       return bacakan.status(lang: args?["lang"] as? String)
     case "bacakan":
-      return try bacakan.bacakan(teks: args?["teks"] as? String, lang: args?["lang"] as? String)
+      return try bacakan.bacakan(
+        teks: args?["teks"] as? String, lang: args?["lang"] as? String, suara: args?["suara"] as? String)
+    case "bacakan_suara":
+      return bacakan.daftarSuara(lang: args?["lang"] as? String)
     case "bacakan_berhenti":
       bacakan.berhenti()
       return NSNull()

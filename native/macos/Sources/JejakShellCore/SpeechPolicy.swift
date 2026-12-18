@@ -286,4 +286,39 @@ public enum VoicePicker {
         return a.0.identifier > b.0.identifier
       }?.0
   }
+
+  /// Suara terpasang untuk bahasa `lang` (bahasa sama, wilayah apa pun),
+  /// kualitas tertinggi lebih dulu, lalu nama dan identifier agar urutan stabil.
+  public static func forLanguage(_ lang: String, among voices: [VoiceCandidate]) -> [VoiceCandidate] {
+    let locale = SpeechPolicy.localeIdentifier(for: lang).lowercased()
+    let bahasa = locale.split(separator: "-").first.map(String.init) ?? locale
+    return voices
+      .filter {
+        let l = $0.language.replacingOccurrences(of: "_", with: "-").lowercased()
+        return l == bahasa || l.hasPrefix(bahasa + "-")
+      }
+      .sorted { a, b in
+        if a.quality != b.quality { return a.quality > b.quality }
+        if a.name != b.name { return a.name < b.name }
+        return a.identifier < b.identifier
+      }
+  }
+
+  /// Suara pilihan pengguna bila masih terpasang; selain itu suara terbaik
+  /// untuk `lang` (pilihan yang sudah dihapus dari Mac tak membuat Bacakan gagal).
+  public static func choose(preferred: String?, for lang: String, among voices: [VoiceCandidate]) -> VoiceCandidate? {
+    if let id = preferred, !id.isEmpty, let v = voices.first(where: { $0.identifier == id }) {
+      return v
+    }
+    return best(for: lang, among: voices)
+  }
+
+  /// Nama kualitas untuk halaman: 3 premium, 2 enhanced, lainnya default.
+  public static func qualityName(_ q: Int) -> String {
+    switch q {
+    case 3: return "premium"
+    case 2: return "enhanced"
+    default: return "default"
+    }
+  }
 }

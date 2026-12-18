@@ -3,7 +3,7 @@ import AVFoundation
 import JejakShellCore
 #endif
 
-/// Bacakan native untuk perintah jembatan `bacakan_status`, `bacakan`, dan
+/// Bacakan native untuk perintah jembatan `bacakan_status`, `bacakan_suara`, `bacakan`, dan
 /// `bacakan_berhenti` memakai `AVSpeechSynthesizer`. Hanya satu ucapan pada
 /// satu waktu: ucapan baru menghentikan ucapan lama. Status dikirim ke halaman
 /// sebagai event `jejak-bacakan` `{ jenis: mulai|selesai|batal, id }`.
@@ -34,19 +34,29 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate {
     return [
       "tersedia": true,
       "suara": v?.name ?? NSNull(),
-      "kualitas": v.map { Self.namaKualitas($0.quality) } ?? NSNull(),
+      "kualitas": v.map { VoicePicker.qualityName($0.quality) } ?? NSNull(),
     ]
   }
 
+  /// Balasan `bacakan_suara`: suara terpasang untuk bahasa itu,
+  /// `[{ id, nama, bahasa, kualitas }]`, kualitas tertinggi lebih dulu.
+  func daftarSuara(lang: String?) -> [[String: Any]] {
+    VoicePicker.forLanguage(SpeechPolicy.localeIdentifier(for: lang), among: calonSuara()).map {
+      ["id": $0.identifier, "nama": $0.name, "bahasa": $0.language, "kualitas": VoicePicker.qualityName($0.quality)]
+    }
+  }
+
   /// Mengucapkan `teks`; ucapan yang sedang berjalan dihentikan lebih dulu
-  /// (halaman menerima `batal` untuknya). Balasan `{ id, suara }`.
-  func bacakan(teks: String?, lang: String?) throws -> [String: Any] {
+  /// (halaman menerima `batal` untuknya). `suara` adalah identifier pilihan
+  /// pengguna; bila kosong atau tak terpasang dipakai suara terbaik.
+  /// Balasan `{ id, suara }`.
+  func bacakan(teks: String?, lang: String?, suara: String? = nil) throws -> [String: Any] {
     let bersih = (teks ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     guard !bersih.isEmpty else { throw Galat(description: L("speak.empty", "Tidak ada teks untuk dibacakan.")) }
     hentikanSemua()
     let kode = SpeechPolicy.localeIdentifier(for: lang)
     let u = AVSpeechUtterance(string: bersih)
-    u.voice = suaraTerbaik(kode).flatMap { AVSpeechSynthesisVoice(identifier: $0.identifier) }
+    u.voice = VoicePicker.choose(preferred: suara, for: kode, among: calonSuara()).flatMap { AVSpeechSynthesisVoice(identifier: $0.identifier) }
       ?? AVSpeechSynthesisVoice(language: kode)
     let id = berikut
     berikut += 1
@@ -70,19 +80,14 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate {
     synth.stopSpeaking(at: .immediate)
   }
 
-  private func suaraTerbaik(_ kode: String) -> VoiceCandidate? {
-    let calon = AVSpeechSynthesisVoice.speechVoices().map {
+  private func calonSuara() -> [VoiceCandidate] {
+    AVSpeechSynthesisVoice.speechVoices().map {
       VoiceCandidate(identifier: $0.identifier, name: $0.name, language: $0.language, quality: $0.quality.rawValue)
     }
-    return VoicePicker.best(for: kode, among: calon)
   }
 
-  private static func namaKualitas(_ q: Int) -> String {
-    switch q {
-    case 3: return "premium"
-    case 2: return "enhanced"
-    default: return "default"
-    }
+  private func suaraTerbaik(_ kode: String) -> VoiceCandidate? {
+    VoicePicker.best(for: kode, among: calonSuara())
   }
 
   private func lapor(_ ev: SpeakEvent, _ kunci: ObjectIdentifier) {
