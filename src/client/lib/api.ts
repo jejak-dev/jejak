@@ -1212,6 +1212,8 @@ export interface ApiClient {
   listAudit(query?: AuditQueryInput): Promise<AuditListResult>;
   getAuditSummary(): Promise<AuditSummaryResult>;
   getUsage(days: 7 | 30 | 90): Promise<UsageResponse>;
+  /** Statistik proses server mentah (`GET /api/system/stats`); diurai `perf-stats`. */
+  getSystemStats(): Promise<unknown>;
   getSecretAllow(sessionId: string): Promise<SecretAllowState>;
   addSecretAllow(sessionId: string, path: string): Promise<SecretAllowAddResult>;
   removeSecretAllow(
@@ -4034,6 +4036,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         ["tz", String(tz)],
       ]);
       return usageResponseFrom(await request("GET", `/api/usage${search}`));
+    },
+
+    async getSystemStats() {
+      return request("GET", "/api/system/stats");
     },
 
     async getSecretAllow(sessionId) {
