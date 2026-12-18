@@ -178,6 +178,56 @@ export function canConsolidate(count: number): boolean {
   return count >= 2;
 }
 
+/** Kunci penyimpanan usulan gabung yang diabaikan: `{ [projectKey]: jumlah saat diabaikan }`. */
+export const CONSOLIDATE_DISMISSED_KEY = "jejak.memory.gabungDiabaikan";
+
+export type ConsolidateDismissed = Record<string, number>;
+
+/** Baca daftar usulan gabung yang diabaikan; isi rusak dianggap kosong. */
+export function readConsolidateDismissed(storage: Pick<Storage, "getItem"> | undefined): ConsolidateDismissed {
+  try {
+    const raw = storage?.getItem(CONSOLIDATE_DISMISSED_KEY);
+    if (typeof raw !== "string" || raw === "") return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+    const out: ConsolidateDismissed = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === "number" && Number.isFinite(value)) out[key] = value;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Catat bahwa usulan gabung proyek diabaikan pada jumlah ringkasan `count`. */
+export function dismissConsolidate(
+  storage: Pick<Storage, "getItem" | "setItem"> | undefined,
+  projectKey: string,
+  count: number,
+): ConsolidateDismissed {
+  const next = { ...readConsolidateDismissed(storage), [projectKey]: count };
+  try {
+    storage?.setItem(CONSOLIDATE_DISMISSED_KEY, JSON.stringify(next));
+  } catch {
+    // Penyimpanan tidak tersedia: abaikan hanya berlaku sampai halaman dimuat ulang.
+  }
+  return next;
+}
+
+/**
+ * Usulan gabung disembunyikan sampai ringkasan sesi proyek itu bertambah
+ * melewati jumlah saat diabaikan.
+ */
+export function isConsolidateDismissed(
+  dismissed: ConsolidateDismissed,
+  projectKey: string,
+  count: number,
+): boolean {
+  const at = dismissed[projectKey];
+  return at !== undefined && count <= at;
+}
+
 /** Saran halus saat ringkasan sesi menumpuk; `undefined` bila belum perlu. */
 export function consolidateHint(count: number): string | undefined {
   if (count < SESSION_SUMMARY_HINT_COUNT) return undefined;

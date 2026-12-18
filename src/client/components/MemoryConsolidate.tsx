@@ -26,6 +26,8 @@ export interface MemoryConsolidateProps {
   onCancel: () => void;
   /** Konfirmasi penggabungan untuk proyek yang diminta. */
   onConfirm: (projectKey: string) => void;
+  /** Sembunyikan usulan gabung proyek ini (muncul lagi bila ringkasan bertambah). */
+  onDismiss?: (projectKey: string, count: number) => void;
 }
 
 export interface MemoryConsolidateViewProps extends MemoryConsolidateProps {
@@ -60,6 +62,17 @@ export function MemoryConsolidateView(props: MemoryConsolidateViewProps) {
             >
               Gabungkan ringkasan sesi
             </button>
+            {props.onDismiss !== undefined && (
+              <button
+                type="button"
+                class="jk-button jk-button-secondary"
+                disabled={props.busy}
+                aria-label={`Abaikan usulan gabung untuk ${projectLabel(entry.projectKey)}`}
+                onClick={() => props.onDismiss?.(entry.projectKey, entry.count)}
+              >
+                Abaikan
+              </button>
+            )}
           </div>
         );
       })}

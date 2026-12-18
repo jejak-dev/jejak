@@ -9,13 +9,25 @@ import {
   type MemoryStatus,
 } from "../lib/api";
 import {
+  dismissConsolidate,
   filterByLayer,
   importSummary,
+  isConsolidateDismissed,
+  readConsolidateDismissed,
   sessionSummaryCounts,
   skippedReasonLabel,
+  type ConsolidateDismissed,
   type MemoryDraft,
   type MemoryLayerFilter,
 } from "../lib/memory";
+
+function safeLocalStorage(): Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
 import { MemoryForm } from "./MemoryForm";
 import { MemoryRow } from "./MemoryRow";
 import { MemoryConsolidate } from "./MemoryConsolidate";
@@ -268,18 +280,23 @@ export function MemoryPage({ api, projects, onChanged }: MemoryPageProps) {
 
   const visible = useMemo(() => filterByLayer(items, layerFilter), [items, layerFilter]);
 
+  const [consolidateDismissed, setConsolidateDismissed] = useState<ConsolidateDismissed>(() =>
+    readConsolidateDismissed(safeLocalStorage()),
+  );
+
   /** Proyek dengan ringkasan sesi yang bisa digabung; jumlah terbesar dulu. */
   const consolidateProjects = useMemo(
     () =>
       Object.entries(summaryCounts)
         .map(([projectKey, count]) => ({ projectKey, count }))
         .filter((entry) => entry.count >= 2)
+        .filter((entry) => !isConsolidateDismissed(consolidateDismissed, entry.projectKey, entry.count))
         .sort((left, right) =>
           right.count === left.count
             ? left.projectKey.localeCompare(right.projectKey)
             : right.count - left.count,
         ),
-    [summaryCounts],
+    [summaryCounts, consolidateDismissed],
   );
 
   const emptyMessage =
@@ -512,6 +529,9 @@ export function MemoryPage({ api, projects, onChanged }: MemoryPageProps) {
               setConsolidateError(undefined);
             }}
             onConfirm={(projectKey) => void submitConsolidate(projectKey)}
+            onDismiss={(projectKey, count) =>
+              setConsolidateDismissed(dismissConsolidate(safeLocalStorage(), projectKey, count))
+            }
           />
           {consolidateNote !== undefined && (
             <p class="jk-note" role="status">

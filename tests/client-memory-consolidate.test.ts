@@ -2,8 +2,12 @@ import { describe, expect, test } from "bun:test";
 import type { ComponentChild, VNode } from "preact";
 import { createApiClient, type MemoryItem } from "../src/client/lib/api";
 import {
+  CONSOLIDATE_DISMISSED_KEY,
   SESSION_SUMMARY_PREFIX,
   canConsolidate,
+  dismissConsolidate,
+  isConsolidateDismissed,
+  readConsolidateDismissed,
   consolidateHint,
   sessionSummaryCounts,
 } from "../src/client/lib/memory";
@@ -237,5 +241,51 @@ describe("panel penggabungan ringkasan sesi", () => {
   test("tanpa permintaan konfirmasi tak ada modal", () => {
     const node = render({ projects: [{ projectKey: "/p/a", count: 2 }] });
     expect(findNodes(node, (vnode) => propsOf(vnode)["role"] === "alertdialog")).toHaveLength(0);
+  });
+});
+
+describe("abaikan usulan gabung", () => {
+  class Mem {
+    data = new Map<string, string>();
+    getItem(key: string): string | null {
+      return this.data.get(key) ?? null;
+    }
+    setItem(key: string, value: string): void {
+      this.data.set(key, value);
+    }
+  }
+
+  test("disembunyikan sampai ringkasan bertambah", () => {
+    const storage = new Mem();
+    const dismissed = dismissConsolidate(storage, "/p/a", 2);
+    expect(isConsolidateDismissed(dismissed, "/p/a", 2)).toBe(true);
+    expect(isConsolidateDismissed(dismissed, "/p/a", 3)).toBe(false);
+    expect(isConsolidateDismissed(dismissed, "/p/b", 2)).toBe(false);
+    expect(readConsolidateDismissed(storage)).toEqual({ "/p/a": 2 });
+    expect(storage.getItem(CONSOLIDATE_DISMISSED_KEY)).toBe(JSON.stringify({ "/p/a": 2 }));
+  });
+
+  test("isi penyimpanan rusak dianggap kosong", () => {
+    expect(readConsolidateDismissed(undefined)).toEqual({});
+    expect(readConsolidateDismissed({ getItem: () => "{rusak" })).toEqual({});
+    expect(readConsolidateDismissed({ getItem: () => "[1]" })).toEqual({});
+    expect(readConsolidateDismissed({ getItem: () => JSON.stringify({ a: 2, b: "x" }) })).toEqual({ a: 2 });
+  });
+
+  test("tombol Abaikan memanggil onDismiss dengan proyek dan jumlah", () => {
+    const calls: [string, number][] = [];
+    const node = render({
+      projects: [{ projectKey: "/p/a", count: 3 }],
+      onDismiss: (key, count) => void calls.push([key, count]),
+    });
+    const tombol = findNodes(node, (vnode) => vnode.type === "button" && textOf(vnode) === "Abaikan");
+    expect(tombol).toHaveLength(1);
+    (propsOf(tombol[0]!)["onClick"] as () => void)();
+    expect(calls).toEqual([["/p/a", 3]]);
+  });
+
+  test("tanpa onDismiss tidak ada tombol Abaikan", () => {
+    const node = render({ projects: [{ projectKey: "/p/a", count: 3 }] });
+    expect(textOf(node)).not.toContain("Abaikan");
   });
 });
