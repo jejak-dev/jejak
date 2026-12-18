@@ -15,6 +15,7 @@ import { RecentSessions } from "./components/RecentSessions";
 import { ProviderSettings } from "./components/ProviderSettings";
 import { FeatureSettings } from "./components/FeatureSettings";
 import { NaratorSettings } from "./components/NaratorSettings";
+import { SpeechVoiceSettings } from "./components/SpeechVoiceSettings";
 import { AcpAgentSettings } from "./components/AcpAgentSettings";
 import { AccessSettings } from "./components/AccessSettings";
 import { AppUpdateSettings } from "./components/AppUpdateSettings";
@@ -1326,6 +1327,7 @@ export function App() {
                   <>
                     <FeatureSettings api={api} />
                     <NaratorSettings api={api} registry={view} />
+                    <SpeechVoiceSettings />
                     <AcpAgentSettings api={api} />
                   </>
                 ) : (
