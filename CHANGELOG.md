@@ -6,6 +6,20 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Diubah
+
+- Jejak untuk macOS kini memakai cangkang native Swift, menggantikan Tauri. Pemakaian memori webview jauh lebih rendah dan stabil selama pemakaian panjang. Ada menu View > Reload (Cmd+R), dan halaman dimuat ulang otomatis bila proses render mati (dengan jeda bertahap; setelah empat kali mati dalam semenit, tampil layar galat dengan tombol Coba lagi). Installer dmg macOS kini berisi cangkang Swift. Windows tetap memakai Tauri.
+- Pengguna Jejak Tauri di macOS otomatis pindah ke cangkang Swift lewat pembaruan biasa. Data, sesi, dan login tetap; pengaturan pembaru dibawa sekali dari pengaturan Tauri.
+- Notifikasi dari cangkang Swift tidak berbunyi kecuali diminta.
+
+### Ditambahkan
+
+- Unduhan dari halaman Jejak (berkas di panel Berkas, ekspor Design) tersimpan di folder Downloads lalu ditampilkan di Finder.
+
+### Diperbaiki
+
+- Bundle id cangkang Swift disamakan dengan Tauri (`io.github.jejak-dev.jejak`), sehingga keduanya berbagi data dan izin.
+
 ## [0.2.0-beta.5] - 2026-12-16
 
 ### Diubah
