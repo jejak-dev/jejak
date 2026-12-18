@@ -26,6 +26,7 @@ import { prepareMarkdownPreview } from "../lib/md-preview";
 import { CodeEditor } from "./CodeEditor";
 import { CodeView } from "./CodeView";
 import { FileTree } from "./FileTree";
+import type { LineRange } from "../lib/file-mention";
 import { PaneResizer } from "./PaneResizer";
 import {
   FILE_TREE_WIDTH_DEFAULT,
@@ -48,7 +49,7 @@ export interface FilesTabProps {
   /** Sesi sedang berjalan: penyuntingan dinonaktifkan sampai selesai. */
   sessionRunning?: boolean;
   /** Tambah referensi berkas ke kolom pesan (jalur relatif repo + repo). */
-  onAddContext?: (path: string, repo?: string) => void;
+  onAddContext?: (path: string, repo?: string, lines?: LineRange) => void;
 }
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -697,6 +698,11 @@ export function FilesTab({
                   path={file.path}
                   highlightLine={highlightLine}
                   viewRef={codeRef}
+                  onPinLines={
+                    onAddContext === undefined
+                      ? undefined
+                      : (lines) => onAddContext(file.path, repo, lines)
+                  }
                 />
                 {file.truncated && <p class="jk-panel-note">Hanya 256 KB pertama yang ditampilkan.</p>}
               </>

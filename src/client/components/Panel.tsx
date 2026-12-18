@@ -1,3 +1,4 @@
+import type { LineRange } from "../lib/file-mention";
 import { Fragment } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { SessionInfo } from "../../server/sessions/session-manager";
@@ -106,7 +107,7 @@ export interface PanelProps {
   /** Kutipan wiki yang ditempel ke kolom pesan; tidak mengirim apa pun. */
   onQuote?: (text: string) => void;
   /** Tambah referensi berkas ke kolom pesan; tidak mengirim apa pun. */
-  onAddContext?: (path: string, repo?: string) => void;
+  onAddContext?: (path: string, repo?: string, lines?: LineRange) => void;
   /** Mode lebar: panel mengambil sisa jendela, batas lebar CSS dilepas. */
   wide?: boolean;
   /** Nyalakan atau matikan mode lebar dari tab Desain. */
@@ -166,7 +167,7 @@ interface PanelTabBodyProps {
   onSessionChanged?: () => void;
   onQuote?: (text: string) => void;
   /** Tambah referensi berkas ke kolom pesan sesi aktif. */
-  onAddContext?: (path: string, repo?: string) => void;
+  onAddContext?: (path: string, repo?: string, lines?: LineRange) => void;
   /** Perbesar atau pulihkan jendela panel; cadangan tombol layar penuh browser. */
   onToggleMaximize?: () => void;
   /** Jendela panel sedang diperbesar? */

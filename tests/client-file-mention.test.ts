@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { fileMention, folderMention, mergeMention } from "../src/client/lib/file-mention";
+import { fileMention, folderMention, mergeMention, lineRangeLabel, normalizeLineRange } from "../src/client/lib/file-mention";
 
 describe("fileMention", () => {
   test("jalur relatif jadi @jalur", () => {
@@ -51,5 +51,27 @@ describe("mergeMention", () => {
   });
   test("teks biasa: mention di baris baru", () => {
     expect(mergeMention("ringkas ini", "@a.md")).toBe("ringkas ini\n@a.md ");
+  });
+});
+
+describe("sematkan baris", () => {
+  test("mention dengan rentang baris memakai akhiran #L", () => {
+    expect(fileMention("src/a.ts", undefined, { start: 4, end: 19 })).toBe("@src/a.ts#L4-19");
+    expect(fileMention("src/a.ts", undefined, { start: 7, end: 7 })).toBe("@src/a.ts#L7");
+    expect(fileMention("a.ts", "api", { start: 1, end: 2 })).toBe("@api/a.ts#L1-2");
+    expect(fileMention("dok saya.md", undefined, { start: 3, end: 5 })).toBe('@"dok saya.md#L3-5"');
+    expect(fileMention("src/a.ts")).toBe("@src/a.ts");
+  });
+
+  test("rentang dinormalkan dan nilai rusak ditolak", () => {
+    expect(normalizeLineRange(19, 4)).toEqual({ start: 4, end: 19 });
+    expect(normalizeLineRange(3, 3)).toEqual({ start: 3, end: 3 });
+    expect(normalizeLineRange(0, 3)).toBeUndefined();
+    expect(normalizeLineRange(Number.NaN, 3)).toBeUndefined();
+  });
+
+  test("label rentang", () => {
+    expect(lineRangeLabel({ start: 4, end: 19 })).toBe("baris 4–19");
+    expect(lineRangeLabel({ start: 4, end: 4 })).toBe("baris 4");
   });
 });
