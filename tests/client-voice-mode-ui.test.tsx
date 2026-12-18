@@ -209,6 +209,16 @@ describe("VoiceModePanel", () => {
     }) as unknown as ComponentChild;
     expect(textVNode(speaking)).toContain("Berbicara…");
     expect(textVNode(speaking)).toContain("Semua sesi sudah selesai.");
+    expect(textVNode(speaking)).not.toContain("via ");
+    const withModel = VoiceModePanel({
+      voice: voiceState({
+        active: true,
+        phase: "berbicara",
+        answer: "Semua sesi sudah selesai.",
+        answeredBy: "kenari-id · deepseek-v4-1-flash",
+      }),
+    }) as unknown as ComponentChild;
+    expect(textVNode(withModel)).toContain("via kenari-id · deepseek-v4-1-flash");
 
     const buttons = findVNodes(speaking, (v) => v.type === "button");
     const cutBtn = buttons.find((b) => textVNode(b) === "Potong");

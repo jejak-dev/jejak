@@ -45,6 +45,8 @@ export interface VoiceModeState {
   transcript: string;
   /** Jawaban narator (mengalir saat berpikir, penuh saat berbicara). */
   answer: string;
+  /** Profil dan model yang menjawab terakhir ("profil · model"). */
+  answeredBy?: string;
   /** Pesan singkat bila berhenti karena diam 30 detik atau galat. */
   notice?: string;
   /** Mulai saat diam, potong saat berbicara, hentikan saat mendengar/berpikir. */
@@ -309,6 +311,7 @@ export function useVoiceMode({ api }: { api: ApiClient }): VoiceModeState {
     phase: snap.phase,
     transcript: snap.transcript,
     answer: snap.answer,
+    ...(snap.answeredBy === undefined ? {} : { answeredBy: snap.answeredBy }),
     ...(notice === undefined ? {} : { notice }),
     tapButton,
     interruptSpeaking,

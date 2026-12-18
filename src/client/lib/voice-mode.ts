@@ -49,6 +49,21 @@ export interface VoiceModeTurn {
   teks: string;
 }
 
+/** Jawaban narator beserta profil dan model yang menjawab (bila server mengirimnya). */
+export interface NaratorAnswer {
+  answer: string;
+  profil?: string;
+  model?: string;
+}
+
+/** Label "profil · model" untuk panel; `undefined` bila server tidak mengirimnya. */
+export function describeAnsweredBy(result: NaratorAnswer): string | undefined {
+  const parts = [result.profil, result.model].filter(
+    (part): part is string => part !== undefined && part.trim() !== "",
+  );
+  return parts.length === 0 ? undefined : parts.join(" · ");
+}
+
 export interface VoiceModeSnapshot {
   /** Mode suara sedang aktif (bukan `"diam"`). */
   active: boolean;
@@ -57,6 +72,8 @@ export interface VoiceModeSnapshot {
   transcript: string;
   /** Jawaban narator terbaru (mengalir saat berpikir, penuh saat berbicara). */
   answer: string;
+  /** Profil dan model yang menjawab terakhir, mis. "kenari-id · deepseek-v4-1-flash". */
+  answeredBy?: string;
   /** Pesan singkat (mis. galat atau diam 30 detik). */
   notice?: string;
   /** Riwayat percakapan mode suara di memori halaman. */
@@ -79,7 +96,7 @@ export interface VoiceModeDeps {
   /** Buat pengendali dikte baru untuk satu giliran mendengar. */
   createDictation: (handlers: DictationHandlers) => DictationController;
   /** Panggil endpoint `/api/narator/stream` dan alirkan potongan jawabannya. */
-  askNarator: (params: AskNaratorParams) => Promise<{ answer: string }>;
+  askNarator: (params: AskNaratorParams) => Promise<NaratorAnswer>;
   /** Pengendali bacakan (`speech-out`). */
   speechOut: Pick<SpeechOutPlayer, "speak" | "stop">;
   /** Bahasa untuk bacakan; default `id-ID`. */
@@ -133,6 +150,7 @@ export function createVoiceModeMachine(deps: VoiceModeDeps): VoiceModeMachine {
   let phase: VoiceModePhase = "diam";
   let transcript = "";
   let answer = "";
+  let answeredBy: string | undefined;
   let notice: string | undefined;
   let history: VoiceModeTurn[] = [];
 
@@ -269,6 +287,7 @@ export function createVoiceModeMachine(deps: VoiceModeDeps): VoiceModeMachine {
     phase = "berpikir";
     transcript = utterance;
     answer = "";
+    answeredBy = undefined;
     notice = undefined;
     emit();
 
@@ -305,6 +324,7 @@ export function createVoiceModeMachine(deps: VoiceModeDeps): VoiceModeMachine {
         ];
         history = nextHistory.slice(-maxHistoryTurns);
         answer = finalAnswer;
+        answeredBy = describeAnsweredBy(result);
         beginSpeaking(finalAnswer);
       })
       .catch((caught: unknown) => {
@@ -455,6 +475,7 @@ export function createVoiceModeMachine(deps: VoiceModeDeps): VoiceModeMachine {
     }
     if (phase !== "diam") return;
     answer = "";
+    answeredBy = undefined;
     transcript = "";
     notice = undefined;
     beginListening();
@@ -507,6 +528,7 @@ export function createVoiceModeMachine(deps: VoiceModeDeps): VoiceModeMachine {
         phase,
         transcript,
         answer,
+        ...(answeredBy === undefined ? {} : { answeredBy }),
         ...(notice === undefined ? {} : { notice }),
         history: [...history],
       };

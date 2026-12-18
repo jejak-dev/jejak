@@ -10591,6 +10591,13 @@ h2.jk-md-heading {
   color: var(--t3);
 }
 
+.jk-voice-via {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-micro);
+  color: var(--t3);
+}
+
 .jk-voice-transcript,
 .jk-voice-answer {
   margin: 0;

@@ -64,6 +64,9 @@ export function VoiceModePanel({ voice }: VoiceModePanelProps) {
           <div class="jk-voice-row jk-voice-row-narator" aria-live="polite">
             <span class="jk-voice-who">Narator</span>
             <p class="jk-voice-answer">{voice.answer}</p>
+            {voice.answeredBy !== undefined && (
+              <span class="jk-voice-via">via {voice.answeredBy}</span>
+            )}
           </div>
         )}
         {!hasTranscript && !hasAnswer && (

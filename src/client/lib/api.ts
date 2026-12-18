@@ -97,7 +97,7 @@ import type { WorkspaceView } from "../../server/workspaces/workspace-service";
 import type { WikiPage, WikiPageRef, WikiProject, WikiSync } from "./wiki";
 import { parseFeatureStatus, type FeatureName, type FeatureStatus } from "./features";
 import { parseNaratorSettings, type NaratorSettings } from "./narator-settings";
-import type { VoiceModeTurn } from "./voice-mode";
+import type { NaratorAnswer, VoiceModeTurn } from "./voice-mode";
 import {
   parseAcpAgentList,
   parseAcpAgentStatus,
@@ -1244,7 +1244,7 @@ export interface ApiClient {
     input: { pertanyaan: string; riwayat?: readonly VoiceModeTurn[] },
     onDelta: (text: string) => void,
     signal?: AbortSignal,
-  ): Promise<{ answer: string }>;
+  ): Promise<NaratorAnswer>;
   /** Daftar agent eksternal (ACP); tidak menjalankan agent. */
   getAcpAgents(): Promise<AcpAgentInfo[]>;
   /** Periksa satu agent eksternal (terpasang, login, siap). */
@@ -4223,6 +4223,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const decoder = new TextDecoder();
       let buffer = "";
       let answer: string | undefined;
+      let profil: string | undefined;
+      let model: string | undefined;
       let failure: string | undefined;
       const handle = (line: string): void => {
         if (line.trim() === "") return;
@@ -4238,6 +4240,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           if (typeof text === "string") onDelta(text);
         } else if (type === "done") {
           answer = String(field(item, "answer") ?? "");
+          const rawProfil = field(item, "profil");
+          const rawModel = field(item, "model");
+          if (typeof rawProfil === "string" && rawProfil !== "") profil = rawProfil;
+          if (typeof rawModel === "string" && rawModel !== "") model = rawModel;
         } else if (type === "error") {
           const message = field(item, "message");
           failure =
@@ -4264,7 +4270,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }
       if (failure !== undefined) throw new ApiError(failure, 200);
       if (answer === undefined) throw new ApiError("jawaban narator tidak lengkap", 200);
-      return { answer };
+      return {
+        answer,
+        ...(profil === undefined ? {} : { profil }),
+        ...(model === undefined ? {} : { model }),
+      };
     },
 
     async getAcpAgents() {

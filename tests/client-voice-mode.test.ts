@@ -8,6 +8,7 @@ import {
   VOICE_SILENCE_NOTICE,
   VOICE_SILENCE_TIMEOUT_MS,
   createVoiceModeMachine,
+  describeAnsweredBy,
   type AskNaratorParams,
   type VoiceModeTimers,
 } from "../src/client/lib/voice-mode";
@@ -449,6 +450,42 @@ describe("createVoiceModeMachine", () => {
     expect(hist[9]).toEqual({ peran: "narator", teks: "Jawab 7" });
 
     machine.dispose();
+  });
+});
+
+describe("describeAnsweredBy", () => {
+  test("menggabungkan profil dan model, atau kosong bila server tak mengirimnya", () => {
+    expect(describeAnsweredBy({ answer: "x", profil: "kenari-id", model: "deepseek-v4-1-flash" })).toBe(
+      "kenari-id · deepseek-v4-1-flash",
+    );
+    expect(describeAnsweredBy({ answer: "x", profil: "poly-ai" })).toBe("poly-ai");
+    expect(describeAnsweredBy({ answer: "x", profil: " " })).toBeUndefined();
+    expect(describeAnsweredBy({ answer: "x" })).toBeUndefined();
+  });
+});
+
+describe("api.streamNarator profil dan model", () => {
+  test("membawa profil dan model dari baris done", async () => {
+    const encoder = new TextEncoder();
+    const api = createApiClient({
+      baseUrl: "http://127.0.0.1:3000",
+      fetch: (async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(
+                encoder.encode(
+                  '{"type":"done","answer":"Aman.","profil":"kenari-id","model":"deepseek-v4-1-flash"}\n',
+                ),
+              );
+              controller.close();
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/x-ndjson" } },
+        )) as unknown as typeof fetch,
+    });
+    const result = await api.streamNarator({ pertanyaan: "Halo" }, () => {});
+    expect(result).toEqual({ answer: "Aman.", profil: "kenari-id", model: "deepseek-v4-1-flash" });
   });
 });
 
