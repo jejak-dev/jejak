@@ -58,6 +58,7 @@ import { DesignTab } from "./DesignTab";
 import { FilesTab } from "./FilesTab";
 import { GitTab } from "./GitTab";
 import { AsideTab } from "./AsideTab";
+import { PerfTab } from "./PerfTab";
 import { Icon } from "./Icon";
 import { PanelLauncher } from "./PanelLauncher";
 import { PanelRail } from "./PanelRail";
@@ -125,7 +126,7 @@ export interface PanelProps {
 }
 
 const PANEL_LABEL =
-  "Perubahan, langkah, tugas latar, tim, konteks, berkas, git, checkpoint, rahasia, wiki, perintah, terminal, browser, dan rencana";
+  "Perubahan, langkah, tugas latar, tim, konteks, berkas, git, checkpoint, rahasia, wiki, perintah, terminal, browser, rencana, dan kinerja";
 
 /** Kunci navigasi keyboard pada rel ikon. */
 const RAIL_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End"]);
@@ -331,6 +332,7 @@ function PanelTabBody(props: PanelTabBodyProps) {
   if (tab === "aside") {
     return <AsideTab api={api} sessionId={sessionId} enabled={session?.harness === undefined} />;
   }
+  if (tab === "perf") return <PerfTab api={api} active={open} />;
   if (tab === "design") {
     return (
       <DesignTab
