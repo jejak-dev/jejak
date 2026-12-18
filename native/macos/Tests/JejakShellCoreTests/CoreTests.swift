@@ -100,9 +100,12 @@ struct SidecarProcessTests {
       """)
     defer { try? FileManager.default.removeItem(at: dir) }
     let p = SidecarProcess()
+    expect(p.processID == nil)
     try p.start(binary: bin, token: try DesktopToken.generate())
     let info = try await p.waitReady(timeout: 10)
     expect(info.port == 1234)
+    let pidSidecar = try require(p.processID)
+    expect(pidSidecar > 0 && kill(pidSidecar, 0) == 0)
     let pidAnak = pid_t(
       try String(contentsOf: dir.appendingPathComponent("anak.pid"), encoding: .utf8)
         .trimmingCharacters(in: .whitespacesAndNewlines))!
@@ -110,6 +113,7 @@ struct SidecarProcessTests {
     p.stop()
     usleep(300_000)
     expect(!p.isRunning)
+    expect(p.processID == nil)
     expect(kill(pidAnak, 0) != 0)  // anak ikut mati lewat kill grup
     p.stop()  // idempoten
   }

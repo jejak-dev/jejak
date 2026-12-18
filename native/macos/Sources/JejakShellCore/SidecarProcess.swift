@@ -38,6 +38,13 @@ public final class SidecarProcess: @unchecked Sendable {
     return pid != 0 && !exited
   }
 
+  /// Pid sidecar selama proses masih berjalan; `nil` sebelum mulai atau setelah keluar.
+  public var processID: pid_t? {
+    lock.lock()
+    defer { lock.unlock() }
+    return pid != 0 && !exited ? pid : nil
+  }
+
   /// Menjalankan sidecar. Token dikirim lewat lingkungan proses anak saja.
   public func start(binary: URL, token: String, extraEnv: [String: String] = [:]) throws {
     var env = ProcessInfo.processInfo.environment
