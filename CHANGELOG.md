@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.2.0-beta.6] - 2026-12-18
+
 ### Diubah
 
 - Jejak untuk macOS kini memakai cangkang native Swift, menggantikan Tauri. Pemakaian memori webview jauh lebih rendah dan stabil selama pemakaian panjang. Ada menu View > Reload (Cmd+R), dan halaman dimuat ulang otomatis bila proses render mati (dengan jeda bertahap; setelah empat kali mati dalam semenit, tampil layar galat dengan tombol Coba lagi). Installer dmg macOS kini berisi cangkang Swift. Windows tetap memakai Tauri.
