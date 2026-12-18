@@ -1,7 +1,8 @@
 import type { ComponentChild } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
-import { lineRangeLabel, normalizeLineRange, type LineRange } from "../lib/file-mention";
+import { useRef } from "preact/hooks";
+import { normalizeLineRange, type LineRange } from "../lib/file-mention";
 import { highlight, languageForPath, type Token } from "../lib/highlight";
+import { SelectionPinButton, useSelectionPin } from "./SelectionPin";
 
 /**
  * Render token satu baris. Token `plain` menjadi teks biasa agar tidak ada
@@ -29,15 +30,6 @@ export interface CodeViewProps {
   /** Bila ada, seleksi baris memunculkan tombol "Sematkan ke konteks". */
   onPinLines?: (range: LineRange) => void;
 }
-
-interface PinState {
-  range: LineRange;
-  top: number;
-  left: number;
-}
-
-/** Lebar perkiraan tombol sematkan, untuk menjaga tombol tetap di dalam penampil. */
-const PIN_BUTTON_WIDTH = 240;
 
 function lineNumberOf(node: Node): number | undefined {
   const element = node instanceof Element ? node : node.parentElement;
@@ -69,38 +61,11 @@ export function selectionLineRange(root: HTMLElement, selection: Selection | nul
 export function CodeView({ content, path, highlightLine, viewRef, onPinLines }: CodeViewProps) {
   const lines = highlight(content, languageForPath(path));
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [pin, setPin] = useState<PinState | undefined>(undefined);
-
-  useEffect(() => {
-    if (onPinLines === undefined || typeof document === "undefined") return;
-    const update = (): void => {
-      const root = rootRef.current;
-      if (root === null || typeof document.getSelection !== "function") return;
-      const selection = document.getSelection();
-      const range = selectionLineRange(root, selection);
-      if (range === undefined || selection === null) {
-        setPin(undefined);
-        return;
-      }
-      // Tombol `position: fixed` (koordinat layar) supaya tak terpotong area
-      // gulir penampil; tetap di dalam lebar penampil.
-      const box = selection.getRangeAt(0).getBoundingClientRect();
-      const rootBox = root.getBoundingClientRect();
-      const maxLeft = Math.max(rootBox.left, rootBox.right - PIN_BUTTON_WIDTH);
-      setPin({
-        range,
-        top: Math.min(box.bottom + 6, window.innerHeight - 40),
-        left: Math.min(maxLeft, Math.max(rootBox.left, box.left)),
-      });
-    };
-    document.addEventListener("selectionchange", update);
-    // Gulir menggeser seleksi di layar: hitung ulang posisi tombol.
-    window.addEventListener("scroll", update, true);
-    return () => {
-      document.removeEventListener("selectionchange", update);
-      window.removeEventListener("scroll", update, true);
-    };
-  }, [onPinLines]);
+  const [pin, clearPin] = useSelectionPin(
+    rootRef,
+    (root, selection) => selectionLineRange(root, selection),
+    onPinLines !== undefined,
+  );
 
   return (
     <div
@@ -114,20 +79,7 @@ export function CodeView({ content, path, highlightLine, viewRef, onPinLines }: 
       aria-label={`Isi ${path}`}
     >
       {pin !== undefined && onPinLines !== undefined && (
-        <button
-          type="button"
-          class="jk-pin-lines"
-          style={{ top: `${pin.top}px`, left: `${pin.left}px` }}
-          // Jangan biarkan klik menghapus seleksi sebelum onClick berjalan.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            onPinLines(pin.range);
-            document.getSelection()?.removeAllRanges();
-            setPin(undefined);
-          }}
-        >
-          Sematkan {lineRangeLabel(pin.range)} ke konteks
-        </button>
+        <SelectionPinButton pin={pin} onPin={onPinLines} onDone={clearPin} />
       )}
       {lines.map((tokens, index) => (
         <div

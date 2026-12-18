@@ -38,6 +38,8 @@ import { AddContextButton } from "./AddContextButton";
 import { fileContextItems, useContextMenu } from "./ContextMenu";
 import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
+import { SelectionPinButton, useSelectionPin } from "./SelectionPin";
+import { renderedSelectionLines } from "../lib/rendered-selection-lines";
 
 export interface FilesTabProps {
   api: ApiClient;
@@ -515,6 +517,20 @@ export function FilesTab({
     () => prepareMarkdownPreview(file?.content ?? ""),
     [file?.content],
   );
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const [previewPin, clearPreviewPin] = useSelectionPin(
+    previewRef,
+    (root, selection) => {
+      // Teks render dari awal pratinjau sampai awal seleksi, untuk membedakan
+      // teks yang muncul lebih dari sekali.
+      const selected = selection.getRangeAt(0);
+      const before = document.createRange();
+      before.setStart(root, 0);
+      before.setEnd(selected.startContainer, selected.startOffset);
+      return renderedSelectionLines(file?.content ?? "", before.toString(), selection.toString());
+    },
+    showPreview && onAddContext !== undefined,
+  );
   const retry = (): void => {
     if (file !== undefined) void run(file.path);
     else if (lastPathRef.current !== undefined) void run(lastPathRef.current);
@@ -688,9 +704,19 @@ export function FilesTab({
                 ariaLabel={`Sunting ${file.path}`}
               />
             ) : showPreview ? (
-              <div class="jk-file-preview">
-                <Markdown text={previewText} onLink={openRelativeLink} rich />
-              </div>
+              <>
+                {/* Di luar pratinjau supaya teks tombol tak ikut dihitung pemeta seleksi. */}
+                {previewPin !== undefined && onAddContext !== undefined && (
+                  <SelectionPinButton
+                    pin={previewPin}
+                    onPin={(lines) => onAddContext(file.path, repo, lines)}
+                    onDone={clearPreviewPin}
+                  />
+                )}
+                <div class="jk-file-preview" ref={previewRef}>
+                  <Markdown text={previewText} onLink={openRelativeLink} rich />
+                </div>
+              </>
             ) : (
               <>
                 <CodeView
