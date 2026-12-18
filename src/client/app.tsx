@@ -44,6 +44,7 @@ import {
   useWorkspaces,
 } from "./hooks";
 import { createApiClient, ApiError, type HeldPrompt } from "./lib/api";
+import { useVoiceMode } from "./lib/use-voice-mode";
 import { providersHash } from "./lib/format";
 import { Icon } from "./components/Icon";
 import { canShowLogout, needsTlsWarning, type AuthStatus } from "./lib/auth";
@@ -101,6 +102,7 @@ export function App() {
     () => createApiClient({ onUnauthorized: () => unauthorizedRef.current() }),
     [],
   );
+  const voiceMode = useVoiceMode({ api });
   const [auth, setAuth] = useState<AuthStatus | undefined>(undefined);
   const [loginError, setLoginError] = useState<string | undefined>(undefined);
   const [retryAfterSec, setRetryAfterSec] = useState<number | undefined>(undefined);
@@ -1484,6 +1486,7 @@ export function App() {
                   onInterrupt={onStopParent}
                   interrupting={interrupting}
                   onOpenAside={openAsideTab}
+                  voiceMode={voiceMode}
                 />
               </div>
               {panelOpenNow && (
@@ -1571,6 +1574,7 @@ export function App() {
                   restoreDraft={restoreDraft}
                   presetCwd={presetCwd}
                   mobile={showingHome}
+                  voiceMode={voiceMode}
                 />
               </div>
               <RecentSessions

@@ -17,6 +17,9 @@ import { useDictation } from "../lib/use-dictation";
 import { AttachButton, AttachmentTray, DropHint } from "./AttachmentParts";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DictationButton } from "./DictationButton";
+import { VoiceModeButton } from "./VoiceModeButton";
+import { VoiceModePanel } from "./VoiceModePanel";
+import type { VoiceModeState } from "../lib/use-voice-mode";
 import { Dropdown, type DropdownSection } from "./Dropdown";
 import { effortChoice, effortSubmenu, modelChipDetail, type EffortChoice } from "../lib/effort";
 import { ENGINE_BYPASS_WARNING, agyModelLabel, effortUntukMesin, engineEffortSubmenu } from "../lib/engine";
@@ -61,6 +64,8 @@ export interface ReplyBarProps {
   interrupting: boolean;
   /** Buka tab Samping di panel kanan setelah pertanyaan `/btw` dikirim. */
   onOpenAside?: () => void;
+  /** Mode suara narator global ("Bicara dengan Jejak"). */
+  voiceMode?: VoiceModeState;
 }
 
 const MAX_TEXTAREA_PX = 8 * 24;
@@ -167,6 +172,7 @@ export function ReplyBar({
   onInterrupt,
   interrupting,
   onOpenAside,
+  voiceMode,
 }: ReplyBarProps) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -319,7 +325,7 @@ export function ReplyBar({
   const dict = useDictation({
     draft: text,
     setDraft: setText,
-    disabled: !usable.allowed || busy,
+    disabled: !usable.allowed || busy || voiceMode?.active === true,
   });
   const abortDictation = dict.abort;
 
@@ -779,6 +785,7 @@ export function ReplyBar({
               onPick={slash.pick}
             />
           )}
+          <VoiceModePanel voice={voiceMode} />
           <div class="jk-pill-row">
             <AttachButton onFiles={(files) => void att.add(files)} disabled={!usable.allowed || busy} />
             <textarea
@@ -803,6 +810,10 @@ export function ReplyBar({
               <StopButton onInterrupt={onInterrupt} interrupting={interrupting} />
             )}
             <DictationButton dict={dict} />
+            <VoiceModeButton
+              voice={voiceMode}
+              onBeforeStart={() => dict.abort()}
+            />
             <button
               type="submit"
               class="jk-send"

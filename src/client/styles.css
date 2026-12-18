@@ -9337,6 +9337,10 @@ h2.jk-md-heading {
   color: var(--t3);
 }
 
+.jk-pill-row .jk-voice-btn {
+  color: var(--t3);
+}
+
 .jk-att-tray {
   padding: 2px 4px 0;
 }
@@ -10387,8 +10391,243 @@ h2.jk-md-heading {
   text-align: left;
 }
 
+/* Mode suara narator ("Bicara dengan Jejak") */
+
+.jk-voice-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.jk-voice-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--t2);
+  cursor: pointer;
+}
+
+.jk-voice-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--t1);
+}
+
+.jk-voice-btn:active:not(:disabled) {
+  background: var(--hover-2);
+}
+
+.jk-voice-btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.jk-voice-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.jk-voice-btn.is-active {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.jk-voice-btn.is-active:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--on-ink);
+  opacity: 0.9;
+}
+
+.jk-voice-dot {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  border: 1.5px solid var(--surface);
+  animation: jk-dictation-pulse 1.2s ease-in-out infinite;
+}
+
+.jk-voice-btn.is-berpikir .jk-voice-dot {
+  background: var(--warn);
+}
+
+.jk-voice-btn.is-berbicara .jk-voice-dot {
+  background: var(--link);
+}
+
+.jk-voice-notice-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  z-index: 25;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: min(300px, 78vw);
+  padding: 8px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.jk-voice-notice {
+  flex: 1;
+  margin: 0;
+  color: var(--warn);
+  text-align: left;
+  line-height: 1.45;
+}
+
+.jk-voice-notice-close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--t3);
+  cursor: pointer;
+}
+
+.jk-voice-panel {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--t1);
+  text-align: left;
+}
+
+.jk-voice-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.jk-voice-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--t1);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.jk-voice-phase-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  animation: jk-dictation-pulse 1.2s ease-in-out infinite;
+}
+
+.jk-voice-panel.is-berpikir .jk-voice-phase-dot {
+  background: var(--warn);
+}
+
+.jk-voice-panel.is-berbicara .jk-voice-phase-dot {
+  background: var(--link);
+}
+
+.jk-voice-phase-label {
+  white-space: nowrap;
+}
+
+.jk-voice-panel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.jk-voice-cut,
+.jk-voice-done {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.jk-voice-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.jk-voice-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.jk-voice-who {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--t3);
+}
+
+.jk-voice-transcript,
+.jk-voice-answer {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.jk-voice-transcript {
+  color: var(--t2);
+}
+
+.jk-voice-answer {
+  color: var(--t1);
+}
+
+.jk-voice-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--t2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jk-voice-dot,
+  .jk-voice-phase-dot {
+    animation: none;
+  }
+}
+
 @media (pointer: coarse) {
   .jk-dictation-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .jk-voice-btn {
     min-width: 40px;
     min-height: 40px;
   }
@@ -10414,6 +10653,19 @@ h2.jk-md-heading {
     height: 40px;
     min-width: 40px;
     min-height: 40px;
+  }
+
+  .jk-voice-btn {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .jk-voice-cut,
+  .jk-voice-done {
+    min-height: 36px;
+    padding: 0 12px;
   }
 
   .jk-pill-row {
@@ -11003,6 +11255,7 @@ h2.jk-md-heading {
   .jk-app[data-mobile] .jk-pill-row .jk-attach-btn,
   .jk-app[data-mobile] .jk-pill-row .jk-send,
   .jk-app[data-mobile] .jk-dictation-btn,
+  .jk-app[data-mobile] .jk-voice-btn,
   .jk-app[data-mobile] .jk-stop {
     width: 44px;
     height: 44px;

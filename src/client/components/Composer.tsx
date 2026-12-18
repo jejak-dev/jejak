@@ -34,6 +34,9 @@ import { appendAttachments } from "../lib/attachments";
 import { folderMention, mergeMention } from "../lib/file-mention";
 import { AttachButton, AttachmentTray, DropHint } from "./AttachmentParts";
 import { DictationButton } from "./DictationButton";
+import { VoiceModeButton } from "./VoiceModeButton";
+import { VoiceModePanel } from "./VoiceModePanel";
+import type { VoiceModeState } from "../lib/use-voice-mode";
 import {
   effortChoice,
   effortLabel,
@@ -67,6 +70,8 @@ export interface ComposerProps {
   presetCwd?: { id: number; cwd: string };
   /** Layar ponsel: kontrol folder/profil/model/izin di balik tombol "Opsi". */
   mobile?: boolean;
+  /** Mode suara narator global ("Bicara dengan Jejak"). */
+  voiceMode?: VoiceModeState;
 }
 
 type PermissionMode = ComposerPermissionMode;
@@ -140,6 +145,7 @@ export function Composer({
   restoreDraft,
   presetCwd,
   mobile = false,
+  voiceMode,
 }: ComposerProps) {
   const [prompt, setPrompt] = useState("");
   const [cwd, setCwd] = useState(() => readStorage(STORAGE_CWD) ?? defaultCwd ?? "");
@@ -234,7 +240,11 @@ export function Composer({
 
   const att = useAttachments(api, insertFolders);
   const cwdRef = useRef<HTMLInputElement | null>(null);
-  const dict = useDictation({ draft: prompt, setDraft: setPrompt, disabled: busy });
+  const dict = useDictation({
+    draft: prompt,
+    setDraft: setPrompt,
+    disabled: busy || voiceMode?.active === true,
+  });
 
   const profiles = useMemo(() => registry?.profiles ?? [], [registry]);
   const activeProfileId = registry?.activeProfileId;
@@ -785,6 +795,7 @@ export function Composer({
             onPick={slash.pick}
           />
         )}
+        <VoiceModePanel voice={voiceMode} />
         <div class="jk-pill-row">
           <AttachButton onFiles={(files) => void att.add(files)} disabled={busy} />
         <textarea
@@ -807,6 +818,11 @@ export function Composer({
           aria-describedby={promptDescribedBy === "" ? undefined : promptDescribedBy}
         />
           <DictationButton dict={dict} />
+          <VoiceModeButton
+            voice={voiceMode}
+            disabled={busy}
+            onBeforeStart={() => dict.abort()}
+          />
           <button
             type="submit"
             class="jk-send"
