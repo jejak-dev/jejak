@@ -19,9 +19,10 @@ final class ContentController: NSViewController {
     super.init(nibName: nil, bundle: nil)
     bridge.webPID = { [weak self] in self?.webView.flatMap(ProcessMonitor.webProcessID(of:)) }
     bridge.dikte.catat = { [weak self] in self?.catatDebug($0) }
+    bridge.bacakan.catat = { [weak self] in self?.catatDebug($0) }
   }
 
-  /// Menghentikan dikte (mis. aplikasi akan keluar).
+  /// Menghentikan dikte dan Bacakan (mis. aplikasi akan keluar).
   func hentikanSuara(alasan: String) {
     bridge.hentikanSuara(alasan: alasan)
   }
@@ -47,6 +48,7 @@ final class ContentController: NSViewController {
   private var tugasStabil: Task<Void, Never>?
   private var galatRender = false
   private var ujiStatistikJalan = false
+  private var ujiSuaraJalan = false
 
   override func loadView() {
     view = NSView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820))
@@ -199,7 +201,7 @@ final class ContentController: NSViewController {
       : .default()  // persisten: cookie sesi 30 hari bertahan
     bridge.pasang(di: config.userContentController)
     let wv = JejakWebView(frame: view.bounds, configuration: config)
-    // Event dikte dikirim ke dunia halaman (sama dengan listener klien).
+    // Event dikte dan Bacakan dikirim ke dunia halaman (sama dengan listener klien).
     bridge.kirimSkrip = { [weak wv] js in wv?.evaluateJavaScript(js, completionHandler: nil) }
     wv.autoresizingMask = [.width, .height]
     wv.navigationDelegate = self
@@ -238,6 +240,57 @@ final class ContentController: NSViewController {
         self?.catatDebug("desktop_stats \(hasil.map { "\($0)" } ?? "null")")
       } catch {
         self?.catatDebug("desktop_stats gagal: \(error)")
+      }
+    }
+  }
+
+  /// Debug (`JEJAK_DEBUG=1 JEJAK_SPEECH_SELFTEST=1`): setelah halaman aplikasi
+  /// dimuat, halaman memanggil `dikte_status` dan `bacakan_status`, lalu
+  /// `bacakan` (satu kalimat sampai selesai, ucapan yang diganti ucapan baru,
+  /// dan ucapan yang dihentikan `bacakan_berhenti`). Event `jejak-bacakan`
+  /// yang diterima listener halaman dicatat ke stderr. Tidak memanggil
+  /// `dikte_mulai`, jadi tak ada permintaan izin mikrofon.
+  fileprivate func ujiSuaraBilaDiminta(_ wv: WKWebView) {
+    let env = ProcessInfo.processInfo.environment
+    guard env["JEJAK_DEBUG"] == "1", env["JEJAK_SPEECH_SELFTEST"] == "1", !ujiSuaraJalan,
+          let url = wv.url, url.path != "/__desktop/enter" else { return }
+    ujiSuaraJalan = true
+    let js = """
+    const inv = window.__TAURI_INTERNALS__.invoke;
+    const t0 = performance.now();
+    const ev = [];
+    window.addEventListener("jejak-bacakan", (e) => ev.push({ ...e.detail, ms: Math.round(performance.now() - t0) }));
+    const tunggu = async (id, jenis) => {
+      for (let i = 0; i < 200; i++) {
+        if (ev.some((x) => x.id === id && x.jenis === jenis)) return true;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return false;
+    };
+    const dikte = await inv("dikte_status", { lang: "id" });
+    const status = await inv("bacakan_status", { lang: "id-ID" });
+    const a = await inv("bacakan", { teks: "Halo, ini uji Bacakan dari Jejak.", lang: "id-ID" });
+    const aSelesai = await tunggu(a.id, "selesai");
+    const b = await inv("bacakan", { teks: "Kalimat panjang ini sengaja dipotong oleh ucapan berikutnya sebelum selesai dibacakan.", lang: "id-ID" });
+    await tunggu(b.id, "mulai");
+    const c = await inv("bacakan", { teks: "Ucapan pengganti.", lang: "id-ID" });
+    const cSelesai = await tunggu(c.id, "selesai");
+    const d = await inv("bacakan", { teks: "Kalimat ini dihentikan dengan tombol Berhenti.", lang: "id-ID" });
+    await tunggu(d.id, "mulai");
+    await inv("bacakan_berhenti");
+    const dBatal = await tunggu(d.id, "batal");
+    let kosong = null;
+    try { await inv("bacakan", { teks: "   " }); } catch (e) { kosong = String(e && e.message || e); }
+    return JSON.stringify({ dikte_status: dikte, bacakan_status: status, ids: [a.id, b.id, c.id, d.id],
+      aSelesai, cSelesai, dBatal, kosong, events: ev });
+    """
+    Task { [weak self, weak wv] in
+      guard let wv else { return }
+      do {
+        let hasil = try await wv.callAsyncJavaScript(js, arguments: [:], in: nil, contentWorld: .page)
+        self?.catatDebug("uji suara \(hasil.map { "\($0)" } ?? "null")")
+      } catch {
+        self?.catatDebug("uji suara gagal: \(error)")
       }
     }
   }
@@ -296,6 +349,7 @@ extension ContentController: WKNavigationDelegate {
       catatDebug("halaman dimuat: \(InstancePolicy.redactedURLForLog(u))")
     }
     ujiStatistikBilaDiminta(webView)
+    ujiSuaraBilaDiminta(webView)
     let sekarang = ProcessInfo.processInfo.systemUptime
     renderRecovery.recordLoadFinished(at: sekarang)
     tugasStabil?.cancel()

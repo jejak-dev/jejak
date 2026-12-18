@@ -26,6 +26,14 @@ tengah. Pengganti `src-tauri` di macOS; Windows dan Linux menyusul.
   `jejak-dikte` di `window`, `detail = { jenis: sementara|final|galat|selesai,
   teks?, pesan?, sesi }`. Satu sesi sekaligus; berhenti saat jendela ditutup,
   halaman dimuat ulang, proses render mati, atau diam 60 detik.
+- Bacakan native (`SpeechService.swift`, logika di `SpeechPolicy`/`VoicePicker`
+  inti): `bacakan_status({ lang? })` → `{ tersedia, suara, kualitas }`;
+  `bacakan({ teks, lang? })` → `{ id, suara }`; `bacakan_berhenti`. Memakai
+  `AVSpeechSynthesizer` dengan suara terbaik terpasang (premium > enhanced >
+  default). Satu ucapan sekaligus (ucapan baru menghentikan yang lama); status
+  dikirim lewat event `jejak-bacakan` (`{ jenis: mulai|selesai|batal, id }`).
+  Uji: `JEJAK_DEBUG=1 JEJAK_SPEECH_SELFTEST=1` menguji `dikte_status` dan alur
+  `bacakan` tanpa meminta izin mikrofon.
 
 ## Build dan uji
 

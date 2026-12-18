@@ -83,3 +83,4 @@
 "dictation.no_mic" = "No microphone found.";
 "dictation.failed" = "Dictation stopped: %@";
 "dictation.silence" = "Dictation stopped after %@ seconds without speech.";
+"speak.empty" = "There is no text to read aloud.";

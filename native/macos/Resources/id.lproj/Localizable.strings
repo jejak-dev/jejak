@@ -83,3 +83,4 @@
 "dictation.no_mic" = "Mikrofon tidak ditemukan.";
 "dictation.failed" = "Dikte berhenti: %@";
 "dictation.silence" = "Dikte berhenti karena tidak ada suara selama %@ detik.";
+"speak.empty" = "Tidak ada teks untuk dibacakan.";

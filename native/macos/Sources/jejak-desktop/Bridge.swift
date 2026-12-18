@@ -19,15 +19,21 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
   var webPID: () -> pid_t? = { nil }
   /// Dikte native (`dikte_*`).
   let dikte = DictationService()
+  /// Bacakan native (`bacakan*`).
+  let bacakan = SpeechService()
 
-  /// Menjalankan skrip event (`jejak-dikte`) di halaman; diisi ContentController.
+  /// Menjalankan skrip event (`jejak-dikte`, `jejak-bacakan`) di halaman; diisi ContentController.
   var kirimSkrip: (String) -> Void = { _ in } {
-    didSet { dikte.kirimSkrip = kirimSkrip }
+    didSet {
+      dikte.kirimSkrip = kirimSkrip
+      bacakan.kirimSkrip = kirimSkrip
+    }
   }
 
-  /// Menghentikan dikte saat halaman tak lagi bisa menerima hasilnya.
+  /// Menghentikan dikte dan Bacakan saat halaman tak lagi bisa menerima hasilnya.
   func hentikanSuara(alasan: String) {
     dikte.batalkan(alasan: alasan)
+    bacakan.berhenti()
   }
 
   init(updates: UpdateController) {
@@ -85,6 +91,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
       return try await dikte.mulai(lang: args?["lang"] as? String)
     case "dikte_berhenti":
       dikte.berhenti()
+      return NSNull()
+    case "bacakan_status":
+      return bacakan.status(lang: args?["lang"] as? String)
+    case "bacakan":
+      return try bacakan.bacakan(teks: args?["teks"] as? String, lang: args?["lang"] as? String)
+    case "bacakan_berhenti":
+      bacakan.berhenti()
       return NSNull()
     case "updater_get_settings":
       return updates.settingsJSON
