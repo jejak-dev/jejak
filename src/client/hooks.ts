@@ -29,10 +29,10 @@ import { parseRegistryView, type RegistryView } from "./lib/registry-view";
 import {
   detectEvents,
   notificationSupport,
-  playBeep,
   showNotification,
   type NotifyPrefs,
 } from "./lib/notify";
+import { playNotifySound } from "./lib/notify-tone";
 import { followSession } from "./lib/sse";
 import { applyCommand, filterCommands, slashContext } from "./lib/slash";
 import type { ContextState } from "./lib/context";
@@ -755,7 +755,7 @@ export function useNotifications(
 
     for (const event of detectEvents(previous, sessions)) {
       showNotification(event, () => onOpenSession(event.sessionId));
-      if (prefs.sound) playBeep();
+      if (prefs.sound) void playNotifySound();
     }
   }, [sessions, prefs, onOpenSession]);
 }
