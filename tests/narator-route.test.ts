@@ -496,3 +496,86 @@ describe("cek sambungan server model narator", () => {
     expect(result.answer).toBe("Semua aman.");
   });
 });
+
+describe("pilihan provider narator", () => {
+  type Selection = { profileId?: string; model?: string };
+
+  function setup(options: { saved?: Selection; session?: { profileId: string; model?: string } }) {
+    const asked: Selection[] = [];
+    const runner: AgentRunner = {
+      async *run() {
+        yield { type: "text", text: "Oke." };
+        yield { type: "result", ok: true };
+      },
+    };
+    const manager = {
+      list: () => [],
+      reportSource: () => {
+        throw new Error("tak dipakai");
+      },
+      reportDone: () => [],
+      get: (id: string) =>
+        id === "s_buka" && options.session !== undefined
+          ? ({ id, ...options.session } as unknown as ReturnType<SessionManager["get"]>)
+          : undefined,
+    } as unknown as Pick<SessionManager, "list" | "reportSource" | "reportDone" | "get">;
+    const service = new NaratorService({
+      runner,
+      manager,
+      resolveProvider: async (selection) => {
+        const pilihan = { ...(selection ?? {}) };
+        asked.push(pilihan);
+        if (pilihan.profileId === "agy") throw new Error("bukan provider");
+        return {
+          profileId: pilihan.profileId ?? "poly-ai",
+          ...(pilihan.model === undefined ? {} : { model: pilihan.model }),
+        };
+      },
+      ...(options.saved === undefined ? {} : { selection: () => options.saved! }),
+      cwd: homeDir,
+      probe: async () => true,
+    });
+    return { service, asked };
+  }
+
+  test("tanpa pengaturan narator: ikut model sesi yang sedang dibuka", async () => {
+    const { service, asked } = setup({ session: { profileId: "kenari-id", model: "deepseek-v4-1-flash" } });
+    const result = await service.ask({ pertanyaan: "Halo", riwayat: [], sesiId: "s_buka" });
+    expect(asked).toEqual([{ profileId: "kenari-id", model: "deepseek-v4-1-flash" }]);
+    expect(result.profileId).toBe("kenari-id");
+    expect(result.model).toBe("deepseek-v4-1-flash");
+  });
+
+  test("pengaturan narator yang diisi menang atas model sesi", async () => {
+    const { service, asked } = setup({
+      saved: { profileId: "minimax", model: "MiniMax-M2.7-highspeed" },
+      session: { profileId: "kenari-id", model: "deepseek-v4-1-flash" },
+    });
+    const result = await service.ask({ pertanyaan: "Halo", riwayat: [], sesiId: "s_buka" });
+    expect(asked).toEqual([{ profileId: "minimax", model: "MiniMax-M2.7-highspeed" }]);
+    expect(result.profileId).toBe("minimax");
+  });
+
+  test("tanpa sesi terbuka, sesi tak dikenal, atau profil sesi bukan provider: bawaan sesi baru", async () => {
+    const tanpaSesi = setup({});
+    expect((await tanpaSesi.service.ask({ pertanyaan: "Halo", riwayat: [] })).profileId).toBe("poly-ai");
+
+    const takDikenal = setup({ session: { profileId: "kenari-id" } });
+    await takDikenal.service.ask({ pertanyaan: "Halo", riwayat: [], sesiId: "s_lain" });
+    expect(takDikenal.asked).toEqual([{}]);
+
+    const agent = setup({ session: { profileId: "agy" } });
+    const hasil = await agent.service.ask({ pertanyaan: "Halo", riwayat: [], sesiId: "s_buka" });
+    expect(agent.asked).toEqual([{ profileId: "agy" }, {}]);
+    expect(hasil.profileId).toBe("poly-ai");
+  });
+});
+
+describe("parseNaratorRequest sesiId", () => {
+  test("menerima id sesi yang sah dan menolak yang tidak", () => {
+    expect(parseNaratorRequest({ pertanyaan: "Halo", sesiId: "s_d5341c08" }).sesiId).toBe("s_d5341c08");
+    expect(parseNaratorRequest({ pertanyaan: "Halo", sesiId: null }).sesiId).toBeUndefined();
+    expect(() => parseNaratorRequest({ pertanyaan: "Halo", sesiId: "../x" })).toThrow("sesiId");
+    expect(() => parseNaratorRequest({ pertanyaan: "Halo", sesiId: 5 })).toThrow("sesiId");
+  });
+});

@@ -38,7 +38,12 @@ export class NaratorError extends Error {
 export interface NaratorRequest {
   pertanyaan: string;
   riwayat: NaratorTurn[];
+  /** Sesi yang sedang dibuka pengguna; modelnya dipakai bila model narator kosong. */
+  sesiId?: string;
 }
+
+/** Pola id sesi yang diterima dari klien. */
+const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
 
 export interface AskNaratorOptions {
   signal?: AbortSignal;
@@ -47,7 +52,7 @@ export interface AskNaratorOptions {
 
 export interface NaratorServiceOptions {
   runner: AgentRunner;
-  manager: Pick<SessionManager, "list" | "reportSource" | "reportDone">;
+  manager: Pick<SessionManager, "list" | "reportSource" | "reportDone" | "get">;
   resolveProvider: (selection?: ProviderSelection) => Promise<ResolvedProvider>;
   /** Pilihan profil/model narator dari Pengaturan; kosong berarti bawaan sesi baru. */
   selection?: () => ProviderSelection | Promise<ProviderSelection>;
@@ -82,7 +87,7 @@ export function parseNaratorRequest(raw: unknown): NaratorRequest {
   }
 
   for (const key of Object.keys(raw)) {
-    if (key !== "pertanyaan" && key !== "riwayat") {
+    if (key !== "pertanyaan" && key !== "riwayat" && key !== "sesiId") {
       throw invalid(`Field "${key}" tidak dikenal.`);
     }
   }
@@ -136,9 +141,18 @@ export function parseNaratorRequest(raw: unknown): NaratorRequest {
     }
   }
 
+  let sesiId: string | undefined;
+  if (raw.sesiId !== undefined && raw.sesiId !== null) {
+    if (typeof raw.sesiId !== "string" || !SESSION_ID_PATTERN.test(raw.sesiId)) {
+      throw invalid("Field sesiId tidak valid.");
+    }
+    sesiId = raw.sesiId;
+  }
+
   return {
     pertanyaan,
     riwayat: riwayat.slice(-NARATOR_MAX_HISTORY_TURNS),
+    ...(sesiId === undefined ? {} : { sesiId }),
   };
 }
 
@@ -207,7 +221,11 @@ export class NaratorService {
     });
   }
 
-  private async pickProvider(): Promise<ResolvedProvider> {
+  /**
+   * Urutan pilihan provider: pengaturan Model narator bila diisi, lalu model
+   * sesi yang sedang dibuka pengguna, lalu bawaan sesi baru (profil aktif).
+   */
+  private async pickProvider(sesiId?: string): Promise<ResolvedProvider> {
     const configured = this.selection === undefined ? undefined : await this.selection();
     const hasCustom =
       configured !== undefined &&
@@ -219,7 +237,18 @@ export class NaratorService {
         return await this.resolveProvider(configured);
       } catch {
         // Profil atau model narator yang dulu tersimpan mungkin sudah dihapus;
-        // jatuh kembali ke provider bawaan yang sama dengan sesi baru.
+        // jatuh kembali ke model sesi atau bawaan sesi baru.
+      }
+    }
+    const session = sesiId === undefined ? undefined : this.manager.get(sesiId);
+    if (session !== undefined && session.profileId !== "") {
+      try {
+        return await this.resolveProvider({
+          profileId: session.profileId,
+          ...(session.model === undefined ? {} : { model: session.model }),
+        });
+      } catch {
+        // Profil sesi bukan provider biasa (mis. agent eksternal) atau sudah dihapus.
       }
     }
     return this.resolveProvider({});
@@ -231,7 +260,7 @@ export class NaratorService {
   ): Promise<{ answer: string; context: string; profileId: string; model?: string }> {
     let provider: ResolvedProvider;
     try {
-      provider = await this.pickProvider();
+      provider = await this.pickProvider(request.sesiId);
     } catch (error) {
       throw new NaratorError(errorMessage(error), "gagal");
     }
