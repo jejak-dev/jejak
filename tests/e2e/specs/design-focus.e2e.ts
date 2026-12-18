@@ -101,13 +101,13 @@ test("mode fokus: kanvas penuh, header hilang, pesan melayang, draf bertahan", a
   await expect(page.locator("header.jk-top")).toBeHidden();
   // Kolom pesan tetap ada dan melayang di bawah-tengah jendela.
   await expect(pesan).toBeVisible();
-  const kotakPesan = await pesan.boundingBox();
-  expect(kotakPesan).not.toBeNull();
-  const tengahPesan = kotakPesan!.x + kotakPesan!.width / 2;
-  // Toleransi memberi ruang untuk pembulatan subpiksel dan scrollbar.
-  expect(Math.abs(tengahPesan - ukuran!.width / 2)).toBeLessThanOrEqual(48);
+  // Yang diukur kartunya, bukan kolom teks: tombol di kanan kolom teks
+  // (dikte, mode suara) membuat kolom teks tidak simetris di dalam kartu.
   const kotakKartu = await page.locator("form.jk-reply").boundingBox();
   expect(kotakKartu).not.toBeNull();
+  const tengahKartu = kotakKartu!.x + kotakKartu!.width / 2;
+  // Toleransi memberi ruang untuk pembulatan subpiksel dan scrollbar.
+  expect(Math.abs(tengahKartu - ukuran!.width / 2)).toBeLessThanOrEqual(48);
   // Tepi bawah kartu dekat tepi bawah jendela.
   expect(ukuran!.height - (kotakKartu!.y + kotakKartu!.height)).toBeLessThanOrEqual(40);
   // Kanvas melebar mendekati seluruh lebar jendela.
