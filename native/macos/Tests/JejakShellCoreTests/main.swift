@@ -79,5 +79,15 @@ await run("ProcessStatsTests.cpuDariDuaSampel") { ProcessStatsTests().cpuDariDua
 await run("ProcessStatsTests.sampelTakSahJadiNil") { ProcessStatsTests().sampelTakSahJadiNil() }
 await run("ProcessStatsTests.pelacakPerPid") { ProcessStatsTests().pelacakPerPid() }
 await run("ProcessStatsTests.bentukJSON") { ProcessStatsTests().bentukJSON() }
+await run("SpeechPolicyTests.pemilihanLocale") { SpeechPolicyTests().pemilihanLocale() }
+await run("SpeechPolicyTests.pemetaanIzin") { SpeechPolicyTests().pemetaanIzin() }
+await run("SpeechPolicyTests.bentukStatus") { SpeechPolicyTests().bentukStatus() }
+await run("SpeechPolicyTests.susunanDetail") { SpeechPolicyTests().susunanDetail() }
+await run("SpeechPolicyTests.skripEventAman") { try SpeechPolicyTests().skripEventAman() }
+await run("SpeechPolicyTests.aturanSatuSesi") { SpeechPolicyTests().aturanSatuSesi() }
+await run("SpeechPolicyTests.pemecahHasil") { SpeechPolicyTests().pemecahHasil() }
+await run("SpeechPolicyTests.batasDiam") { SpeechPolicyTests().batasDiam() }
+await run("SpeechPolicyTests.galatDiam") { SpeechPolicyTests().galatDiam() }
+await run("SpeechPolicyTests.pemilihanSuara") { SpeechPolicyTests().pemilihanSuara() }
 
 finish()
