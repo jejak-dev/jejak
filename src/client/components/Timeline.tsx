@@ -18,7 +18,10 @@ import { Markdown } from "./Markdown";
 import { MediaStrip } from "./MediaStrip";
 import { PermissionCard } from "./PermissionCard";
 import { ReportCardView } from "./ReportCard";
+import { SpeakButton } from "./SpeakButton";
 import { TeamItemView } from "./TeamItem";
+import { cleanMarkdownForSpeech } from "../lib/speech-out";
+import { useSpeechOut } from "../lib/use-speech-out";
 import { nearestSeqTarget, type ReportCardData } from "../lib/report";
 import { activeTurn, turnEntries } from "../lib/turn-nav";
 import { TurnNav } from "./TurnNav";
@@ -423,6 +426,9 @@ export function Timeline({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jumpRequest?.nonce]);
 
+  // Bacakan jawaban agent (native di cangkang macOS, cadangan speechSynthesis).
+  const speech = useSpeechOut();
+
   // Mundur percakapan: tombol kecil di pesan pengguna, konfirmasi dua langkah.
   const [confirmSeq, setConfirmSeq] = useState<number | undefined>(undefined);
   const [rewinding, setRewinding] = useState(false);
@@ -669,13 +675,21 @@ export function Timeline({
   const renderText = (item: TextItem, index: number) => {
     const media =
       sessionId !== undefined && item.streaming !== true ? extractMedia(item.text, cwd) : [];
+    const speakKey = `${sessionId ?? "local"}:text:${index}`;
+    const speakAction =
+      item.streaming !== true && speech.supported && cleanMarkdownForSpeech(item.text) !== "" ? (
+        <SpeakButton
+          speaking={speech.activeKey === speakKey}
+          onToggle={() => speech.toggle(speakKey, item.text)}
+        />
+      ) : null;
     return (
       <div
         class={`jk-text${item.streaming === true ? " jk-text-streaming" : ""}`}
         key={index}
         style={depthStyle(item.depth)}
       >
-        <Markdown text={item.text} />
+        <Markdown text={item.text} actions={speakAction} />
         {sessionId !== undefined && media.length > 0 && (
           <MediaStrip sessionId={sessionId} items={media} />
         )}

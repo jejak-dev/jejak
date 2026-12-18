@@ -308,9 +308,11 @@ export interface MarkdownProps {
   onLink?: LinkHandler;
   /** Pratinjau berkas: gambar menjadi chip (tanpa memuat gambar dari luar). */
   rich?: boolean;
+  /** Tombol aksi tambahan di kaki pesan (mis. Bacakan pada jawaban agent). */
+  actions?: ComponentChild;
 }
 
-export function Markdown({ text, onLink, rich }: MarkdownProps): VNode {
+export function Markdown({ text, onLink, rich, actions }: MarkdownProps): VNode {
   const blocks = parseMarkdown(text, {
     relativeLinks: onLink !== undefined,
     images: rich === true,
@@ -320,7 +322,10 @@ export function Markdown({ text, onLink, rich }: MarkdownProps): VNode {
       {renderBlocks(blocks, onLink, rich)}
       {text !== "" && (
         <div class="jk-md-foot">
-          <CopyButton text={text} label="Salin markdown" />
+          <div class="jk-md-actions">
+            {actions}
+            <CopyButton text={text} label="Salin markdown" />
+          </div>
         </div>
       )}
     </div>

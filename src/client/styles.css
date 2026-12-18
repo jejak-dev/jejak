@@ -2061,9 +2061,9 @@ h2.jk-md-heading {
   margin-bottom: 0;
 }
 
-/* Baris tombol salin tidak boleh memakai ruang layout: di perangkat berkemampuan
-   hover, baris ini setinggi 0 dan tombolnya diletakkan absolut di kanan bawah teks,
-   sehingga tak mendorong blok berikutnya. */
+/* Baris tombol aksi pesan (Bacakan, salin) tidak boleh memakai ruang layout:
+   di perangkat berkemampuan hover, baris ini setinggi 0 dan tombolnya
+   diletakkan absolut di kanan bawah teks, sehingga tak mendorong blok berikutnya. */
 .jk-md-foot {
   display: flex;
   justify-content: flex-end;
@@ -2074,19 +2074,29 @@ h2.jk-md-heading {
 }
 
 /* Tombol yang tak terlihat tak boleh menelan klik blok di bawahnya. */
-.jk-md-foot .jk-copy {
+.jk-md-foot .jk-md-actions {
   position: absolute;
   right: 0;
   top: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.12s ease;
 }
 
-.jk-md:hover .jk-md-foot .jk-copy,
-.jk-md:focus-within .jk-md-foot .jk-copy {
+.jk-md:hover .jk-md-foot .jk-md-actions,
+.jk-md:focus-within .jk-md-foot .jk-md-actions,
+.jk-md-foot .jk-md-actions:has(.jk-speak-active) {
   opacity: 1;
   pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jk-md-foot .jk-md-actions {
+    transition: none;
+  }
 }
 
 /* Layar sentuh: tombol selalu terlihat, jadi kembali ke alur normal agar bisa diketuk. */
@@ -2096,10 +2106,16 @@ h2.jk-md-heading {
     margin: 6px 0 0;
   }
 
-  .jk-md-foot .jk-copy {
+  .jk-md-foot .jk-md-actions {
     position: static;
     opacity: 1;
     pointer-events: auto;
+    gap: 6px;
+  }
+
+  .jk-md-foot .jk-md-actions .jk-copy {
+    min-height: 36px;
+    padding: 0 10px;
   }
 }
 
@@ -2417,6 +2433,21 @@ h2.jk-md-heading {
 .jk-copy-failed {
   color: var(--bad);
   border-color: color-mix(in srgb, var(--bad) 40%, transparent);
+}
+
+.jk-speak-label {
+  user-select: none;
+}
+
+.jk-speak-active {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 40%, transparent);
+}
+
+.jk-speak-active:hover,
+.jk-speak-active:focus-visible {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 65%, transparent);
 }
 
 .jk-tool-count {

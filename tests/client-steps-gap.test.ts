@@ -95,7 +95,7 @@ describe("jarak ringkasan langkah dan teks agen", () => {
   });
 });
 
-describe("baris tombol salin tak memakai ruang", () => {
+describe("baris tombol aksi pesan tak memakai ruang", () => {
   test("baris .jk-md-foot bertinggi 0 dan tombolnya absolut", () => {
     const isi = isiAturan(".jk-md-foot");
     expect(isi).toBeDefined();
@@ -103,7 +103,7 @@ describe("baris tombol salin tak memakai ruang", () => {
     expect(isi).toMatch(/margin:\s*0/);
     expect(isi).toMatch(/position:\s*relative/);
 
-    const tombol = isiAturan(".jk-md-foot .jk-copy");
+    const tombol = isiAturan(".jk-md-foot .jk-md-actions");
     expect(tombol).toBeDefined();
     expect(tombol).toMatch(/position:\s*absolute/);
     expect(tombol).toMatch(/right:\s*0/);
@@ -111,18 +111,19 @@ describe("baris tombol salin tak memakai ruang", () => {
   });
 
   test("tombol tersembunyi tak menangkap klik blok di bawahnya", () => {
-    const tombol = isiAturan(".jk-md-foot .jk-copy");
+    const tombol = isiAturan(".jk-md-foot .jk-md-actions");
     expect(tombol).toMatch(/opacity:\s*0/);
     expect(tombol).toMatch(/pointer-events:\s*none/);
   });
 
-  test("hover dan fokus fokus keyboard menghidupkan tombol", () => {
-    const aktif = isiAturan(".jk-md:hover .jk-md-foot .jk-copy");
+  test("hover, fokus keyboard, dan status Bacakan aktif menghidupkan tombol", () => {
+    const aktif = isiAturan(".jk-md:hover .jk-md-foot .jk-md-actions");
     expect(aktif).toBeDefined();
     expect(aktif).toMatch(/opacity:\s*1/);
     expect(aktif).toMatch(/pointer-events:\s*auto/);
-    // aturan :focus-within memakai isi yang sama
-    expect(isiAturan(".jk-md:focus-within .jk-md-foot .jk-copy")).toBe(aktif);
+    // aturan :focus-within dan :has(.jk-speak-active) memakai isi yang sama
+    expect(isiAturan(".jk-md:focus-within .jk-md-foot .jk-md-actions")).toBe(aktif);
+    expect(isiAturan(".jk-md-foot .jk-md-actions:has(.jk-speak-active)")).toBe(aktif);
   });
 
   test("layar sentuh kembali ke alur normal agar tombol bisa diketuk", () => {
@@ -137,7 +138,7 @@ describe("baris tombol salin tak memakai ruang", () => {
     expect(foot?.isi).toMatch(/margin:\s*6px 0 0/);
 
     const tombol = aturanSentuh.find((a) =>
-      a.selektor.split(",").some((s) => s.trim() === ".jk-md-foot .jk-copy"),
+      a.selektor.split(",").some((s) => s.trim() === ".jk-md-foot .jk-md-actions"),
     );
     expect(tombol?.isi).toMatch(/position:\s*static/);
     expect(tombol?.isi).toMatch(/opacity:\s*1/);

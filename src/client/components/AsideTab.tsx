@@ -8,7 +8,10 @@ import {
   subscribeAside,
   type AsideEntry,
 } from "../lib/aside-thread";
+import { cleanMarkdownForSpeech } from "../lib/speech-out";
+import { useSpeechOut } from "../lib/use-speech-out";
 import { Markdown } from "./Markdown";
+import { SpeakButton } from "./SpeakButton";
 
 export interface AsideTabProps {
   api: Pick<ApiClient, "streamSideQuestion">;
@@ -33,6 +36,7 @@ export function useAsideThread(sessionId: string): readonly AsideEntry[] {
  */
 export function AsideTab({ api, sessionId, enabled }: AsideTabProps) {
   const thread = useAsideThread(sessionId);
+  const speech = useSpeechOut();
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLDivElement | null>(null);
   const busy = thread.some((entry) => entry.status === "menjawab");
@@ -73,7 +77,19 @@ export function AsideTab({ api, sessionId, enabled }: AsideTabProps) {
               <p class="jk-aside-question">{entry.question}</p>
               {entry.answer !== "" && (
                 <div class="jk-aside-answer">
-                  <Markdown text={entry.answer} />
+                  <Markdown
+                    text={entry.answer}
+                    actions={
+                      entry.status !== "menjawab" &&
+                      speech.supported &&
+                      cleanMarkdownForSpeech(entry.answer) !== "" ? (
+                        <SpeakButton
+                          speaking={speech.activeKey === `${sessionId}:aside:${entry.id}`}
+                          onToggle={() => speech.toggle(`${sessionId}:aside:${entry.id}`, entry.answer)}
+                        />
+                      ) : null
+                    }
+                  />
                 </div>
               )}
               {entry.status === "menjawab" && entry.answer === "" && (
