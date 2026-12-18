@@ -790,6 +790,10 @@ export function ReplyBar({
             <AttachButton onFiles={(files) => void att.add(files)} disabled={!usable.allowed || busy} />
             <textarea
               id="jk-reply"
+              // Koreksi otomatis macOS mengganti kata saat spasi (mis. "sau" jadi "Sau").
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck={false}
               ref={textareaRef}
               class="jk-comp-input"
               rows={1}

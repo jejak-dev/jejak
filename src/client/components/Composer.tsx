@@ -800,6 +800,10 @@ export function Composer({
           <AttachButton onFiles={(files) => void att.add(files)} disabled={busy} />
         <textarea
           id="jk-prompt"
+          // Koreksi otomatis macOS mengganti kata saat spasi (mis. "sau" jadi "Sau").
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck={false}
           ref={promptRef}
           class="jk-comp-input"
           rows={1}

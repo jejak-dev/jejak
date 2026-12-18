@@ -113,6 +113,9 @@ export function AsideTab({ api, sessionId, enabled }: AsideTabProps) {
       >
         <textarea
           class="jk-input jk-aside-input"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck={false}
           rows={2}
           placeholder="Tanya di samping…"
           aria-label="Pertanyaan chat samping"
