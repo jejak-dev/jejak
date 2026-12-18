@@ -89,6 +89,7 @@ await run("SpeechPolicyTests.aturanSatuSesi") { SpeechPolicyTests().aturanSatuSe
 await run("SpeechPolicyTests.pemecahHasil") { SpeechPolicyTests().pemecahHasil() }
 await run("SpeechPolicyTests.batasDiam") { SpeechPolicyTests().batasDiam() }
 await run("SpeechPolicyTests.galatDiam") { SpeechPolicyTests().galatDiam() }
+await run("SpeechPolicyTests.pelacakBacakan") { SpeechPolicyTests().pelacakBacakan() }
 await run("SpeechPolicyTests.pemilihanSuara") { SpeechPolicyTests().pemilihanSuara() }
 
 finish()

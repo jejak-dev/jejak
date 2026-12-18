@@ -170,6 +170,38 @@ struct SpeechPolicyTests {
     expect(!SpeechPolicy.isSilentError(domain: "NSOSStatusErrorDomain", code: 1110))
   }
 
+  func pelacakBacakan() {
+    var t = SpeakTracker<Int>()
+    expect(t.isEmpty)
+    t.register(10, id: 1)
+    expect(!t.isEmpty)
+    // Ucapan biasa: mulai lalu selesai.
+    expect(t.resolve(10, .started)?.event == .started)
+    expect(t.resolve(10, .started)?.id == 1)
+    let a = t.resolve(10, .finished)
+    expect(a?.id == 1 && a?.event == .finished)
+    expect(t.isEmpty)
+    // Kunci tak dikenal atau sudah berakhir diabaikan.
+    expect(t.resolve(10, .finished) == nil)
+    expect(t.resolve(99, .started) == nil)
+    // Dihentikan: macOS melapor didFinish, halaman tetap menerima batal.
+    t.register(20, id: 2)
+    expect(t.resolve(20, .started)?.event == .started)
+    t.cancelAll()
+    let b = t.resolve(20, .finished)
+    expect(b?.id == 2 && b?.event == .cancelled)
+    // Ucapan baru setelah penghentian tak ikut batal.
+    t.register(30, id: 3)
+    t.cancelAll()
+    t.register(40, id: 4)
+    // mulai milik ucapan yang sudah dibatalkan tak dilaporkan.
+    expect(t.resolve(30, .started) == nil)
+    expect(t.resolve(30, .cancelled)?.event == .cancelled)
+    expect(t.resolve(40, .started)?.event == .started)
+    expect(t.resolve(40, .finished)?.event == .finished)
+    expect(t.isEmpty)
+  }
+
   func pemilihanSuara() {
     let suara = [
       VoiceCandidate(identifier: "com.apple.voice.compact.id-ID.Damayanti", name: "Damayanti", language: "id-ID", quality: 1),

@@ -140,6 +140,38 @@ public enum SpeakEvent: String, Sendable {
   }
 }
 
+/// Pelacak ucapan Bacakan. `AVSpeechSynthesizer` di macOS melaporkan
+/// `didFinish` (bukan `didCancel`) untuk ucapan yang dihentikan
+/// `stopSpeaking`, jadi penghentian dicatat sendiri: ucapan yang ditandai
+/// `cancelAll` selalu berakhir `batal`, dan `mulai`-nya yang terlambat tak
+/// dilaporkan.
+public struct SpeakTracker<Key: Hashable & Sendable>: Sendable {
+  private var entries: [Key: (id: UInt64, cancelled: Bool)] = [:]
+
+  public init() {}
+
+  public var isEmpty: Bool { entries.isEmpty }
+
+  public mutating func register(_ key: Key, id: UInt64) {
+    entries[key] = (id, false)
+  }
+
+  /// Menandai semua ucapan yang belum berakhir sebagai dibatalkan.
+  public mutating func cancelAll() {
+    for k in entries.keys { entries[k]?.cancelled = true }
+  }
+
+  /// Event untuk halaman dari callback delegate; `nil` bila kunci tak dikenal
+  /// atau `mulai` milik ucapan yang sudah dibatalkan. `selesai`/`batal`
+  /// menghapus kunci.
+  public mutating func resolve(_ key: Key, _ event: SpeakEvent) -> (id: UInt64, event: SpeakEvent)? {
+    guard let e = entries[key] else { return nil }
+    if event == .started { return e.cancelled ? nil : (e.id, .started) }
+    entries[key] = nil
+    return (e.id, e.cancelled ? .cancelled : event)
+  }
+}
+
 /// Aturan satu sesi dikte: `begin` memberi nomor sesi baru atau `nil` bila
 /// masih ada sesi; `end` hanya menutup sesi dengan nomor yang sama, supaya
 /// callback sesi lama tak menutup sesi baru.
