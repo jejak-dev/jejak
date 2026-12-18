@@ -12,6 +12,11 @@ import JejakShellCore
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
   var port: UInt16 = 0
   let updates: UpdateController
+  private let monitor = ProcessMonitor()
+  /// Pid sidecar yang berjalan; diisi AppDelegate.
+  var serverPID: () -> pid_t? = { nil }
+  /// Pid proses WebContent webview utama; diisi ContentController.
+  var webPID: () -> pid_t? = { nil }
 
   init(updates: UpdateController) {
     self.updates = updates
@@ -60,6 +65,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     case "desktop_info":
       let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
       return ["version": v, "platform": "macos"]
+    case "desktop_stats":
+      return monitor.snapshot(serverPID: serverPID(), webPID: webPID())
     case "updater_get_settings":
       return updates.settingsJSON
     case "updater_set_settings":

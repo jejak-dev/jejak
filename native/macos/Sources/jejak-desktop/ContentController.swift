@@ -17,6 +17,13 @@ final class ContentController: NSViewController {
     self.updates = updates
     self.bridge = Bridge(updates: updates)
     super.init(nibName: nil, bundle: nil)
+    bridge.webPID = { [weak self] in self?.webView.flatMap(ProcessMonitor.webProcessID(of:)) }
+  }
+
+  /// Sumber pid sidecar untuk `desktop_stats`.
+  var serverPID: () -> pid_t? {
+    get { bridge.serverPID }
+    set { bridge.serverPID = newValue }
   }
 
   required init?(coder: NSCoder) { fatalError("tak dipakai") }
@@ -28,6 +35,7 @@ final class ContentController: NSViewController {
   private var tugasMuatUlang: Task<Void, Never>?
   private var tugasStabil: Task<Void, Never>?
   private var galatRender = false
+  private var ujiStatistikJalan = false
 
   override func loadView() {
     view = NSView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820))
@@ -194,6 +202,31 @@ final class ContentController: NSViewController {
     FileHandle.standardError.write(Data("jejak-desktop: \(pesan)\n".utf8))
   }
 
+  /// Debug (`JEJAK_DEBUG=1 JEJAK_STATS_SELFTEST=1`): setelah halaman aplikasi
+  /// dimuat, halaman memanggil `desktop_stats` dua kali lewat jembatan yang
+  /// sama dengan klien web, lalu hasilnya dicatat ke stderr.
+  fileprivate func ujiStatistikBilaDiminta(_ wv: WKWebView) {
+    let env = ProcessInfo.processInfo.environment
+    guard env["JEJAK_DEBUG"] == "1", env["JEJAK_STATS_SELFTEST"] == "1", !ujiStatistikJalan,
+          let url = wv.url, url.path != "/__desktop/enter" else { return }
+    ujiStatistikJalan = true
+    let js = """
+    const a = await window.__TAURI_INTERNALS__.invoke("desktop_stats");
+    await new Promise((r) => setTimeout(r, 3000));
+    const b = await window.__TAURI_INTERNALS__.invoke("desktop_stats");
+    return JSON.stringify([a, b]);
+    """
+    Task { [weak self, weak wv] in
+      guard let wv else { return }
+      do {
+        let hasil = try await wv.callAsyncJavaScript(js, arguments: [:], in: nil, contentWorld: .page)
+        self?.catatDebug("desktop_stats \(hasil.map { "\($0)" } ?? "null")")
+      } catch {
+        self?.catatDebug("desktop_stats gagal: \(error)")
+      }
+    }
+  }
+
   fileprivate func bukaEksternal(_ url: String) {
     if let target = NavigationPolicy.externalOpenTarget(url, port: port), let u = URL(string: target) {
       NSWorkspace.shared.open(u)
@@ -242,6 +275,7 @@ extension ContentController: WKNavigationDelegate {
     if let u = webView.url?.absoluteString {
       catatDebug("halaman dimuat: \(InstancePolicy.redactedURLForLog(u))")
     }
+    ujiStatistikBilaDiminta(webView)
     let sekarang = ProcessInfo.processInfo.systemUptime
     renderRecovery.recordLoadFinished(at: sekarang)
     tugasStabil?.cancel()

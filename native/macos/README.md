@@ -12,6 +12,11 @@ tengah. Pengganti `src-tauri` di macOS; Windows dan Linux menyusul.
 - `Sources/jejak-desktop`: AppKit (jendela, splash/galat, menu, jembatan).
 - Jembatan halaman: `window.__TAURI_INTERNALS__.invoke` dipenuhi cangkang
   (info versi, notifikasi native); klien web tidak diubah.
+- `desktop_stats` (tab Kinerja): memori (`ri_phys_footprint`, sama dengan
+  `footprint`) dan CPU (selisih waktu CPU, persen satu inti, `null` pada sampel
+  pertama) untuk cangkang, sidecar, dan proses WebContent. Logika hitung di
+  `ProcessStats` inti. Uji: `JEJAK_DEBUG=1 JEJAK_STATS_SELFTEST=1` memanggilnya
+  dua kali dari halaman dan mencatat hasilnya ke stderr.
 
 ## Build dan uji
 

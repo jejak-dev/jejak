@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     pasangMenu()
     buatJendela()
     content.onRetry = { [weak self] in self?.luncurkan() }
+    content.serverPID = { [weak self] in self?.sidecar?.processID }
     pasangSinyal()
     NSApp.activate(ignoringOtherApps: true)
     updates.onRestart = { [weak self] bundel in self?.mulaiUlangUntukPembaruan(bundel) }
