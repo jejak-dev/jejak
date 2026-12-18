@@ -6,6 +6,7 @@ import type { HeldPromptService } from "../sessions/held-prompts";
 import type { SessionManager } from "../sessions/session-manager";
 import { buildNaratorContext, type NaratorSessionInput } from "./context";
 import { NARATOR_SYSTEM_PROMPT, buildNaratorPrompt, type NaratorTurn } from "./prompt";
+import { tcpProbe, unreachableEndpoint, type TcpProbe } from "./reachability";
 
 /** Batas waktu panggilan model narator (60 detik). */
 export const NARATOR_TIMEOUT_MS = 60_000;
@@ -58,6 +59,8 @@ export interface NaratorServiceOptions {
   now?: () => number;
   /** Batas waktu panggilan model (ms); default 60.000. */
   timeoutMs?: number;
+  /** Cek sambungan TCP ke server model sebelum dipanggil; bawaan sambungan sungguhan. */
+  probe?: TcpProbe;
 }
 
 function invalid(message: string): NaratorError {
@@ -153,6 +156,7 @@ export class NaratorService {
   private readonly questions: NaratorServiceOptions["questions"];
   private readonly now: () => number;
   private readonly timeoutMs: number;
+  private readonly probe: TcpProbe;
 
   constructor(options: NaratorServiceOptions) {
     this.runner = options.runner;
@@ -164,6 +168,7 @@ export class NaratorService {
     this.questions = options.questions;
     this.now = options.now ?? (() => Date.now());
     this.timeoutMs = options.timeoutMs ?? NARATOR_TIMEOUT_MS;
+    this.probe = options.probe ?? tcpProbe;
   }
 
   /** Susun ringkasan konteks dari seluruh sesi, tahanan, dan pertanyaan yang ada di server. */
@@ -223,12 +228,23 @@ export class NaratorService {
   async ask(
     request: NaratorRequest,
     options: AskNaratorOptions = {},
-  ): Promise<{ answer: string; context: string }> {
+  ): Promise<{ answer: string; context: string; profileId: string; model?: string }> {
     let provider: ResolvedProvider;
     try {
       provider = await this.pickProvider();
     } catch (error) {
       throw new NaratorError(errorMessage(error), "gagal");
+    }
+
+    // Server model yang mati membuat CLI mencoba ulang sampai batas waktu habis;
+    // cek sambungan dulu supaya pengguna langsung tahu penyebabnya.
+    const unreachable = await unreachableEndpoint(provider.baseUrl, this.probe);
+    if (unreachable !== undefined) {
+      throw new NaratorError(
+        `Server model narator (profil ${provider.profileId}, ${unreachable}) tidak bisa dihubungi. ` +
+          "Nyalakan servernya, atau pilih model lain di Pengaturan > Fitur > Model narator.",
+        "gagal",
+      );
     }
 
     // Pastikan direktori kerja (`jejakHome`) sudah ada agar CLI/SDK tidak gagal ENOENT.
@@ -311,6 +327,11 @@ export class NaratorService {
       .filter((part) => part !== "")
       .join("\n\n");
     const answer = fromBlocks !== "" ? fromBlocks : deltas.join("").trim();
-    return { answer, context };
+    return {
+      answer,
+      context,
+      profileId: provider.profileId,
+      ...(provider.model === undefined ? {} : { model: provider.model }),
+    };
   }
 }

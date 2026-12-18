@@ -1138,6 +1138,8 @@ export function createApp(options: CreateAppOptions = {}) {
     cwd: jejakHome(env),
     heldPrompts,
     ...(questionService === undefined ? {} : { questions: questionService }),
+    // Runner tiruan tidak memanggil server model, jadi sambungannya tak perlu dicek.
+    ...(modeMock ? { probe: async () => true } : {}),
   });
   (app as unknown as Elysia).use(
     naratorRoutes({

@@ -190,7 +190,7 @@ describe("POST /api/narator/stream", () => {
     expect(parseLines(await res.text())).toEqual([
       { type: "delta", text: "Sesi " },
       { type: "delta", text: "beres." },
-      { type: "done", answer: "Sesi beres." },
+      { type: "done", answer: "Sesi beres.", profil: "lokal", model: "mock-model" },
     ]);
 
     const naratorCall = captured.find((item) => item.systemPrompt !== undefined);
@@ -422,5 +422,77 @@ describe("POST /api/narator/stream", () => {
     expect(receivedOptions?.permissionMode).toBe("plan");
     expect(receivedOptions?.promptSuggestions).toBeUndefined();
     expect(events.some((e) => e.type === "text" && e.text === "Semua sesi aman.")).toBe(true);
+  });
+});
+
+describe("cek sambungan server model narator", () => {
+  function serviceWith(options: { baseUrl?: string; reachable: boolean; runner?: AgentRunner }) {
+    const probes: Array<{ host: string; port: number }> = [];
+    const calls: RunInput[] = [];
+    const runner: AgentRunner = options.runner ?? {
+      async *run(input) {
+        calls.push(input);
+        yield { type: "text", text: "Semua aman." };
+        yield { type: "result", ok: true };
+      },
+    };
+    const provider = {
+      profileId: "poly-ai",
+      model: "qwen-lokal",
+      apiKey: KEY,
+      ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
+    };
+    const manager = new SessionManager({ runner, resolveProvider: async () => provider });
+    const service = new NaratorService({
+      runner,
+      manager,
+      resolveProvider: async () => provider,
+      cwd: homeDir,
+      probe: async (host, port) => {
+        probes.push({ host, port });
+        return options.reachable;
+      },
+    });
+    return { service, probes, calls };
+  }
+
+  test("server model mati: galat jelas tanpa memanggil runner", async () => {
+    const { service, probes, calls } = serviceWith({
+      baseUrl: "http://127.0.0.1:8095",
+      reachable: false,
+    });
+    const plugin = new Elysia().use(naratorRoutes({ service }));
+    const res = await req(plugin, "POST", "/api/narator/stream", { body: { pertanyaan: "Halo" } });
+    const events = parseLines(await res.text());
+    expect(probes).toEqual([{ host: "127.0.0.1", port: 8095 }]);
+    expect(calls).toHaveLength(0);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.type).toBe("error");
+    expect(String(events[0]?.message)).toContain("poly-ai");
+    expect(String(events[0]?.message)).toContain("127.0.0.1:8095");
+    expect(String(events[0]?.message)).not.toContain(KEY);
+  });
+
+  test("server model hidup: runner dipanggil dan done membawa profil serta model", async () => {
+    const { service, probes, calls } = serviceWith({
+      baseUrl: "https://kenari.test",
+      reachable: true,
+    });
+    const plugin = new Elysia().use(naratorRoutes({ service }));
+    const res = await req(plugin, "POST", "/api/narator/stream", { body: { pertanyaan: "Halo" } });
+    const events = parseLines(await res.text());
+    expect(probes).toEqual([{ host: "kenari.test", port: 443 }]);
+    expect(calls).toHaveLength(1);
+    expect(events).toEqual([
+      { type: "done", answer: "Semua aman.", profil: "poly-ai", model: "qwen-lokal" },
+    ]);
+  });
+
+  test("tanpa base URL (API bawaan) tidak dicek", async () => {
+    const { service, probes, calls } = serviceWith({ reachable: false });
+    const result = await service.ask({ pertanyaan: "Halo", riwayat: [] });
+    expect(probes).toHaveLength(0);
+    expect(calls).toHaveLength(1);
+    expect(result.answer).toBe("Semua aman.");
   });
 });

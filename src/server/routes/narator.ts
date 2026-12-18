@@ -105,7 +105,12 @@ export function naratorRoutes(options: NaratorRoutesOptions): Elysia {
                 signal: abort.signal,
                 onDelta: (text) => send({ type: "delta", text }),
               });
-              send({ type: "done", answer: result.answer });
+              send({
+                type: "done",
+                answer: result.answer,
+                profil: result.profileId,
+                ...(result.model === undefined ? {} : { model: result.model }),
+              });
             } catch (error) {
               send({
                 type: "error",
