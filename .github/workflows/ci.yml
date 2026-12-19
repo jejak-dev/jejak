@@ -20,17 +20,10 @@ jobs:
   tes:
     name: Tes (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # Windows masih beta: kegagalan di runner Windows tidak memblokir PR.
-    # Rencana perbaikan ada di R6.
-    continue-on-error: ${{ matrix.beta }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-latest
-            beta: false
-          - os: windows-latest
-            beta: true
+        os: [macos-latest, windows-latest]
     steps:
       - name: Ambil kode
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
