@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { browseDirs, BrowseError } from "../src/server/files/browse";
+import { browseDirs, driveRoot, BrowseError } from "../src/server/files/browse";
 import { removeTemp } from "./helpers/temp";
 
 let root: string;
@@ -69,6 +69,12 @@ describe("browseDirs", () => {
     } finally {
       await removeTemp(target);
     }
+  });
+
+  test("akar drive Windows tetap bergaris miring", () => {
+    expect(driveRoot("D:", "win32")).toBe("D:\\");
+    expect(driveRoot("D:\\proyek", "win32")).toBe("D:\\proyek");
+    expect(driveRoot("/", "darwin")).toBe("/");
   });
 
   test("parent benar dan null di akar", async () => {

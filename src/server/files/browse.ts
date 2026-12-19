@@ -59,6 +59,14 @@ function validatePath(input: unknown, home: string, platform: NodeJS.Platform): 
   return input;
 }
 
+/**
+ * Di Windows `realpath` akar drive bisa kehilangan garis miringnya (`D:`), yang
+ * berarti "folder aktif di drive D", bukan akarnya.
+ */
+export function driveRoot(path: string, platform: NodeJS.Platform = process.platform): string {
+  return platform === "win32" && /^[A-Za-z]:$/.test(path) ? `${path}\\` : path;
+}
+
 async function hasGit(dir: string, p: PathApi): Promise<boolean> {
   try {
     await lstat(p.join(dir, ".git"));
@@ -85,7 +93,7 @@ export async function browseDirs(
 
   let target: string;
   try {
-    target = await realpath(requested);
+    target = driveRoot(await realpath(requested), platform);
   } catch {
     throw new BrowseError(NOT_FOUND, 404);
   }
@@ -116,7 +124,7 @@ export async function browseDirs(
       entryPath = p.join(target, dirent.name);
     } else if (dirent.isSymbolicLink()) {
       try {
-        entryPath = await realpath(p.join(target, dirent.name));
+        entryPath = driveRoot(await realpath(p.join(target, dirent.name)), platform);
       } catch {
         continue; // symlink rusak
       }
