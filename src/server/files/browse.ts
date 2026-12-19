@@ -26,8 +26,9 @@ export class BrowseError extends Error {
   constructor(
     message: string,
     public readonly status: 400 | 404,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = "BrowseError";
   }
 }
@@ -102,8 +103,8 @@ export async function browseDirs(
   let dirents;
   try {
     dirents = await readdir(target, { withFileTypes: true });
-  } catch {
-    throw new BrowseError(UNREADABLE, 400);
+  } catch (error) {
+    throw new BrowseError(UNREADABLE, 400, { cause: error });
   }
 
   const entries: BrowseEntry[] = [];
