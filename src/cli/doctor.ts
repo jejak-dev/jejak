@@ -103,6 +103,9 @@ export async function collectChecks(ctx: DoctorContext = {}): Promise<Check[]> {
   const path = ctx.providersPath ?? providersPath(env);
   const resolveSdk = ctx.resolveSdk ?? defaultResolveSdk;
   const platform = ctx.platform ?? process.platform;
+  // Windows mengatur akses lewat ACL; bit izin gaya Unix di sana selalu tampak longgar.
+  const isLoose = (mode: number): boolean => !isWindows(platform) && (mode & 0o077) !== 0;
+  const modeText = (text: string): string => (isWindows(platform) ? "izin diatur Windows" : text);
   const checks: Check[] = [];
 
   let compiled = false;
@@ -250,13 +253,13 @@ export async function collectChecks(ctx: DoctorContext = {}): Promise<Check[]> {
 
   if (fileMode !== null) {
     const issues: string[] = [];
-    if ((fileMode & 0o077) !== 0) {
+    if (isLoose(fileMode)) {
       issues.push(`berkas dapat diakses grup/lainnya; sarankan chmod 600 ${path}`);
     }
     const directory = dirname(path);
     try {
       const dirInfo = await stat(directory);
-      if ((dirInfo.mode & 0o077) !== 0) {
+      if (isLoose(dirInfo.mode)) {
         issues.push(`direktori induk dapat diakses grup/lainnya; sarankan chmod 700 ${directory}`);
       }
     } catch {
@@ -265,7 +268,7 @@ export async function collectChecks(ctx: DoctorContext = {}): Promise<Check[]> {
     checks.push({
       name: "Izin providers.json",
       status: issues.length === 0 ? "ok" : "peringatan",
-      detail: issues.length === 0 ? "izin 600/700" : issues.join("; "),
+      detail: issues.length === 0 ? modeText("izin 600/700") : issues.join("; "),
     });
   }
 
@@ -289,7 +292,7 @@ export async function collectChecks(ctx: DoctorContext = {}): Promise<Check[]> {
       });
     } else {
       const sizeKb = Math.max(0, Math.round(storageInfo.size / 1024));
-      const loose = (storageInfo.mode & 0o077) !== 0;
+      const loose = isLoose(storageInfo.mode);
       const version = readSchemaVersion(storagePath);
       const versionText = version === null ? "versi skema tidak terbaca" : `skema v${version}`;
       const issues = [`${storagePath}; ${sizeKb} KB; ${versionText}`];
@@ -366,7 +369,7 @@ export async function collectChecks(ctx: DoctorContext = {}): Promise<Check[]> {
         hasIndex = false;
       }
 
-      const loose = (dirInfo.mode & 0o077) !== 0;
+      const loose = isLoose(dirInfo.mode);
       const issues = [
         `${dir}; ${files.length} berkas; ${active} aktif/${proposed} usulan; ${problems} problems; ${hasIndex ? "indeks ada" : "indeks belum ada"}`,
       ];
@@ -403,9 +406,9 @@ export async function collectChecks(ctx: DoctorContext = {}): Promise<Check[]> {
       });
     } else {
       const scanned = await scanWorkspaceFiles(dir);
-      const loose = (dirInfo.mode & 0o077) !== 0;
+      const loose = isLoose(dirInfo.mode);
       const issues = [
-        `${dir}; ${scanned.items.length} workspace; ${scanned.problems.length} problems; ${loose ? "izin lebih longgar dari 700; sarankan chmod 700" : "izin 700"}`,
+        `${dir}; ${scanned.items.length} workspace; ${scanned.problems.length} problems; ${loose ? "izin lebih longgar dari 700; sarankan chmod 700" : modeText("izin 700")}`,
       ];
       checks.push({
         name: "Workspace",
@@ -457,14 +460,14 @@ export async function collectChecks(ctx: DoctorContext = {}): Promise<Check[]> {
     } else {
       try {
         const info = await stat(path);
-        loose = info.isFile() && (info.mode & 0o077) !== 0;
+        loose = info.isFile() && isLoose(info.mode);
       } catch {
         loose = false;
       }
       if (read.problems.some((problem) => problem.reason === "JSON tidak valid")) {
         issues.push("berkas rusak; perbaiki atau hapus");
       }
-      issues.push(loose ? "izin lebih longgar dari 600; sarankan chmod 600" : "izin 600");
+      issues.push(loose ? "izin lebih longgar dari 600; sarankan chmod 600" : modeText("izin 600"));
     }
     checks.push({
       name: "Server MCP",

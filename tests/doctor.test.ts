@@ -16,6 +16,7 @@ import { computeIntegrity } from "../src/server/sdk/tarball";
 import { VERSION } from "../src/shared/version";
 import { buildTar, gzipOf, packageEntries } from "./helpers/tar-builder";
 import { removeTemp } from "./helpers/temp";
+import { WINDOWS } from "./helpers/platform";
 
 let root: string;
 let providersFile: string;
@@ -187,10 +188,24 @@ test("izin 600 dan 700 berstatus ok", async () => {
 
   const permissions = find(checks, "Izin providers.json");
   expect(permissions.status).toBe("ok");
-  expect(permissions.detail).toBe("izin 600/700");
+  expect(permissions.detail).toBe(WINDOWS ? "izin diatur Windows" : "izin 600/700");
 });
 
-test("izin berkas longgar menghasilkan peringatan chmod 600", async () => {
+test("di Windows izin gaya Unix tidak diperingatkan", async () => {
+  await writeRegistryFile();
+  await chmod(providersFile, 0o666);
+  const checks = await collect({
+    env: {},
+    providersPath: providersFile,
+    resolveSdk: () => null,
+    platform: "win32",
+  });
+  const permissions = find(checks, "Izin providers.json");
+  expect(permissions.status).toBe("ok");
+  expect(permissions.detail).toBe("izin diatur Windows");
+});
+
+test.skipIf(WINDOWS)("izin berkas longgar menghasilkan peringatan chmod 600", async () => {
   await writeRegistryFile();
   await chmod(providersFile, 0o644);
 
@@ -205,7 +220,7 @@ test("izin berkas longgar menghasilkan peringatan chmod 600", async () => {
   expect(permissions.detail).toContain("chmod 600");
 });
 
-test("izin direktori longgar menghasilkan peringatan chmod 700", async () => {
+test.skipIf(WINDOWS)("izin direktori longgar menghasilkan peringatan chmod 700", async () => {
   await writeRegistryFile();
   await chmod(homeDir, 0o755);
 
@@ -353,7 +368,7 @@ test("penyimpanan sesi: berkas ada dengan izin dan versi skema", async () => {
   expect(storage.detail).toContain("KB");
 });
 
-test("penyimpanan sesi: izin longgar memberi peringatan", async () => {
+test.skipIf(WINDOWS)("penyimpanan sesi: izin longgar memberi peringatan", async () => {
   await mkdir(homeDir, { recursive: true, mode: 0o700 });
   const { SqliteSessionStore } = await import("../src/server/sessions/session-store");
   const store = new SqliteSessionStore(join(homeDir, "sessions.db"));
@@ -466,7 +481,7 @@ test("memory: berkas rusak dihitung sebagai problems", async () => {
   expect(memory.detail).toContain("indeks belum ada");
 });
 
-test("memory: izin folder longgar memberi peringatan", async () => {
+test.skipIf(WINDOWS)("memory: izin folder longgar memberi peringatan", async () => {
   await mkdir(join(homeDir, "memory"), { recursive: true, mode: 0o755 });
   await chmod(join(homeDir, "memory"), 0o755);
 
@@ -530,10 +545,10 @@ test("workspace: ada berkas dan berkas rusak dihitung problems", async () => {
   expect(workspace.status).toBe("ok");
   expect(workspace.detail).toContain("1 workspace");
   expect(workspace.detail).toContain("1 problems");
-  expect(workspace.detail).toContain("izin 700");
+  expect(workspace.detail).toContain(WINDOWS ? "izin diatur Windows" : "izin 700");
 });
 
-test("workspace: izin folder longgar memberi peringatan", async () => {
+test.skipIf(WINDOWS)("workspace: izin folder longgar memberi peringatan", async () => {
   await mkdir(join(homeDir, "workspaces"), { recursive: true, mode: 0o755 });
   await chmod(join(homeDir, "workspaces"), 0o755);
 
@@ -655,11 +670,11 @@ test("server MCP: jumlah server, aktif, dan izin 600", async () => {
   expect(mcp.status).toBe("ok");
   expect(mcp.detail).toContain("2 server");
   expect(mcp.detail).toContain("1 aktif");
-  expect(mcp.detail).toContain("izin 600");
+  expect(mcp.detail).toContain(WINDOWS ? "izin diatur Windows" : "izin 600");
   expect(JSON.stringify(checks)).not.toContain("rahasia-header-jangan-bocor");
 });
 
-test("server MCP: izin longgar dan berkas rusak memberi peringatan", async () => {
+test.skipIf(WINDOWS)("server MCP: izin longgar dan berkas rusak memberi peringatan", async () => {
   const { McpServerService } = await import("../src/server/mcp/mcp-service");
   const file = join(homeDir, "mcp-servers.json");
   const service = new McpServerService({ path: file });
