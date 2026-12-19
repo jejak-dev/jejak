@@ -62,6 +62,8 @@ export interface SdkRoutesOptions {
   now?: () => string;
   /** Opsi pencarian CLI `claude`; untuk pengujian agar tak menjalankan claude sungguhan. */
   locate?: LocateOptions;
+  /** Pemeriksa `--version` binary CLI yang baru dipasang; untuk pengujian. */
+  verifyCli?: LocateOptions["runVersion"];
   /** Deteksi binary terkompilasi; bawaan `detectCompiled`. */
   isCompiled?: () => boolean;
 }
@@ -688,6 +690,7 @@ export function sdkRoutes(options: SdkRoutesOptions = {}): Elysia {
             root,
             version,
             ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
+            ...(options.verifyCli === undefined ? {} : { runVersion: options.verifyCli }),
             now,
           });
           invalidateClaudeCache();

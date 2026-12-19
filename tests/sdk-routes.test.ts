@@ -11,6 +11,7 @@ import { cliExecutableName, cliPlatform } from "../src/server/sdk/cli-store";
 import { PACKUMENT_URL, buildTarballUrl } from "../src/server/sdk/registry";
 import { computeIntegrity } from "../src/server/sdk/tarball";
 import { buildTar, gzipOf, packageEntries, type TarInput } from "./helpers/tar-builder";
+import { WINDOWS } from "./helpers/platform";
 import { removeTemp } from "./helpers/temp";
 
 const NAMA = "@anthropic-ai/claude-agent-sdk";
@@ -202,6 +203,8 @@ function makeApp(
           sdk: {
             root,
             locate,
+            // Skrip `#!/bin/sh` tak bisa dijalankan Windows; di sana versinya dipalsukan.
+            ...(WINDOWS ? { verifyCli: async () => "2.1.0 (Claude Code)" } : {}),
             ...(options.isCompiled === undefined ? {} : { isCompiled: options.isCompiled }),
           },
         }),
