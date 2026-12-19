@@ -105,7 +105,9 @@ describe("SessionManager + worktree", () => {
     expect(info.cwd).toBe(info.worktree!.path);
 
     expect(capture.inputs[0]?.cwd).toBe(info.worktree!.path);
-    expect((await git(info.cwd, ["rev-parse", "--show-toplevel"])).trim()).toBe(await realpath(info.worktree!.path));
+    expect(await realpath((await git(info.cwd, ["rev-parse", "--show-toplevel"])).trim())).toBe(
+      await realpath(info.worktree!.path),
+    );
   });
 
   test("cwd kerja memakai subdir saat cwd di subfolder repo", async () => {

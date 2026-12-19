@@ -243,6 +243,9 @@ describe("Timeline dengan tombol Bacakan", () => {
 
   test("jawaban agent menampilkan Bacakan, berubah jadi Berhenti saat aktif, dan berhenti saat selesai", async () => {
     bersihkanDom = installDom();
+    // Store bersama bisa sudah dibuat berkas tes lain (tanpa jembatan native);
+    // urutan berkas tes berbeda antar-OS.
+    resetSharedSpeechOut();
     let nextId = 1;
     const panggilan: { cmd: string; args?: Record<string, unknown> }[] = [];
     (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {
@@ -280,11 +283,6 @@ describe("Timeline dengan tombol Bacakan", () => {
     await flushEffects();
 
     // Hanya 2 jawaban selesai yang punya tombol Bacakan (bukan pesan pengguna atau streaming).
-    // Status Bacakan dibaca async; beri waktu pada mesin yang pewaktunya kasar (Windows).
-    for (let i = 0; i < 50 && tombolBacakan(root).length < 2; i += 1) {
-      await tunda();
-      await flushEffects();
-    }
     const tombol = tombolBacakan(root);
     expect(tombol).toHaveLength(2);
     expect(tombol[0]?.textContent).toBe("Bacakan");

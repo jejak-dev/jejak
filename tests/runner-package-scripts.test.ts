@@ -86,7 +86,7 @@ describe("script package.json", () => {
 
   test("nama aneh di-quote dengan kutip tunggal", async () => {
     await tulisPackage({ scripts: { "nama dengan spasi": "echo hai", "a'b": "echo kutip" } });
-    const scripts = readPackageScripts(dir);
+    const scripts = readPackageScripts(dir, "linux");
     expect(scripts[0]?.command).toBe("bun run 'nama dengan spasi'");
     expect(scripts[1]?.command).toBe("bun run 'a'\\''b'");
     expect(quoteScriptName("biasa")).toBe("biasa");
