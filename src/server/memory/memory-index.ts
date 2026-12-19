@@ -540,7 +540,21 @@ export class MemoryIndex {
     return row.total;
   }
 
+  /** Tutup indeks; statement difinalkan supaya Windows melepas kunci berkasnya. */
   close(): void {
+    for (const statement of [
+      this.stmtUpsert,
+      this.stmtDeleteById,
+      this.stmtDeleteByPath,
+      this.stmtRowId,
+      this.stmtFtsDelete,
+      this.stmtFtsInsert,
+      this.stmtFileGet,
+      this.stmtFileUpsert,
+      this.stmtDeleteFile,
+    ]) {
+      statement.finalize();
+    }
     this.db.close();
   }
 }
