@@ -3,6 +3,7 @@ import { open, readdir, readFile, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { homedir } from "node:os";
 import nodePath, { basename, dirname, join, resolve } from "node:path";
+import { isWindows } from "../platform";
 
 /** Batas jumlah berkas memory yang dibaca dari satu folder. */
 export const CLAUDE_MEMORY_MAX_FILES = 200;
@@ -108,7 +109,9 @@ export function claudeMemoryDir(configRoot: string, projectPath: string): string
 export function canonicalPath(path: string): string {
   const absolute = resolve(path);
   try {
-    return realpathSync(absolute);
+    // Varian native di Windows juga mengurai nama pendek 8.3 (RUNNER~1),
+    // sama seperti `realpath` dari node:fs/promises.
+    return isWindows() ? realpathSync.native(absolute) : realpathSync(absolute);
   } catch {
     return absolute;
   }
