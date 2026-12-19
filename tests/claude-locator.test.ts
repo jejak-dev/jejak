@@ -17,6 +17,7 @@ import {
   resolveWindowsShim,
 } from "../src/server/sdk/claude-locator";
 import { removeTemp } from "./helpers/temp";
+import { WINDOWS, izin } from "./helpers/platform";
 
 let dir: string;
 let home: string;
@@ -96,10 +97,10 @@ describe("validateClaudePath", () => {
 describe("commonClaudePaths", () => {
   test("macOS dan linux memakai lokasi umum", () => {
     const paths = commonClaudePaths("/home/u", "linux");
-    expect(paths).toContain("/home/u/.local/bin/claude");
+    expect(paths).toContain(join("/home/u", ".local/bin/claude"));
     expect(paths).toContain("/opt/homebrew/bin/claude");
     expect(paths).toContain("/usr/local/bin/claude");
-    expect(paths).toContain("/home/u/.claude/local/claude");
+    expect(paths).toContain(join("/home/u", ".claude/local/claude"));
   });
 
   test("windows memakai lokasi miliknya sendiri", () => {
@@ -239,7 +240,11 @@ describe("locateClaude", () => {
 });
 
 describe("defaultRunVersion", () => {
-  test("membaca versi dari keluaran --version", async () => {
+  test("menjalankan binary sungguhan di semua platform", async () => {
+    expect(await defaultRunVersion(process.execPath, 5000)).toContain(Bun.version);
+  });
+
+  test.skipIf(WINDOWS)("membaca versi dari keluaran --version", async () => {
     const path = await skrip("claude-versi.sh", '#!/bin/sh\necho "2.1.0 (Claude Code)"\n');
     expect(await defaultRunVersion(path, 5000)).toBe("2.1.0 (Claude Code)");
   });
@@ -254,7 +259,7 @@ describe("defaultRunVersion", () => {
     expect(await defaultRunVersion(path, 5000)).toBeNull();
   });
 
-  test("keluar lebih dari 200 karakter dipangkas", async () => {
+  test.skipIf(WINDOWS)("keluar lebih dari 200 karakter dipangkas", async () => {
     const path = await skrip(
       "claude-panjang.sh",
       `#!/bin/sh\nprintf '1.2.3%s\\n' "$(head -c 300 /dev/zero | tr '\\0' 'x')"\n`,
@@ -301,9 +306,9 @@ describe("berkas pengaturan jalur", () => {
   test("mode berkas 0600 dan direktori 0700", async () => {
     await writeClaudeSetting("/usr/local/bin/claude", env);
     const info = await stat(claudeSettingPath(env));
-    expect(info.mode & 0o777).toBe(0o600);
+    expect(info.mode & 0o777).toBe(izin(0o600));
     const dirInfo = await stat(home);
-    expect(dirInfo.mode & 0o777).toBe(0o700);
+    expect(dirInfo.mode & 0o777).toBe(izin(0o700));
   });
 
   test("berkas rusak dibaca sebagai null", async () => {

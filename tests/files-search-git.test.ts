@@ -6,6 +6,7 @@ import { createApp } from "../src/server";
 import type { AgentRunner } from "../src/server/agent";
 import { searchText } from "../src/server/files/search";
 import { removeTemp } from "./helpers/temp";
+import { WINDOWS } from "./helpers/platform";
 
 let dir: string;
 let luar: string;
@@ -46,7 +47,8 @@ beforeEach(async () => {
   await writeFile(join(dir, "multi.txt"), "xx foo yy foo\n");
   await writeFile(join(dir, "multi byte.txt"), "é foo z\n");
   await writeFile(join(dir, "cat.txt"), "cat concatenate cat\n");
-  await writeFile(join(dir, "weird:name file.txt"), "foo weird\n");
+  // Windows melarang `:` di nama berkas.
+  if (!WINDOWS) await writeFile(join(dir, "weird:name file.txt"), "foo weird\n");
   await writeFile(join(dir, "upper.txt"), "FOO\n");
   await writeFile(join(dir, "lower.txt"), "foo\n");
   await git(dir, ["init", "-q", "."]);
@@ -215,7 +217,7 @@ describe("pencarian dengan git grep", () => {
     ]);
   });
 
-  test("nama berkas berisi titik dua dan spasi terbaca", async () => {
+  test.skipIf(WINDOWS)("nama berkas berisi titik dua dan spasi terbaca", async () => {
     const result = await searchText(dir, "weird");
     expect(result.matches).toHaveLength(1);
     expect(result.matches[0]?.path).toBe("weird:name file.txt");

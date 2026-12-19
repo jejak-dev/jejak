@@ -13,6 +13,7 @@ import {
   undoChange,
 } from "../src/server/files/revert";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 let undoDir: string;
@@ -432,7 +433,7 @@ describe("undo", () => {
 
     await undoChange(SESSION, dir, reject.undoId, options());
     const mode = (await stat(join(dir, "a.txt"))).mode & 0o777;
-    expect(mode).toBe(0o755);
+    expect(mode).toBe(izin(0o755));
   });
 });
 
@@ -454,9 +455,9 @@ describe("snapshot", () => {
     const dirMode = (await stat(join(undoDir, SESSION))).mode & 0o777;
     const snapMode = (await stat(join(undoDir, SESSION, reject.undoId))).mode & 0o777;
     const metaMode = (await stat(join(undoDir, SESSION, reject.undoId, "meta.json"))).mode & 0o777;
-    expect(dirMode).toBe(0o700);
-    expect(snapMode).toBe(0o700);
-    expect(metaMode).toBe(0o600);
+    expect(dirMode).toBe(izin(0o700));
+    expect(snapMode).toBe(izin(0o700));
+    expect(metaMode).toBe(izin(0o600));
   });
 
   test("maksimal 20 snapshot per sesi, yang tertua dihapus", async () => {

@@ -11,6 +11,7 @@ import {
   prepareDataDir,
 } from "../src/server/data-version";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let home: string;
 
@@ -97,8 +98,8 @@ describe("prepareDataDir", () => {
       appVersion: APP,
       updatedAt: "2026-11-14T00:00:00.000Z",
     });
-    expect(await mode(join(home, DATA_VERSION_FILE))).toBe(0o600);
-    expect(await mode(home)).toBe(0o700);
+    expect(await mode(join(home, DATA_VERSION_FILE))).toBe(izin(0o600));
+    expect(await mode(home)).toBe(izin(0o700));
   });
 
   test("versi sama tidak menulis apa pun", async () => {
@@ -272,10 +273,10 @@ describe("prepareDataDir", () => {
     const hasil = await prepareDataDir({ home, appVersion: APP, now: tetap() });
     const backupDir = hasil.backupDir ?? "";
 
-    expect(await mode(join(home, "backup"))).toBe(0o700);
-    expect(await mode(backupDir)).toBe(0o700);
-    expect(await mode(join(backupDir, "sessions.db"))).toBe(0o600);
-    expect(await mode(join(backupDir, "providers.json"))).toBe(0o600);
+    expect(await mode(join(home, "backup"))).toBe(izin(0o700));
+    expect(await mode(backupDir)).toBe(izin(0o700));
+    expect(await mode(join(backupDir, "sessions.db"))).toBe(izin(0o600));
+    expect(await mode(join(backupDir, "providers.json"))).toBe(izin(0o600));
   });
 
   test("paling banyak tiga cadangan versi terbaru disimpan", async () => {
@@ -349,8 +350,8 @@ describe("prepareDataDir", () => {
     const hasil = await prepareDataDir({ home: baru, appVersion: APP, now: tetap() });
 
     expect(hasil.action).toBe("fresh");
-    expect(await mode(baru)).toBe(0o700);
-    expect(await mode(join(baru, DATA_VERSION_FILE))).toBe(0o600);
+    expect(await mode(baru)).toBe(izin(0o700));
+    expect(await mode(join(baru, DATA_VERSION_FILE))).toBe(izin(0o600));
   });
 
   test("versi sama tak menulis berkas versi sehingga izin tak berubah", async () => {
@@ -360,6 +361,6 @@ describe("prepareDataDir", () => {
     const hasil = await prepareDataDir({ home, appVersion: APP, now: tetap() });
 
     expect(hasil.action).toBe("same");
-    expect(await mode(join(home, DATA_VERSION_FILE))).toBe(0o644);
+    expect(await mode(join(home, DATA_VERSION_FILE))).toBe(izin(0o644));
   });
 });

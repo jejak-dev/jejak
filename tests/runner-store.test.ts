@@ -96,7 +96,7 @@ describe("store runner", () => {
   });
 
   test("lokasi berkas mengikuti JEJAK_HOME", () => {
-    expect(runnerPath({ JEJAK_HOME: "/tmp/jejak-uji" })).toBe("/tmp/jejak-uji/runner.json");
+    expect(runnerPath({ JEJAK_HOME: "/tmp/jejak-uji" })).toBe(join("/tmp/jejak-uji", "runner.json"));
   });
 });
 

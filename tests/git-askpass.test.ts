@@ -9,6 +9,7 @@ import {
   writeAskpass,
 } from "../src/server/git/askpass";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 /** Isi askpass POSIX yang harus persis sama dengan versi lama. */
 const POSIX_SKRIP = '#!/bin/sh\ncase "$1" in\n  Username*) echo oauth2 ;;\n  *) echo "$JEJAK_GIT_TOKEN" ;;\nesac\n';
@@ -65,7 +66,7 @@ test("writeAskpass menulis berkas, idempoten, dan memperbaiki isi berbeda", asyn
 test("writeAskpass di POSIX memberi izin 0700", async () => {
   const path = writeAskpass(dir, "linux");
   const info = await stat(path);
-  expect(info.mode & 0o777).toBe(0o700);
+  expect(info.mode & 0o777).toBe(izin(0o700));
 });
 
 test("writeAskpass di Windows menulis askpass.cmd dengan CRLF", async () => {

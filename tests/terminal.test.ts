@@ -7,6 +7,7 @@ import { SqliteAuditStore } from "../src/server/audit/audit-store";
 import { checkSecretAccess } from "../src/server/security/secret-paths";
 import { TerminalError, TerminalManager, scrubEnv } from "../src/server/terminal/terminal-manager";
 import { removeTemp } from "./helpers/temp";
+import { ENTER, WINDOWS, opsiShell } from "./helpers/platform";
 
 let dir: string;
 let manager: TerminalManager | undefined;
@@ -22,7 +23,7 @@ afterEach(async () => {
 });
 
 function newManager(options: ConstructorParameters<typeof TerminalManager>[0] = {}): TerminalManager {
-  manager = new TerminalManager({ shell: "/bin/sh", env: { PATH: process.env.PATH, HOME: dir }, ...options });
+  manager = new TerminalManager({ ...opsiShell(dir), ...options });
   return manager;
 }
 
@@ -62,7 +63,10 @@ describe("TerminalManager (PTY nyata)", () => {
       onData: (bytes) => (text += new TextDecoder().decode(bytes)),
       onExit: () => {},
     });
-    m.write(info.id, "echo halo-$((20+22))\n");
+    m.write(
+      info.id,
+      (WINDOWS ? "set /a A=20+22 >nul & call echo halo-%A%" : "echo halo-$((20+22))") + ENTER,
+    );
     await waitFor(() => text.includes("halo-42"));
     sub.unsubscribe();
     const again = m.subscribe(info.id, { onData: () => {}, onExit: () => {} });
@@ -71,10 +75,19 @@ describe("TerminalManager (PTY nyata)", () => {
   });
 
   test("shell memakai cwd yang diminta dan env tersaring", async () => {
-    const m = newManager({ env: { PATH: process.env.PATH, HOME: dir, JEJAK_API_KEY: "rahasia-uji" } });
+    const m = newManager({ env: { ...opsiShell(dir).env, JEJAK_API_KEY: "rahasia-uji" } });
     const info = m.create({ cwd: dir });
     let text = "";
     m.subscribe(info.id, { onData: (b) => (text += new TextDecoder().decode(b)), onExit: () => {} });
+    if (WINDOWS) {
+      m.write(
+        info.id,
+        "if defined JEJAK_API_KEY (echo kunci=%JEJAK_API_KEY%) else (echo kosong-%OS%)" + ENTER,
+      );
+      await waitFor(() => text.includes("kosong-Windows_NT"));
+      expect(text).not.toContain("rahasia-uji");
+      return;
+    }
     m.write(info.id, "pwd; echo kunci=[$JEJAK_API_KEY]\n");
     // Gema perintah memuat "kunci=[$JEJAK_API_KEY]"; tunggu hasil sebenarnya, bukan gema.
     await waitFor(() => text.replace(/\r/g, "").includes("kunci=[]"));
@@ -89,7 +102,7 @@ describe("TerminalManager (PTY nyata)", () => {
     expect(() => m.resize(info.id, 5, 40)).toThrow(TerminalError);
     let exitCode: number | null | undefined;
     m.subscribe(info.id, { onData: () => {}, onExit: (code) => (exitCode = code) });
-    m.write(info.id, "exit 3\n");
+    m.write(info.id, `exit 3${ENTER}`);
     await waitFor(() => exitCode !== undefined);
     expect(exitCode).toBe(3);
     expect(() => m.write(info.id, "x")).toThrow(/selesai/);
@@ -178,7 +191,7 @@ describe("rute", () => {
       onData: (bytes) => (text += new TextDecoder().decode(bytes)),
       onExit: () => {},
     });
-    term!.write(id, "echo sse-ok\n");
+    term!.write(id, `echo sse-ok${ENTER}`);
     await waitFor(() => text.includes("sse-ok"));
     sub.unsubscribe();
     expect(term!.resize(id, 90, 30)).toMatchObject({ cols: 90, rows: 30 });

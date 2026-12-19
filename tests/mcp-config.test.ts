@@ -24,6 +24,7 @@ import {
   type McpServerConfig,
 } from "../src/server/mcp/mcp-config";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let root: string;
 let file: string;
@@ -72,7 +73,7 @@ function configWith(servers: McpServerConfig[]): McpConfigFile {
 
 describe("path dan id", () => {
   test("mcpServersPath memakai JEJAK_HOME", () => {
-    expect(mcpServersPath({ JEJAK_HOME: "/tmp/rumah" })).toBe("/tmp/rumah/mcp-servers.json");
+    expect(mcpServersPath({ JEJAK_HOME: "/tmp/rumah" })).toBe(join("/tmp/rumah", "mcp-servers.json"));
   });
 
   test("isMcpServerId hanya menerima UUID v4", () => {
@@ -275,9 +276,9 @@ describe("baca/tulis berkas", () => {
     await writeMcpConfig(file, configWith([stdio()]));
 
     const info = await stat(file);
-    expect(info.mode & 0o777).toBe(0o600);
+    expect(info.mode & 0o777).toBe(izin(0o600));
     const dirInfo = await stat(join(root, "home"));
-    expect(dirInfo.mode & 0o777).toBe(0o700);
+    expect(dirInfo.mode & 0o777).toBe(izin(0o700));
 
     const entries = await readdir(join(root, "home"));
     expect(entries).toEqual(["mcp-servers.json"]);
@@ -314,7 +315,7 @@ describe("baca/tulis berkas", () => {
     await chmod(file, 0o644);
     await writeMcpConfig(file, configWith([stdio({ name: "kedua", id: crypto.randomUUID() })]));
     const info = await stat(file);
-    expect(info.mode & 0o777).toBe(0o600);
+    expect(info.mode & 0o777).toBe(izin(0o600));
   });
 
   test("isi berkas tidak memuat nilai terbaca untuk view, tapi berkas memang menyimpan nilai", async () => {

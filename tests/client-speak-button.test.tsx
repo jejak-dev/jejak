@@ -280,6 +280,11 @@ describe("Timeline dengan tombol Bacakan", () => {
     await flushEffects();
 
     // Hanya 2 jawaban selesai yang punya tombol Bacakan (bukan pesan pengguna atau streaming).
+    // Status Bacakan dibaca async; beri waktu pada mesin yang pewaktunya kasar (Windows).
+    for (let i = 0; i < 50 && tombolBacakan(root).length < 2; i += 1) {
+      await tunda();
+      await flushEffects();
+    }
     const tombol = tombolBacakan(root);
     expect(tombol).toHaveLength(2);
     expect(tombol[0]?.textContent).toBe("Bacakan");

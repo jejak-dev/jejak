@@ -11,6 +11,7 @@ import {
   tunnelTokenPath,
 } from "../src/server/network/token-store";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 async function makeDir(): Promise<string> {
   return await mkdtemp(join(tmpdir(), "jejak-tunnel-token-"));
@@ -47,7 +48,7 @@ describe("penyimpanan token tunnel", () => {
       const store = new FileTunnelTokenStore(path);
       store.set("token-uji-abc123");
       const info = await stat(path);
-      expect(info.mode & 0o777).toBe(0o600);
+      expect(info.mode & 0o777).toBe(izin(0o600));
     } finally {
       await removeTemp(dir);
     }
@@ -106,7 +107,7 @@ describe("penyimpanan token tunnel", () => {
 
   test("jalur berkas berada di JEJAK_HOME", () => {
     expect(tunnelTokenPath({ JEJAK_HOME: "/tmp/jejak-uji" })).toBe(
-      "/tmp/jejak-uji/tunnel-token",
+      join("/tmp/jejak-uji", "tunnel-token"),
     );
     const store = defaultTunnelTokenStore({ JEJAK_HOME: "/tmp/jejak-uji" });
     expect(store).toBeInstanceOf(FileTunnelTokenStore);

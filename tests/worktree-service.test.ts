@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +9,7 @@ import {
   worktreeSlug,
 } from "../src/server/git/worktree-service";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 let repo: string;
@@ -84,7 +85,7 @@ describe("WorktreeService.create", () => {
     const svc = service();
     const result = await svc.create({ sessionId: "s_1234abcd", title: "Tambah Fitur", cwd: repo });
 
-    expect(result.info.repoRoot).toBe(await git(repo, ["rev-parse", "--show-toplevel"]).then((v) => v.trim()));
+    expect(result.info.repoRoot).toBe(await realpath((await git(repo, ["rev-parse", "--show-toplevel"])).trim()));
     expect(result.info.path).toBe(join(root, "s_1234abcd"));
     expect(result.info.branch).toBe("jejak/tambah-fitur-s_1234abcd");
     expect(result.info.baseCommit).toBe((await git(repo, ["rev-parse", "HEAD"])).trim());
@@ -94,7 +95,7 @@ describe("WorktreeService.create", () => {
     expect((await stat(result.info.path)).isDirectory()).toBe(true);
     const branch = (await git(result.info.path, ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
     expect(branch).toBe(result.info.branch);
-    expect((await stat(root)).mode & 0o777).toBe(0o700);
+    expect((await stat(root)).mode & 0o777).toBe(izin(0o700));
   });
 
   test("subdir dari cwd di subfolder", async () => {
@@ -108,7 +109,7 @@ describe("WorktreeService.create", () => {
     const svc = service();
     const result = await svc.create({ sessionId: "s_sub", title: "Sub", cwd: sub });
     expect(result.info.subdir).toBe("paket/inti");
-    expect(result.info.repoRoot).toBe((await git(repo, ["rev-parse", "--show-toplevel"])).trim());
+    expect(result.info.repoRoot).toBe(await realpath((await git(repo, ["rev-parse", "--show-toplevel"])).trim()));
   });
 
   test("perubahan belum di-commit tidak ikut dan dilaporkan dirtyInSource", async () => {

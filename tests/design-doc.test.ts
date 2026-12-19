@@ -19,6 +19,7 @@ import {
 } from "../src/server/design/design-doc";
 import { initDesign } from "../src/server/design/write";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 let luar: string;
@@ -186,7 +187,7 @@ describe("blok otomatis DESIGN.md", () => {
     ).toEqual([]);
 
     const info = await Bun.file(docPath()).stat();
-    expect(info.mode & 0o777).toBe(0o600);
+    expect(info.mode & 0o777).toBe(izin(0o600));
   });
 
   test("folder design tanpa DESIGN.md tapi dengan subfolder tetap aman", async () => {

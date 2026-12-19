@@ -12,6 +12,7 @@ import {
   type SessionManagerOptions,
 } from "../src/server/sessions/session-manager";
 import { removeTemp } from "./helpers/temp";
+import { WINDOWS } from "./helpers/platform";
 
 const HOME = "/rumah/uji";
 
@@ -361,7 +362,7 @@ describe("arahkan pesan antrean", () => {
   });
 });
 
-describe("ganti sandbox saat sesi berjalan", () => {  test("giliran berjalan dibatalkan lalu dilanjutkan dengan mode baru", async () => {
+describe("ganti sandbox saat sesi berjalan", () => {  test.skipIf(WINDOWS)("giliran berjalan dibatalkan lalu dilanjutkan dengan mode baru", async () => {
     const { runner, inputs } = holdingRunner();
     const mgr = manager(runner, {
       sandbox: { store: new FileSandboxStore(":memory:"), home: HOME },
@@ -397,7 +398,7 @@ describe("ganti sandbox saat sesi berjalan", () => {  test("giliran berjalan dib
     expect(inputs[1]?.sandbox).toBeDefined();
   });
 
-  test("mode yang sama tak memulai giliran baru", async () => {
+  test.skipIf(WINDOWS)("mode yang sama tak memulai giliran baru", async () => {
     const { runner, inputs } = holdingRunner();
     const mgr = manager(runner, {
       sandbox: { store: new FileSandboxStore(":memory:"), home: HOME },

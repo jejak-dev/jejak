@@ -9,6 +9,7 @@ import {
   createRepoSelectionStore,
 } from "../src/server/files/repo-selection";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 let filePath: string;
@@ -36,7 +37,7 @@ describe("createRepoSelectionStore", () => {
     });
 
     const info = await stat(filePath);
-    expect(info.mode & 0o777).toBe(0o600);
+    expect(info.mode & 0o777).toBe(izin(0o600));
 
     const raw = JSON.parse(await readFile(filePath, "utf8")) as {
       version: number;

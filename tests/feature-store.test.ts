@@ -10,6 +10,7 @@ import {
   resolveFeature,
 } from "../src/server/features/feature-store";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 
@@ -80,7 +81,7 @@ describe("penyimpanan fitur", () => {
     const isi = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
     expect(isi).toEqual({ terminal: true, browser: false });
     const info = await stat(path);
-    expect(info.mode & 0o777).toBe(0o600);
+    expect(info.mode & 0o777).toBe(izin(0o600));
     const isiDir = await readdir(home);
     expect(isiDir.filter((nama) => nama.endsWith(".tmp"))).toEqual([]);
     // Nilai lama ditimpa, bukan digabung.
@@ -92,7 +93,7 @@ describe("penyimpanan fitur", () => {
 
   test("berkas features.json ada di JEJAK_HOME", () => {
     const path = featureSettingsPath({ JEJAK_HOME: "/tmp/jejak-uji" });
-    expect(path).toBe("/tmp/jejak-uji/features.json");
+    expect(path).toBe(join("/tmp/jejak-uji", "features.json"));
   });
 });
 

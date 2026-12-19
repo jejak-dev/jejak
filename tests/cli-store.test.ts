@@ -17,6 +17,7 @@ import { installFromTarball } from "../src/server/sdk/sdk-store";
 import { computeIntegrity } from "../src/server/sdk/tarball";
 import { buildTar, gzipOf, packageEntries } from "./helpers/tar-builder";
 import { removeTemp } from "./helpers/temp";
+import { WINDOWS } from "./helpers/platform";
 
 const NAMA_SDK = "@anthropic-ai/claude-agent-sdk";
 const VERSI = "0.3.323";
@@ -45,6 +46,9 @@ async function pasangSdk(versi: string): Promise<void> {
   });
 }
 
+/** Skrip `#!/bin/sh` tak bisa dijalankan Windows; di sana versinya dipalsukan. */
+const VERSI_PALSU = WINDOWS ? { runVersion: async () => "2.1.0 (Claude Code)" } : {};
+
 /** Pasang CLI kecil untuk versi SDK yang sedang aktif. */
 async function pasangCli(versi: string): Promise<void> {
   const gz = gzipOf(
@@ -70,7 +74,7 @@ async function pasangCli(versi: string): Promise<void> {
     return new Response(metadata, { status: 200 });
   }) as unknown as typeof fetch;
 
-  await installCli({ root, version: versi, platform: PLAT, fetch: fetchPalsu });
+  await installCli({ root, version: versi, platform: PLAT, fetch: fetchPalsu, ...VERSI_PALSU });
 }
 
 describe("cliPlatform", () => {

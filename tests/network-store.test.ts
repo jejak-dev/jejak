@@ -13,6 +13,7 @@ import {
   parseNetworkSettings,
 } from "../src/server/network/network-store";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 async function makeDir(): Promise<string> {
   return await mkdtemp(join(tmpdir(), "jejak-network-store-"));
@@ -81,7 +82,7 @@ describe("penyimpanan pengaturan jaringan", () => {
       const store = new FileNetworkStore(path);
       store.save({ version: 1, enabled: true, port: DEFAULT_NETWORK_PORT, tunnelEnabled: false });
       const info = await stat(path);
-      expect(info.mode & 0o777).toBe(0o600);
+      expect(info.mode & 0o777).toBe(izin(0o600));
     } finally {
       await removeTemp(dir);
     }
@@ -109,6 +110,6 @@ describe("penyimpanan pengaturan jaringan", () => {
 
   test("jalur berkas berada di JEJAK_HOME", () => {
     const path = networkStorePath({ JEJAK_HOME: "/tmp/jejak-uji" });
-    expect(path).toBe("/tmp/jejak-uji/network.json");
+    expect(path).toBe(join("/tmp/jejak-uji", "network.json"));
   });
 });

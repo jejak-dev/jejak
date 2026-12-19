@@ -7,6 +7,7 @@ import { createMockRunner } from "../src/server/agent";
 import { SqliteAuditStore } from "../src/server/audit/audit-store";
 import { TerminalError, type TerminalManager } from "../src/server/terminal/terminal-manager";
 import { removeTemp } from "./helpers/temp";
+import { ENTER } from "./helpers/platform";
 
 /** Terminal palsu: mencatat create dan write tanpa menjalankan shell. */
 class TerminalPalsu {
@@ -216,7 +217,7 @@ describe("rute runner", () => {
     const hasil = (await jalan.json()) as { terminalId: string };
     expect(hasil.terminalId).toBe("t1");
     expect(terminal.ditulis).toEqual([
-      { id: "t1", data: `bun run test${String.fromCharCode(10)}` },
+      { id: "t1", data: `bun run test${ENTER}` },
     ]);
 
     // Konfirmasi tersimpan: jalankan lagi tanpa confirm.

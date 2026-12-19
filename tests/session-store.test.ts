@@ -6,6 +6,7 @@ import { Database } from "bun:sqlite";
 import { SqliteSessionStore, defaultSessionStore, sessionsPath } from "../src/server/sessions/session-store";
 import type { SequencedEvent, SessionInfo } from "../src/server/sessions/session-manager";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 
@@ -227,8 +228,8 @@ describe("SqliteSessionStore", () => {
 
     const fileInfo = await stat(path);
     const dirInfo = await stat(join(target, "nested"));
-    expect(fileInfo.mode & 0o777).toBe(0o600);
-    expect(dirInfo.mode & 0o777).toBe(0o700);
+    expect(fileInfo.mode & 0o777).toBe(izin(0o600));
+    expect(dirInfo.mode & 0o777).toBe(izin(0o700));
     store.close();
   });
 
@@ -242,7 +243,7 @@ describe("SqliteSessionStore", () => {
 
     expect(sessionsPath({ JEJAK_HOME: home })).toBe(join(home, "sessions.db"));
     const fileInfo = await stat(join(home, "sessions.db"));
-    expect(fileInfo.mode & 0o777).toBe(0o600);
+    expect(fileInfo.mode & 0o777).toBe(izin(0o600));
   });
 
   test("berkas tidak dibuka ulang saat JEJAK_PERSIST=0", async () => {

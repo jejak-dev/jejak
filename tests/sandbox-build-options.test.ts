@@ -81,7 +81,7 @@ describe("buildSandboxOptions", () => {
         expect(options.filesystem.denyWrite).toContain(join(root, rel));
       }
     }
-    expect(options.filesystem.denyWrite).toContain("/proyek/asli/.git/hooks");
+    expect(options.filesystem.denyWrite).toContain(join("/proyek/asli", ".git/hooks"));
     expect(options.filesystem.allowWrite).toEqual(["/proyek/asli", "/proyek/worktree"]);
   });
 
@@ -149,11 +149,11 @@ describe("buildSandboxOptions", () => {
       "/proyek",
       join(HOME, "tmp/proyek"),
       "/srv/data",
-    ]);
+    ].sort());
     expect(options.network.allowUnixSockets).toEqual([
       join(HOME, ".orbstack/run/docker.sock"),
       "/var/run/docker.sock",
-    ]);
+    ].sort());
     expect(options.network.allowLocalBinding).toBe(true);
   });
 

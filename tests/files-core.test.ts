@@ -7,6 +7,7 @@ import { listDirectory } from "../src/server/files/list";
 import { FileError, normalizeRelative, resolveInside } from "../src/server/files/path";
 import { readTextFile, trimIncompleteUtf8 } from "../src/server/files/read";
 import { removeTemp } from "./helpers/temp";
+import { WINDOWS } from "./helpers/platform";
 
 let dir: string;
 
@@ -296,7 +297,7 @@ describe("readTextFile", () => {
 });
 
 describe("berkas khusus", () => {
-  test("FIFO ditolak tanpa menggantung", async () => {
+  test.skipIf(WINDOWS)("FIFO ditolak tanpa menggantung", async () => {
     const fifo = join(dir, "pipa");
     const made = Bun.spawnSync(["mkfifo", fifo]);
     if (made.exitCode !== 0) return;

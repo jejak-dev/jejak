@@ -10,6 +10,7 @@ import {
   type AuditStore,
 } from "../src/server/audit/audit-store";
 import { removeTempSync } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 const DAY = 24 * 60 * 60 * 1000;
 const stores: AuditStore[] = [];
@@ -208,7 +209,7 @@ describe("SqliteAuditStore", () => {
     const second = new SqliteAuditStore(path);
     stores.push(second);
     expect(second.list().map((e) => e.summary)).toEqual(["tahan"]);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(statSync(path).mode & 0o777).toBe(izin(0o600));
   });
 });
 
@@ -243,7 +244,7 @@ describe("defaultAuditStore", () => {
 
   test("auditPath memakai JEJAK_HOME", () => {
     expect(auditPath({ JEJAK_HOME: "/tmp/jejak-audit-home" })).toBe(
-      "/tmp/jejak-audit-home/audit.db",
+      join("/tmp/jejak-audit-home", "audit.db"),
     );
   });
 });

@@ -23,6 +23,7 @@ import {
   terminalShellArgs,
 } from "../src/server/terminal/terminal-manager";
 import { removeTemp } from "./helpers/temp";
+import { WINDOWS } from "./helpers/platform";
 
 /** CLI `claude` selalu dianggap tidak ada; membuat tes deterministik. */
 const CLI_TIDAK_ADA = {
@@ -150,7 +151,7 @@ describe("terminal di Windows", () => {
     expect(terminalKillPlan("darwin")).toEqual({ signal: "SIGHUP", fallback: "SIGKILL" });
   });
 
-  test("di POSIX galat cwd tetap muncul", () => {
+  test.skipIf(WINDOWS)("di POSIX galat cwd tetap muncul", () => {
     const manager = new TerminalManager({ platform: "darwin", env: {} });
     // Folder tak ada: galat soal cwd, bukan soal Windows.
     expect(() => manager.create({ cwd: join(dir, "tidak-ada") })).toThrow(

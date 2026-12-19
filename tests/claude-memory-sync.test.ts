@@ -18,6 +18,7 @@ import { FileMemoryStore } from "../src/server/memory/memory-store";
 import { MemoryService } from "../src/server/memory/memory-service";
 import type { Memory } from "../src/server/memory/memory-files";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 let claudeRoot: string;
@@ -166,7 +167,7 @@ describe("sinkron berkas memory", () => {
     const content = await readFile(filePath(ID_A), "utf8");
     expect(content).toContain(`  jejak_id: ${ID_A}`);
     const info = await stat(filePath(ID_A));
-    expect(info.mode & 0o777).toBe(0o600);
+    expect(info.mode & 0o777).toBe(izin(0o600));
 
     const index = await readFile(join(memoryDir(), "MEMORY.md"), "utf8");
     expect(index.trim()).toBe(`- [Gaya kode](jejak_${ID_A}.md) — Gunakan dua spasi untuk indentasi.`);

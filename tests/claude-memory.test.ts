@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, posix, win32 } from "node:path";
+import { join, posix, resolve, win32 } from "node:path";
 import {
   CLAUDE_MEMORY_FILE_MAX_BYTES,
   CLAUDE_MEMORY_MAX_FILES,
@@ -74,12 +74,12 @@ describe("claudeConfigRoot", () => {
   });
 
   test("tanpa env pakai ~/.claude", () => {
-    expect(claudeConfigRoot({}, "/home/user")).toBe("/home/user/.claude");
+    expect(claudeConfigRoot({}, "/home/user")).toBe(join("/home/user", ".claude"));
   });
 
   test("env kosong diabaikan", () => {
     expect(claudeConfigRoot({ CLAUDE_CONFIG_DIR: "  " }, "/home/user")).toBe(
-      "/home/user/.claude",
+      join("/home/user", ".claude"),
     );
   });
 });
@@ -87,7 +87,7 @@ describe("claudeConfigRoot", () => {
 describe("claudeMemoryDir", () => {
   test("folder memory di bawah projects/<slug>/memory", () => {
     expect(claudeMemoryDir("/cfg", "/Users/boy/jejak")).toBe(
-      "/cfg/projects/-Users-boy-jejak/memory",
+      join("/cfg", "projects", "-Users-boy-jejak", "memory"),
     );
   });
 
@@ -286,7 +286,7 @@ describe("claudeProjectEntries dan resolveClaudeProject", () => {
       },
     ]);
     const entry = resolveClaudeProject(entries, "/home/.jejak/worktrees/s-1");
-    expect(entry?.originPath).toBe("/repo/asli");
+    expect(entry?.originPath).toBe(resolve("/repo/asli"));
   });
 
   test("repo asal hanya untuk path di dalam worktree", () => {

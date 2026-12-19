@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { diFolderTerkunci, skillUntukAgentEksternal } from "../src/server/acp/agy-skills";
 import { appendUntukAcp, bagianSkillAcp } from "../src/server/acp/acp-runner";
 import { removeTemp } from "./helpers/temp";
+import { WINDOWS } from "./helpers/platform";
 
 let dir: string;
 let home: string;
@@ -141,7 +142,7 @@ describe("skillUntukAgentEksternal", () => {
 });
 
 describe("diFolderTerkunci", () => {
-  test("bawaan mengenali /Applications dan /System, bukan folder bernama mirip", () => {
+  test.skipIf(WINDOWS)("bawaan mengenali /Applications dan /System, bukan folder bernama mirip", () => {
     expect(diFolderTerkunci("/Applications/ego lite.app/x")).toBe(true);
     expect(diFolderTerkunci("/System/Library/x")).toBe(true);
     expect(diFolderTerkunci("/ApplicationsLain/x")).toBe(false);

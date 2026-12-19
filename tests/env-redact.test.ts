@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { resolve } from "node:path";
 import { redactEnvFileText } from "../src/server/security/env-redact";
 import { resolveSecretReadPath } from "../src/server/security/secret-paths";
 
@@ -62,9 +63,9 @@ describe("resolveSecretReadPath", () => {
   });
 
   test("Read .env -> jalur absolut", () => {
-    expect(resolveSecretReadPath(check("Read", { file_path: ".env" }))).toBe(`${CWD}/.env`);
+    expect(resolveSecretReadPath(check("Read", { file_path: ".env" }))).toBe(resolve(CWD, ".env"));
     expect(resolveSecretReadPath(check("Read", { file_path: ".env.local" }))).toBe(
-      `${CWD}/.env.local`,
+      resolve(CWD, ".env.local"),
     );
   });
 

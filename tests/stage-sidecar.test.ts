@@ -11,6 +11,7 @@ import {
   tripleForBuildTarget,
 } from "../scripts/stage-sidecar";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 describe("tripleForBuildTarget", () => {
   test("memetakan target build ke triple Rust", () => {
@@ -50,7 +51,7 @@ describe("planStage", () => {
   test("sumber dari keluaran build dan tujuan di folder binaries", () => {
     const rencana = planStage("bun-darwin-arm64", "/tmp/bin");
     expect(rencana.source.endsWith("jejak-darwin-arm64")).toBe(true);
-    expect(rencana.destination).toBe("/tmp/bin/jejak-aarch64-apple-darwin");
+    expect(rencana.destination).toBe(join("/tmp/bin", "jejak-aarch64-apple-darwin"));
   });
 });
 
@@ -109,7 +110,7 @@ describe("stageSidecar", () => {
       expect(tujuan.endsWith(`${SIDECAR_NAME}-aarch64-apple-darwin`)).toBe(true);
       expect(await readFile(tujuan, "utf8")).toContain("halo");
       const mode = (await stat(tujuan)).mode & 0o777;
-      expect(mode).toBe(0o755);
+      expect(mode).toBe(izin(0o755));
     } finally {
       await removeTemp(dir);
     }

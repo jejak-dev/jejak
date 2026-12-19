@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, stat, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -226,7 +226,9 @@ describe("katalog marketplace", () => {
   test("cache: berkas dengan isi sama tak di-parse ulang, berkas berubah dibaca ulang", async () => {
     await siapkanSkenario();
     const path = join(pluginsDir(), "marketplaces", "valid", ".claude-plugin", "marketplace.json");
-    const sebelum = await stat(path);
+    // Detik bulat: pecahan waktu NTFS hilang saat ditulis ulang lewat utimes.
+    const waktu = 1_700_000_000;
+    await utimes(path, waktu, waktu);
 
     const pertama = searchMarketplacePlugins(home);
     expect(pertama.total).toBe(4);
@@ -234,7 +236,7 @@ describe("katalog marketplace", () => {
     // Isi sama panjang dan mtime sama: cache lama harus dipakai.
     const isi = JSON.stringify(KATALOG_VALID);
     await writeFile(path, isi.replace("Plugin beta", "Plugin BETA"), "utf8");
-    await utimes(path, sebelum.atimeMs / 1000, sebelum.mtimeMs / 1000);
+    await utimes(path, waktu, waktu);
     const kedua = searchMarketplacePlugins(home);
     expect(kedua.items.find((item) => item.name === "beta")?.description).toBe("Plugin beta");
 

@@ -8,6 +8,7 @@ import type { AgentRunner } from "../src/server/agent";
 import { saveTextFile, WriteError } from "../src/server/files/write";
 import { WorkspaceService } from "../src/server/workspaces/workspace-service";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 let outside: string;
@@ -135,7 +136,7 @@ describe("saveTextFile", () => {
     expect(result.version).toBe(sha256("baru\r\ntanpa normalisasi\n"));
     expect(result.size).toBe(Buffer.byteLength("baru\r\ntanpa normalisasi\n"));
     expect(await readFile(file, "utf8")).toBe("baru\r\ntanpa normalisasi\n");
-    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect((await stat(file)).mode & 0o777).toBe(izin(0o600));
     await noTempFiles(dir);
   });
 

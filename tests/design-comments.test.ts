@@ -12,6 +12,7 @@ import {
 import { designStamp } from "../src/server/design/manifest";
 import { initDesign } from "../src/server/design/write";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 let outside: string;
@@ -237,7 +238,7 @@ describe("berkas komentar", () => {
     await chmod(commentsPath(), 0o640);
     await updateComment(dir, created.id, { status: "done" });
     await noTempFiles();
-    expect((await lstat(commentsPath())).mode & 0o777).toBe(0o640);
+    expect((await lstat(commentsPath())).mode & 0o777).toBe(izin(0o640));
   });
 });
 

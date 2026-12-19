@@ -9,6 +9,7 @@ import {
   listSessionDirs,
 } from "../src/server/checkpoints/checkpoint-service";
 import { removeTemp } from "./helpers/temp";
+import { WINDOWS, izin } from "./helpers/platform";
 
 const SESSION = "s_abcdef12";
 
@@ -207,20 +208,23 @@ test("daftar abaikan tidak disentuh saat rewind", async () => {
 });
 
 test("nama berkas aneh (spasi, unicode, awalan -, # * [) tetap dipulihkan dan dihapus", async () => {
-  const names = ["dengan spasi.txt", "üñï.txt", "-awalan.txt", "tanda#.txt", "bintang*.txt", "kurung[1].txt"];
+  const names = ["dengan spasi.txt", "üñï.txt", "-awalan.txt", "tanda#.txt", "kurung[1].txt"];
+  // Windows melarang `*` di nama berkas.
+  if (!WINDOWS) names.push("bintang*.txt");
+  const namaBaru = WINDOWS ? "baru aneh #.txt" : "baru aneh #*.txt";
   for (const name of names) await write(name, `isi ${name}\n`);
   const point = await createTurn(1);
   for (const name of names) await write(name, `baru ${name}\n`);
-  await write("baru aneh #*.txt", "baru\n");
+  await write(namaBaru, "baru\n");
 
   await service.rewind(SESSION, work, point.id);
   for (const name of names) {
     expect(await read(name)).toBe(`isi ${name}\n`);
   }
-  expect(existsSync(join(work, "baru aneh #*.txt"))).toBe(false);
+  expect(existsSync(join(work, namaBaru))).toBe(false);
 });
 
-test("mode eksekusi dipertahankan", async () => {
+test.skipIf(WINDOWS)("mode eksekusi dipertahankan", async () => {
   await write("skrip.sh", "#!/bin/sh\necho hi\n");
   await chmod(join(work, "skrip.sh"), 0o755);
   const point = await createTurn(1);
@@ -389,10 +393,10 @@ test("remove menghapus seluruh folder sesi", async () => {
 test("folder checkpoint dan berkas memakai izin 0700/0600", async () => {
   await write("a.txt", "a\n");
   await createTurn(1);
-  expect((await stat(join(root, SESSION))).mode & 0o777).toBe(0o700);
-  expect((await stat(join(root, SESSION, "index.json"))).mode & 0o777).toBe(0o600);
-  expect((await stat(join(root, SESSION, "git"))).mode & 0o777).toBe(0o700);
-  expect((await lstat(join(root, SESSION, "git", "info", "exclude"))).mode & 0o777).toBe(0o600);
+  expect((await stat(join(root, SESSION))).mode & 0o777).toBe(izin(0o700));
+  expect((await stat(join(root, SESSION, "index.json"))).mode & 0o777).toBe(izin(0o600));
+  expect((await stat(join(root, SESSION, "git"))).mode & 0o777).toBe(izin(0o700));
+  expect((await lstat(join(root, SESSION, "git", "info", "exclude"))).mode & 0o777).toBe(izin(0o600));
 });
 
 test("rewind tidak menghapus berkas di luar workTree lewat induk symlink dan menolak dengan jelas", async () => {
@@ -459,7 +463,7 @@ test("filter git di repo pengguna tidak dijalankan saat create, preview, dan rew
   expect(existsSync(marker)).toBe(false);
 });
 
-test("rewind gagal di tengah menyebut safetyId dan titik itu bisa memulihkan", async () => {
+test.skipIf(WINDOWS)("rewind gagal di tengah menyebut safetyId dan titik itu bisa memulihkan", async () => {
   await writeFile(join(work, "tetap.txt"), "awal\n");
   const point = await createTurn(1);
 

@@ -10,6 +10,7 @@ import {
 } from "../src/server/provider-store";
 import { parseRegistry, type ProviderRegistry } from "../src/server/provider";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let root: string;
 
@@ -84,8 +85,8 @@ test("saveRegistry membuat direktori 0o700 dan berkas 0o600", async () => {
   const dirMode = (await stat(join(root, "home"))).mode & 0o777;
   const fileMode = (await stat(path)).mode & 0o777;
 
-  expect(dirMode).toBe(0o700);
-  expect(fileMode).toBe(0o600);
+  expect(dirMode).toBe(izin(0o700));
+  expect(fileMode).toBe(izin(0o600));
 });
 
 test("saveRegistry tidak menulis key yang berasal dari apiKeyEnv", async () => {

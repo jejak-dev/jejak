@@ -11,6 +11,7 @@ import {
   defaultSecretAllowStore,
 } from "../src/server/security/secret-allow-store";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let root: string;
 let outside: string;
@@ -162,8 +163,8 @@ describe("FileSecretAllowStore", () => {
 
   test("mode berkas 0600 dan direktori 0700", async () => {
     store().add(project(), ".env");
-    expect((await stat(storePath)).mode & 0o777).toBe(0o600);
-    expect((await stat(join(root, "home"))).mode & 0o777).toBe(0o700);
+    expect((await stat(storePath)).mode & 0o777).toBe(izin(0o600));
+    expect((await stat(join(root, "home"))).mode & 0o777).toBe(izin(0o700));
   });
 
   test("isAllowed hanya jalur persis pada proyek yang sama", () => {

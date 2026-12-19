@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { DesignTokenError, readTokens, writeTokens } from "../src/server/design/tokens";
 import { initDesign } from "../src/server/design/write";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 let outside: string;
@@ -334,6 +335,6 @@ describe("writeTokens", () => {
     await writeTokens(dir, { tokens: [{ name: "--a", value: "1" }] });
     await chmod(tokensPath(), 0o640);
     await writeTokens(dir, { tokens: [{ name: "--a", value: "2" }] });
-    expect((await lstat(tokensPath())).mode & 0o777).toBe(0o640);
+    expect((await lstat(tokensPath())).mode & 0o777).toBe(izin(0o640));
   });
 });

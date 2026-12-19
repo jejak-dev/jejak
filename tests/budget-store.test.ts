@@ -8,6 +8,7 @@ import {
   FileBudgetStore,
 } from "../src/server/budget/budget-store";
 import { removeTempSync } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 const dirs: string[] = [];
 
@@ -41,7 +42,7 @@ describe("FileBudgetStore", () => {
     created.set({ sessionUsd: 1.5, dailyUsd: 10, warnAt: 0.9 });
 
     expect(created.get()).toEqual({ sessionUsd: 1.5, dailyUsd: 10, warnAt: 0.9 });
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(statSync(path).mode & 0o777).toBe(izin(0o600));
     const body = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
     expect(body).toEqual({ version: 1, sessionUsd: 1.5, dailyUsd: 10, warnAt: 0.9 });
 

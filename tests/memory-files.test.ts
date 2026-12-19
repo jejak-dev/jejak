@@ -20,6 +20,7 @@ import {
   type MemoryLayer,
 } from "../src/server/memory/memory-files";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 
@@ -279,9 +280,9 @@ describe("izin dan tulis atomik", () => {
     const written = await writeMemoryFile(dir, item);
     const fileInfo = await stat(written.absPath);
     const folderInfo = await stat(join(dir, "projects", projectFolderName("/tmp/proyek")));
-    expect(fileInfo.mode & 0o777).toBe(0o600);
-    expect(folderInfo.mode & 0o777).toBe(0o700);
-    expect((await stat(dir)).mode & 0o777).toBe(0o700);
+    expect(fileInfo.mode & 0o777).toBe(izin(0o600));
+    expect(folderInfo.mode & 0o777).toBe(izin(0o700));
+    expect((await stat(dir)).mode & 0o777).toBe(izin(0o700));
   });
 
   test("tidak meninggalkan berkas .tmp setelah sukses", async () => {

@@ -16,6 +16,7 @@ import {
 import { TarballError, computeIntegrity } from "../src/server/sdk/tarball";
 import { buildTar, gzipOf, packageEntries } from "./helpers/tar-builder";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 const NAMA = "@anthropic-ai/claude-agent-sdk";
 
@@ -57,7 +58,7 @@ async function grabError(fn: () => Promise<unknown>): Promise<unknown> {
 
 describe("sdkRoot", () => {
   test("berada di bawah JEJAK_HOME", () => {
-    expect(sdkRoot({ JEJAK_HOME: "/tmp/jejak-rumah" })).toBe("/tmp/jejak-rumah/sdk");
+    expect(sdkRoot({ JEJAK_HOME: "/tmp/jejak-rumah" })).toBe(join("/tmp/jejak-rumah", "sdk"));
   });
 });
 
@@ -74,7 +75,7 @@ describe("installFromTarball", () => {
     expect(active.installedAt).toBe("2026-01-01T00:00:00.000Z");
     expect(active.integrity.startsWith("sha512-")).toBe(true);
     expect(active.previous).toBeUndefined();
-    expect(statSync(join(root, "active.json")).mode & 0o777).toBe(0o600);
+    expect(statSync(join(root, "active.json")).mode & 0o777).toBe(izin(0o600));
   });
 
   test("menolak integritas yang tidak cocok dan tidak meninggalkan sisa", async () => {

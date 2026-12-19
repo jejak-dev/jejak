@@ -11,6 +11,7 @@ import {
   writeInstructions,
 } from "../src/server/claude-config/instructions";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let root: string;
 let home: string;
@@ -62,7 +63,7 @@ describe("instruksi CLAUDE.md", () => {
     const names = readdirSync(project);
     expect(names.filter((name) => name.endsWith(".tmp"))).toEqual([]);
     // Berkas akhir 0644 dan bukan symlink.
-    expect((await stat(join(project, "CLAUDE.md"))).mode & 0o777).toBe(0o644);
+    expect((await stat(join(project, "CLAUDE.md"))).mode & 0o777).toBe(izin(0o644));
   });
 
   test("batas 256 KB saat tulis dan baca", async () => {

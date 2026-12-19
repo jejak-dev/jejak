@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   WorkspaceTools,
   type WorkspaceToolRepo,
@@ -17,7 +17,10 @@ let root: string;
 
 beforeEach(async () => {
   // Path pendek supaya keluaran tidak memicu pola "string acak panjang" di penjaga rahasia.
-  root = await mkdtemp(join("/tmp", "jwst-"));
+  // Di Windows `/tmp` berarti folder di akar drive dan belum tentu ada.
+  const induk = resolve("/tmp");
+  await mkdir(induk, { recursive: true });
+  root = await mkdtemp(join(induk, "jwst-"));
 });
 
 afterEach(async () => {
@@ -314,7 +317,7 @@ describe("konteks dan rahasia", () => {
 
   test("path repo panjang di folder sementara tidak dianggap rahasia", async () => {
     const service = new WorkspaceService({ dir: join(root, "workspaces") });
-    const repoPath = `${root}/abcdefghijklmnopqrstuvwxyz0123456789abcdef/api`;
+    const repoPath = join(root, "abcdefghijklmnopqrstuvwxyz0123456789abcdef", "api");
     await mkdir(repoPath, { recursive: true });
     const created = await service.create({
       name: "Kantor",

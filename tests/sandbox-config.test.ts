@@ -11,6 +11,7 @@ import {
   defaultSandboxStore,
 } from "../src/server/sandbox/sandbox-config";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let root: string;
 let storePath: string;
@@ -107,8 +108,8 @@ describe("FileSandboxStore", () => {
 
   test("mode berkas 0600 dan direktori 0700", async () => {
     store().set({ mode: "mati" });
-    expect((await stat(storePath)).mode & 0o777).toBe(0o600);
-    expect((await stat(join(root, "home"))).mode & 0o777).toBe(0o700);
+    expect((await stat(storePath)).mode & 0o777).toBe(izin(0o600));
+    expect((await stat(join(root, "home"))).mode & 0o777).toBe(izin(0o700));
   });
 
   test(":memory: bekerja tanpa berkas", () => {

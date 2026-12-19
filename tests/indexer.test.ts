@@ -13,6 +13,8 @@ import {
 } from "../src/server/gitprovider/provider-store";
 import { IndexerError, RepoIndexer, repoKey } from "../src/server/indexer/repo-indexer";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
+import { askpassFile } from "../src/server/git/askpass";
 
 let dir: string;
 let projects: string;
@@ -65,7 +67,7 @@ describe("penyimpanan penyedia", () => {
     const kept = store.put("gl", { name: "GitLab kantor 2" });
     expect(kept.token).toBe("glpat-uji12345678");
     expect(store.put("gl", { token: "" }).token).toBeUndefined();
-    expect((await stat(path)).mode & 0o777).toBe(0o600);
+    expect((await stat(path)).mode & 0o777).toBe(izin(0o600));
     expect(new FileGitProviderStore(path).list()).toHaveLength(1);
     expect(store.delete("gl")).toBe(true);
     expect(store.delete("gl")).toBe(false);
@@ -145,7 +147,7 @@ describe("indexer", () => {
     expect(files).toContain("src/app.ts");
     expect(files).not.toContain(".env");
     expect(indexer.list()).toHaveLength(1);
-    expect((await stat(join(cache, meta.key, "meta.json"))).mode & 0o777).toBe(0o600);
+    expect((await stat(join(cache, meta.key, "meta.json"))).mode & 0o777).toBe(izin(0o600));
   });
 
   test("baca berkas: ok, rahasia/.git/biner/di luar ditolak, besar dipotong", async () => {
@@ -201,7 +203,7 @@ describe("indexer", () => {
     expect(err).toBeInstanceOf(IndexerError);
     expect(String((err as Error).message)).not.toContain("glpat");
     expect(indexer.list()).toHaveLength(0);
-    const askpass = await readFile(join(cache, "askpass.sh"), "utf8");
+    const askpass = await readFile(join(cache, askpassFile().name), "utf8");
     expect(askpass).not.toContain("glpat");
   });
 });

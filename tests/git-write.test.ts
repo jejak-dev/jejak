@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { GitError, gitStatus } from "../src/server/git/git-read";
 import { gitCommit, gitStage, gitUnstage } from "../src/server/git/git-write";
 import { removeTemp } from "./helpers/temp";
+import { toSlash } from "../src/server/platform";
 
 let dir: string;
 
@@ -228,7 +229,7 @@ describe("gitCommit", () => {
     await gitStage(dir, { paths: ["a.txt"] });
     const marker = join(dir, "marker-hook");
     const hook = join(dir, ".git", "hooks", "pre-commit");
-    await writeFile(hook, `#!/bin/sh\ntouch ${marker}\nexit 0\n`);
+    await writeFile(hook, `#!/bin/sh\ntouch "${toSlash(marker)}"\nexit 0\n`);
     await chmod(hook, 0o755);
 
     const result = await gitCommit(dir, "dengan hook");

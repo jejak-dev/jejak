@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getChanges, parseUnifiedDiff, runGit, type ChangedFile } from "../src/server/files/changes";
 import { removeTemp } from "./helpers/temp";
+import { WINDOWS } from "./helpers/platform";
+import { toSlash } from "../src/server/platform";
 
 let dir: string;
 
@@ -271,7 +273,7 @@ describe("getChanges", () => {
       const marker = join(dir, `marker-hook-${hook}`);
       hookMarkers.push(marker);
       const path = join(repo, "hooks", hook);
-      await writeFile(path, `#!/bin/sh\ntouch ${marker}\n`);
+      await writeFile(path, `#!/bin/sh\ntouch "${toSlash(marker)}"\n`);
       await chmod(path, 0o755);
     }
 
@@ -282,7 +284,7 @@ describe("getChanges", () => {
     }
   });
 
-  test("timeout membunuh proses git", async () => {
+  test.skipIf(WINDOWS)("timeout membunuh proses git", async () => {
     const fakeDir = await mkdtemp(join(tmpdir(), "jejak-changes-fake-"));
     const fakeGit = join(fakeDir, "git");
     await writeFile(
@@ -425,7 +427,7 @@ describe("runGit stderr dan allowHooks", () => {
     expect(failed.stderr.length).toBeGreaterThan(0);
   });
 
-  test("stderr dipotong pada 8 KiB pertama", async () => {
+  test.skipIf(WINDOWS)("stderr dipotong pada 8 KiB pertama", async () => {
     const fakeDir = await mkdtemp(join(tmpdir(), "jejak-changes-stderr-"));
     const fakeGit = join(fakeDir, "git");
     await writeFile(
@@ -445,7 +447,7 @@ describe("runGit stderr dan allowHooks", () => {
     await initRepo();
     const marker = join(dir, "marker-hook");
     const hook = join(dir, ".git", "hooks", "pre-commit");
-    await writeFile(hook, `#!/bin/sh\ntouch ${marker}\nexit 0\n`);
+    await writeFile(hook, `#!/bin/sh\ntouch "${toSlash(marker)}"\nexit 0\n`);
     await chmod(hook, 0o755);
     await writeFile(join(dir, "a.txt"), "satu\n");
     await git(dir, ["add", "a.txt"]);

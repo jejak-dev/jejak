@@ -11,6 +11,7 @@ import {
   readCommandEnv,
 } from "../src/server/security/command-env-store";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let root: string;
 let project: string;
@@ -52,7 +53,7 @@ describe("FileCommandEnvStore", () => {
   test("berkas tersimpan bermode 0600", async () => {
     store().set(project, join(project, ".env"));
     const info = await stat(storePath);
-    expect(info.mode & 0o777).toBe(0o600);
+    expect(info.mode & 0o777).toBe(izin(0o600));
     const body = JSON.parse(await readFile(storePath, "utf8")) as { version: number };
     expect(body.version).toBe(1);
   });

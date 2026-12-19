@@ -21,6 +21,7 @@ import {
   type TarInput,
 } from "./helpers/tar-builder";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 const NAMA = "@anthropic-ai/claude-agent-sdk";
 const VERSI = "1.2.3";
@@ -436,10 +437,10 @@ describe("extractTarball", () => {
     expect(isiJson).toContain(VERSI);
     expect(readFileSync(join(dest, "lib", "utility.js"), "utf8")).toContain("export const a = 1;");
 
-    expect(statSync(join(dest, "package.json")).mode & 0o777).toBe(0o600);
-    expect(statSync(join(dest, "sdk.mjs")).mode & 0o777).toBe(0o600);
-    expect(statSync(join(dest, "lib")).mode & 0o777).toBe(0o700);
-    expect(statSync(dest).mode & 0o777).toBe(0o700);
+    expect(statSync(join(dest, "package.json")).mode & 0o777).toBe(izin(0o600));
+    expect(statSync(join(dest, "sdk.mjs")).mode & 0o777).toBe(izin(0o600));
+    expect(statSync(join(dest, "lib")).mode & 0o777).toBe(izin(0o700));
+    expect(statSync(dest).mode & 0o777).toBe(izin(0o700));
   });
 
   test("menolak symlink saat ekstraksi", async () => {

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DESKTOP_ENTER_PATH, DESKTOP_READY_PREFIX } from "../src/server/desktop";
 import { removeTemp } from "./helpers/temp";
+import { WINDOWS } from "./helpers/platform";
 
 const CLI = join(process.cwd(), "src/cli/index.ts");
 
@@ -141,7 +142,7 @@ describe("proses nyata mode desktop", () => {
     expect(await proc.exited).toBe(0);
   }, 30_000);
 
-  test("SIGTERM membuat proses keluar dengan kode 0", async () => {
+  test.skipIf(WINDOWS)("SIGTERM membuat proses keluar dengan kode 0", async () => {
     const hasil = await jalankanDesktop(
       { JEJAK_DESKTOP_TOKEN: tokenAcak() },
       { siap: (teks) => teks.includes(DESKTOP_READY_PREFIX) },

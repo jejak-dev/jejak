@@ -10,6 +10,7 @@ import { QuestionError, QuestionService, OPEN_LIMIT } from "../src/server/questi
 import { FileQuestionStore, parseQuestion } from "../src/server/questions/question-store";
 import { QUESTION_ASK_BUDGET, QuestionTools } from "../src/server/questions/question-tools";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 let memStore: FileMemoryStore;
@@ -36,7 +37,7 @@ describe("store", () => {
     const store = new FileQuestionStore(path);
     const svc = new QuestionService({ store });
     svc.ask({ question: "Tabel orders ditulis service mana?", layer: "project", projectKey: "/p" });
-    expect((await stat(path)).mode & 0o777).toBe(0o600);
+    expect((await stat(path)).mode & 0o777).toBe(izin(0o600));
     const again = new FileQuestionStore(path);
     expect(again.all()).toHaveLength(1);
     expect(parseQuestion({ id: "x" })).toBeNull();

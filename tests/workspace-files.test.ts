@@ -17,6 +17,7 @@ import {
   type Workspace,
 } from "../src/server/workspaces/workspace-files";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 let repoDir: string;
@@ -58,8 +59,8 @@ function workspace(overrides: Partial<Workspace> = {}): Workspace {
 
 describe("workspacesDir", () => {
   test("memakai JEJAK_HOME dan default ~/.jejak", () => {
-    expect(workspacesDir({ JEJAK_HOME: "/tmp/rumah" })).toBe("/tmp/rumah/workspaces");
-    expect(workspacesDir({}).endsWith("/workspaces")).toBe(true);
+    expect(workspacesDir({ JEJAK_HOME: "/tmp/rumah" })).toBe(join("/tmp/rumah", "workspaces"));
+    expect(workspacesDir({}).endsWith(join("/", "workspaces"))).toBe(true);
   });
 });
 
@@ -100,8 +101,8 @@ describe("round-trip berkas", () => {
     await writeWorkspaceFile(dir, item);
     const fileInfo = await stat(join(dir, `${item.id}.json`));
     const dirInfo = await stat(dir);
-    expect(fileInfo.mode & 0o777).toBe(0o600);
-    expect(dirInfo.mode & 0o777).toBe(0o700);
+    expect(fileInfo.mode & 0o777).toBe(izin(0o600));
+    expect(dirInfo.mode & 0o777).toBe(izin(0o700));
     const names = await readdir(dir);
     expect(names.some((name) => name.endsWith(".tmp"))).toBe(false);
   });

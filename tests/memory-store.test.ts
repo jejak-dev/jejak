@@ -10,6 +10,7 @@ import {
 } from "../src/server/memory/memory-store";
 import { memoryFileName, projectFolderName, type Memory } from "../src/server/memory/memory-files";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 
@@ -196,7 +197,7 @@ describe("defaultMemoryStore", () => {
 
     await store?.create(memory());
     const info = await stat(join(home, "memory", "index.db"));
-    expect(info.mode & 0o777).toBe(0o600);
+    expect(info.mode & 0o777).toBe(izin(0o600));
     store?.close();
   });
 

@@ -10,6 +10,7 @@ import {
   terminalWebsocket,
 } from "../src/server/terminal/terminal-ws";
 import { removeTemp } from "./helpers/temp";
+import { ENTER, opsiShell } from "./helpers/platform";
 
 const PASSWORD = "sandi-uji-123";
 const HOST = { host: "127.0.0.1:3000" };
@@ -31,7 +32,7 @@ afterEach(async () => {
 });
 
 function newManager(): TerminalManager {
-  manager = new TerminalManager({ shell: "/bin/sh", env: { PATH: process.env.PATH, HOME: dir } });
+  manager = new TerminalManager(opsiShell(dir));
   return manager;
 }
 
@@ -169,7 +170,7 @@ describe("server nyata: upgrade lewat maybeUpgradeTerminal", () => {
     });
 
     await waitFor(() => texts.some((text) => text.t === "ready"));
-    ws.send(new TextEncoder().encode("echo halo-ws\n"));
+    ws.send(new TextEncoder().encode(`echo halo-ws${ENTER}`));
     const output = (): string => binaries.map((bytes) => new TextDecoder().decode(bytes)).join("");
     await waitFor(() => output().includes("halo-ws"));
     expect(output()).toContain("halo-ws");

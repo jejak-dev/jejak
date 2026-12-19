@@ -14,6 +14,7 @@ import {
   type SessionManagerOptions,
 } from "../src/server/sessions/session-manager";
 import { removeTemp } from "./helpers/temp";
+import { WINDOWS } from "./helpers/platform";
 
 const HOME = "/rumah/uji";
 
@@ -116,7 +117,7 @@ async function initRepo(): Promise<void> {
 }
 
 describe("SessionManager + sandbox", () => {
-  test("default standar meneruskan opsi sandbox ke runner", async () => {
+  test.skipIf(WINDOWS)("default standar meneruskan opsi sandbox ke runner", async () => {
     const capture = captureRunner();
     const mgr = manager(capture.runner, {
       sandbox: { store: sandboxStore(), home: HOME },
@@ -163,7 +164,7 @@ describe("SessionManager + sandbox", () => {
     expect(capture.inputs[0]?.sandbox).toBeUndefined();
   });
 
-  test("mode global berubah tidak mengubah sesi lama", async () => {
+  test.skipIf(WINDOWS)("mode global berubah tidak mengubah sesi lama", async () => {
     const store = sandboxStore();
     const capture = captureRunner();
     const mgr = manager(capture.runner, { sandbox: { store, home: HOME } });
@@ -190,7 +191,7 @@ describe("SessionManager + sandbox", () => {
     expect(capture.inputs[0]?.sandbox).toBeUndefined();
   });
 
-  test("host profil cadangan ikut masuk allowlist jaringan Bash", async () => {
+  test.skipIf(WINDOWS)("host profil cadangan ikut masuk allowlist jaringan Bash", async () => {
     const capture = captureRunner();
     const mgr = manager(capture.runner, {
       sandbox: { store: sandboxStore(), home: HOME },
@@ -202,7 +203,7 @@ describe("SessionManager + sandbox", () => {
     expect(sandbox.network.allowedDomains).toContain("cadangan.example.net");
   });
 
-  test("worktree memuat repoRoot dan worktree di allowWrite serta denyWrite", async () => {
+  test.skipIf(WINDOWS)("worktree memuat repoRoot dan worktree di allowWrite serta denyWrite", async () => {
     await initRepo();
     const capture = captureRunner();
     const mgr = manager(capture.runner, {
@@ -219,7 +220,7 @@ describe("SessionManager + sandbox", () => {
     expect(sandbox.filesystem.denyWrite).toContain(join(info.worktree!.path, ".git", "hooks"));
   });
 
-  test("gagal membangun opsi -> giliran gagal tertutup, runner tidak dipanggil", async () => {
+  test.skipIf(WINDOWS)("gagal membangun opsi -> giliran gagal tertutup, runner tidak dipanggil", async () => {
     const capture = captureRunner();
     const broken = {
       get() {
@@ -288,7 +289,7 @@ describe("SessionManager + sandbox", () => {
     expect(entries[0]?.summary).not.toContain("<sandbox_violations>");
   });
 
-  test("petunjuk galat ditambahkan saat pesan menyebut sandbox", async () => {
+  test.skipIf(WINDOWS)("petunjuk galat ditambahkan saat pesan menyebut sandbox", async () => {
     const capture = captureRunner([
       { type: "error", message: "sandbox gagal dijalankan" },
       { type: "result", ok: false, error: "sandbox gagal dijalankan" },

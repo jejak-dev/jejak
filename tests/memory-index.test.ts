@@ -16,6 +16,7 @@ import {
   type Memory,
 } from "../src/server/memory/memory-files";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 
@@ -409,8 +410,8 @@ describe("pemulihan indeks", () => {
     const index = new MemoryIndex(indexPath);
     await index.sync(dir);
     index.close();
-    expect((await stat(indexPath)).mode & 0o777).toBe(0o600);
-    expect((await stat(join(dir, "sub"))).mode & 0o777).toBe(0o700);
+    expect((await stat(indexPath)).mode & 0o777).toBe(izin(0o600));
+    expect((await stat(join(dir, "sub"))).mode & 0o777).toBe(izin(0o700));
   });
 });
 

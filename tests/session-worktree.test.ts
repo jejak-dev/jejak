@@ -97,7 +97,7 @@ describe("SessionManager + worktree", () => {
     await mgr.done(info.id);
 
     expect(info.worktree).toBeDefined();
-    expect(info.worktree?.repoRoot).toBe((await git(repo, ["rev-parse", "--show-toplevel"])).trim());
+    expect(info.worktree?.repoRoot).toBe(await realpath((await git(repo, ["rev-parse", "--show-toplevel"])).trim()));
     expect(info.worktree?.path).toBe(join(root, info.id));
     expect(info.worktree?.branch).toBe(`jejak/fitur-baru-${info.id}`);
     expect(info.worktree?.removed).toBeUndefined();

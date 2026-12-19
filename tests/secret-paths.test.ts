@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   SECRET_BLOCK_REASON,
   checkSecretAccess,
@@ -107,7 +107,7 @@ test("symlink ke berkas rahasia ikut terblokir", async () => {
 });
 
 test("isAllowed melonggarkan jalur yang cocok", () => {
-  const allowed = tool("Read", { file_path: ".env" }, { isAllowed: (abs) => abs === join(CWD, ".env") });
+  const allowed = tool("Read", { file_path: ".env" }, { isAllowed: (abs) => abs === resolve(CWD, ".env") });
   expect(allowed).toEqual({ blocked: false });
   const notAllowed = tool("Read", { file_path: ".env" }, { isAllowed: () => false });
   expectBlocked(notAllowed, ".env");

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { MAX_PAGE_BYTES } from "../src/server/design/manifest";
 import { DesignPatchError, patchPage } from "../src/server/design/patch";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 let dir: string;
 let outside: string;
@@ -234,7 +235,7 @@ describe("patchPage ops", () => {
       op: "text",
       value: "x",
     });
-    expect((await lstat(pagePath("beranda"))).mode & 0o777).toBe(0o640);
+    expect((await lstat(pagePath("beranda"))).mode & 0o777).toBe(izin(0o640));
   });
 });
 

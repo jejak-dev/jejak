@@ -9,6 +9,7 @@ import {
   terminalWebsocket,
 } from "../src/server/terminal/terminal-ws";
 import { removeTemp } from "./helpers/temp";
+import { ENTER, WINDOWS, opsiShell } from "./helpers/platform";
 
 interface Client {
   ws: WebSocket;
@@ -25,7 +26,7 @@ const clients: Client[] = [];
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "jejak-terminal-ws-"));
-  manager = new TerminalManager({ shell: "/bin/sh", env: { PATH: process.env.PATH, HOME: dir } });
+  manager = new TerminalManager(opsiShell(dir));
   server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -103,16 +104,17 @@ describe("terminalWebsocket", () => {
       cols: 80,
       rows: 24,
       exited: false,
-      replayBytes: 0,
+      // cmd.exe menampilkan spanduk sendiri sebelum ada masukan.
+      replayBytes: WINDOWS ? expect.any(Number) : 0,
     });
-    expect(client.binaries).toHaveLength(0);
+    if (!WINDOWS) expect(client.binaries).toHaveLength(0);
   });
 
   test("input biner ditulis ke terminal dan keluarannya dikirim biner", async () => {
     const info = manager.create({ cwd: dir });
     const client = await connect(info.id);
     await waitFor(() => findText(client, "ready") !== undefined);
-    client.ws.send(new TextEncoder().encode("echo halo\n"));
+    client.ws.send(new TextEncoder().encode(`echo halo${ENTER}`));
     await waitFor(() => output(client).includes("halo"));
     expect(output(client)).toContain("halo");
   });
@@ -121,7 +123,7 @@ describe("terminalWebsocket", () => {
     const info = manager.create({ cwd: dir });
     const first = await connect(info.id);
     await waitFor(() => findText(first, "ready") !== undefined);
-    first.ws.send(new TextEncoder().encode("echo halo\n"));
+    first.ws.send(new TextEncoder().encode(`echo halo${ENTER}`));
     await waitFor(() => output(first).includes("halo"));
     first.ws.close();
     await waitFor(() => first.closed);
@@ -154,7 +156,7 @@ describe("terminalWebsocket", () => {
     const info = manager.create({ cwd: dir });
     const client = await connect(info.id);
     await waitFor(() => findText(client, "ready") !== undefined);
-    client.ws.send(new TextEncoder().encode("exit 3\n"));
+    client.ws.send(new TextEncoder().encode(`exit 3${ENTER}`));
     await waitFor(() => findText(client, "exit") !== undefined);
     expect(findText(client, "exit")).toMatchObject({ t: "exit", exitCode: 3 });
   });
@@ -167,7 +169,7 @@ describe("terminalWebsocket", () => {
     await waitFor(() => findText(client, "error") !== undefined);
     expect(findText(client, "error")).toMatchObject({ t: "error", code: "tidak-valid" });
     // Terminal tetap hidup dan tak menerima gema masukan raksasa itu.
-    client.ws.send(new TextEncoder().encode("echo ok\n"));
+    client.ws.send(new TextEncoder().encode(`echo ok${ENTER}`));
     await waitFor(() => output(client).includes("ok"));
     expect(output(client)).not.toContain("x".repeat(1000));
   });

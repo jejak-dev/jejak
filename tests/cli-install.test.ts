@@ -15,6 +15,7 @@ import { installFromTarball, isInstallBusy } from "../src/server/sdk/sdk-store";
 import { computeIntegrity } from "../src/server/sdk/tarball";
 import { buildTar, gzipOf, packageEntries, type TarInput } from "./helpers/tar-builder";
 import { removeTemp } from "./helpers/temp";
+import { WINDOWS, izin } from "./helpers/platform";
 
 const NAMA_SDK = "@anthropic-ai/claude-agent-sdk";
 const VERSI = "0.3.323";
@@ -102,6 +103,9 @@ async function pasangSdk(versi: string = VERSI): Promise<void> {
   });
 }
 
+/** Skrip `#!/bin/sh` tak bisa dijalankan Windows; di sana versinya dipalsukan. */
+const VERSI_PALSU = WINDOWS ? { runVersion: async () => "2.1.0 (Claude Code)" } : {};
+
 /** Nama berkas sementara yang tersisa di folder versi. */
 async function sisaTemp(): Promise<string[]> {
   try {
@@ -131,6 +135,7 @@ describe("installCli", () => {
     await pasangSdk();
     const hasil = await installCli({
       root,
+      ...VERSI_PALSU,
       version: VERSI,
       platform: PLAT,
       fetch: buatFetch(),
@@ -155,13 +160,13 @@ describe("installCli", () => {
     expect(meta.size).toBe(hasil.size);
 
     const info = await stat(join(dirCli, "claude"));
-    expect(info.mode & 0o777).toBe(0o700);
+    expect(info.mode & 0o777).toBe(izin(0o700));
     expect(await sisaTemp()).toEqual([]);
   });
 
   test("CLI terpasang bisa ditemukan resolver terkelola", async () => {
     await pasangSdk();
-    await installCli({ root, version: VERSI, platform: PLAT, fetch: buatFetch() });
+    await installCli({ root, version: VERSI, platform: PLAT, fetch: buatFetch(), ...VERSI_PALSU });
 
     const ditemukan = await resolveManagedCli(root);
     expect(ditemukan?.path).toBe(join(root, VERSI, "cli", "claude"));
@@ -463,7 +468,7 @@ describe("installCli", () => {
 
   test("kegagalan pemasangan tidak merusak CLI lama", async () => {
     await pasangSdk();
-    await installCli({ root, version: VERSI, platform: PLAT, fetch: buatFetch() });
+    await installCli({ root, version: VERSI, platform: PLAT, fetch: buatFetch(), ...VERSI_PALSU });
     const metaLama = await readFile(join(root, VERSI, "cli", "meta.json"), "utf8");
 
     const galat = await galatInstall({
@@ -513,6 +518,7 @@ describe("installCli", () => {
     const laporan: CliInstallProgress[] = [];
     await installCli({
       root,
+      ...VERSI_PALSU,
       version: VERSI,
       platform: PLAT,
       fetch: buatFetch(),
@@ -530,7 +536,7 @@ describe("installCli", () => {
     const lama = new Date(Date.now() - 3 * 60 * 60_000);
     await utimes(basi, lama, lama);
 
-    await installCli({ root, version: VERSI, platform: PLAT, fetch: buatFetch() });
+    await installCli({ root, version: VERSI, platform: PLAT, fetch: buatFetch(), ...VERSI_PALSU });
     expect(existsSync(basi)).toBe(false);
   });
 
@@ -551,6 +557,7 @@ describe("installCli", () => {
 
     const berjalan = installCli({
       root,
+      ...VERSI_PALSU,
       version: VERSI,
       platform: PLAT,
       fetch: fetchTahan,
@@ -586,6 +593,7 @@ describe("kemajuan pemasangan yang terlihat dari luar", () => {
 
     const berjalan = installCli({
       root,
+      ...VERSI_PALSU,
       version: VERSI,
       platform: PLAT,
       fetch: fetchTahan,

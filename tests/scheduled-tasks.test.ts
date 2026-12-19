@@ -18,6 +18,7 @@ import {
   type SessionManagerOptions,
 } from "../src/server/sessions/session-manager";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 const HOME = "/rumah/uji";
 const PASSWORD = "sandi-uji-123";
@@ -604,7 +605,7 @@ describe("penyimpanan tugas terjadwal", () => {
     lagi.close();
 
     const info = await stat(path);
-    expect(info.mode & 0o777).toBe(0o600);
+    expect(info.mode & 0o777).toBe(izin(0o600));
   });
 
   test("store bawaan memakai memori bila persistensi dimatikan", () => {

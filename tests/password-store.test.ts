@@ -13,6 +13,7 @@ import {
 } from "../src/server/auth/password-store";
 import { MIN_PASSWORD_LENGTH } from "../src/server/auth/password";
 import { removeTemp } from "./helpers/temp";
+import { izin } from "./helpers/platform";
 
 const SANDI = "sandi-uji-123";
 
@@ -59,7 +60,7 @@ describe("penyimpanan sandi", () => {
   test("berkas ditulis dengan izin 0600 dan tak ada berkas sementara tertinggal", async () => {
     store.set(SANDI);
     const info = await stat(file);
-    expect(info.mode & 0o777).toBe(0o600);
+    expect(info.mode & 0o777).toBe(izin(0o600));
     const isi = await readdir(dir);
     expect(isi).toEqual(["auth.json"]);
   });
@@ -122,7 +123,7 @@ describe("penyimpanan sandi", () => {
   });
 
   test("path mengikuti JEJAK_HOME", () => {
-    expect(authStorePath({ JEJAK_HOME: "/tmp/jejak-uji" })).toBe("/tmp/jejak-uji/auth.json");
+    expect(authStorePath({ JEJAK_HOME: "/tmp/jejak-uji" })).toBe(join("/tmp/jejak-uji", "auth.json"));
     expect(defaultPasswordStore({ JEJAK_HOME: "/tmp/jejak-uji" })).toBeInstanceOf(
       FilePasswordStore,
     );

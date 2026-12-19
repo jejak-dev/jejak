@@ -11,8 +11,9 @@ import {
 import { FileRunnerStore } from "../src/server/runner/runner-store";
 import { TerminalError } from "../src/server/terminal/terminal-manager";
 import { removeTemp } from "./helpers/temp";
+import { ENTER } from "./helpers/platform";
 
-const BARIS_BARU = String.fromCharCode(10);
+const BARIS_BARU = ENTER;
 const KEMBALIAN = String.fromCharCode(13);
 
 /** Terminal palsu: mencatat create dan write tanpa menjalankan shell. */
