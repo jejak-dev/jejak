@@ -1,0 +1,3 @@
+# Semua teks berakhir baris LF di semua OS: tes membandingkan isi byte demi
+# byte, dan shebang dengan CRLF tidak bisa dijalankan.
+* text=auto eol=lf
