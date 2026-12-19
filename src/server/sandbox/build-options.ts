@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { SandboxConfig, SandboxMode } from "./sandbox-config";
+import { isWindows, toSlash } from "../platform";
 
 /** Domain bawaan yang boleh diakses Bash di dalam sandbox. */
 export const DEFAULT_ALLOWED_DOMAINS: readonly string[] = [
@@ -68,7 +69,8 @@ function uniqueOrdered(values: readonly string[]): string[] {
 }
 
 function normalizePath(path: string): string {
-  return path.length > 1 ? path.replace(/\/+$/, "") : path;
+  const value = isWindows() ? toSlash(path) : path;
+  return value.length > 1 ? value.replace(/\/+$/, "") : value;
 }
 
 /** Apakah `entry` sama dengan `target` atau merupakan leluhurnya. */
