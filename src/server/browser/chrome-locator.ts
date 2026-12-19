@@ -1,5 +1,4 @@
 import { existsSync } from "node:fs";
-import { delimiter } from "node:path";
 import { pathApi } from "../platform";
 
 /** Pemeriksa keberadaan berkas; diinjeksi supaya bisa diuji. */
@@ -53,7 +52,7 @@ function windowsBases(env: Record<string, string | undefined>): string[] {
 /** Kandidat Linux: nama di PATH lalu /usr/bin. */
 function linuxPaths(env: Record<string, string | undefined>): string[] {
   const dirs = (env.PATH ?? "")
-    .split(delimiter)
+    .split(pathApi("linux").delimiter)
     .map((entry) => entry.trim())
     .filter((entry) => entry !== "");
   const paths: string[] = [];
