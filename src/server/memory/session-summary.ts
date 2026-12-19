@@ -1,6 +1,7 @@
-import { isAbsolute, relative } from "node:path";
+import { isAbsolute, relative, sep } from "node:path";
 import type { AgentEvent } from "../agent/events";
 import { MEMORY_BODY_MAX, MEMORY_TITLE_MAX } from "./memory-files";
+import { toSlash } from "../platform";
 
 export const SESSION_SUMMARY_PREFIX = "Ringkasan sesi: ";
 
@@ -52,7 +53,7 @@ function tampilkanJalur(path: string, cwd: string | undefined): string {
     if (!isAbsolute(path)) return path;
     const rel = relative(cwd, path);
     if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return path;
-    return rel;
+    return sep === "\\" ? toSlash(rel) : rel;
   } catch {
     return path;
   }
