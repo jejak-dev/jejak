@@ -142,12 +142,15 @@ export class FakeNode extends FakeTarget {
   }
 
   appendChild(child: FakeNode): FakeNode {
+    // Seperti DOM asli: node yang sudah terpasang dipindah, bukan digandakan.
+    child.parentNode?.removeChild(child);
     child.parentNode = this;
     this.childNodes.push(child);
     return child;
   }
 
   insertBefore(child: FakeNode, before: FakeNode | null): FakeNode {
+    child.parentNode?.removeChild(child);
     const index = before === null ? -1 : this.childNodes.indexOf(before);
     child.parentNode = this;
     if (index < 0) this.childNodes.push(child);
