@@ -587,6 +587,7 @@ export function ReplyBar({
           })),
         ],
         value: modelId,
+        searchable: true,
         onSelect: (value) => void changeProvider({ model: value }),
       });
     }
@@ -596,6 +597,7 @@ export function ReplyBar({
         title: "Model",
         options: modelList.map((entry) => ({ value: entry.id, label: entry.label ?? entry.id })),
         value: modelId,
+        searchable: true,
         onSelect: (value) => void changeProvider({ profileId: session.profileId, model: value }),
       });
     }

@@ -9864,6 +9864,32 @@ h2.jk-md-heading {
   overflow-y: auto;
 }
 
+/* Daftar panjang (mis. model): kolom cari di atas, daftar bergulir pendek. */
+.jk-dd-search {
+  padding: 2px 2px 6px;
+}
+
+.jk-dd-search-input {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--t1);
+  font: inherit;
+}
+
+.jk-dd-search-input:focus {
+  border-color: var(--t3);
+  outline: none;
+}
+
+.jk-dd-scrollable {
+  max-height: min(280px, 40vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 /* Bilah aksi di dekat teks yang diblok. */
 .jk-selbar {
   position: fixed;

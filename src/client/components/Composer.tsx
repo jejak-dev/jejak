@@ -967,6 +967,7 @@ export function Composer({
                     })),
                   ],
                   value: engineModel,
+                  searchable: true,
                   onSelect: (value) => {
                     setEngineModel(value);
                     writeEngineModel(selectedEngine, value);
@@ -990,6 +991,7 @@ export function Composer({
                     ...models.map((entry) => ({ value: entry.id, label: entry.label ?? entry.id })),
                   ],
                   value: model,
+                  searchable: true,
                   onSelect: setModel,
                 },
               ]}

@@ -20,6 +20,21 @@ export interface DropdownSection {
   /** Nilai terpilih bagian ini; diberi centang. */
   value?: string;
   onSelect: (value: string) => void;
+  /** Daftar panjang (mis. model): beri kolom cari dan batasi tingginya. */
+  searchable?: boolean;
+}
+
+/** Kolom cari baru muncul bila daftar yang bisa dicari lebih dari ini. */
+export const SEARCH_MIN_OPTIONS = 8;
+
+/** Saring pilihan: setiap kata harus ada di label atau nilainya (tanpa beda huruf besar). */
+export function filterDropdownOptions(options: DropdownOption[], query: string): DropdownOption[] {
+  const words = query.toLowerCase().split(/\s+/).filter((word) => word !== "");
+  if (words.length === 0) return options;
+  return options.filter((option) => {
+    const haystack = `${option.label} ${option.value}`.toLowerCase();
+    return words.every((word) => haystack.includes(word));
+  });
 }
 
 /** Satu baris di dasar menu yang membuka panel pilihan di sampingnya. */
@@ -124,14 +139,34 @@ export function Dropdown({
   chevron = false,
 }: DropdownProps) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const showSearch = sections.some(
+    (section) => section.searchable === true && section.options.length > SEARCH_MIN_OPTIONS,
+  );
+  const visibleSections = sections.map((section) =>
+    showSearch && section.searchable === true
+      ? { ...section, options: filterDropdownOptions(section.options, query) }
+      : section,
+  );
+  const noMatch =
+    showSearch &&
+    query.trim() !== "" &&
+    visibleSections.every((section) => section.searchable !== true || section.options.length === 0);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const [subOpen, setSubOpen] = useState(false);
   const [subPlace, setSubPlace] = useState<{ side: SubSide; top: number } | undefined>(undefined);
   const subRowRef = useRef<HTMLButtonElement | null>(null);
   const subPanelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!open) setSubOpen(false);
+    if (!open) {
+      setSubOpen(false);
+      setQuery("");
+      return;
+    }
+    // Menu baru dibuka: langsung bisa mengetik untuk mencari.
+    searchRef.current?.focus();
   }, [open]);
 
   // Panel diukur dulu (masih tersembunyi), baru ditentukan sisinya.
@@ -213,11 +248,46 @@ export function Dropdown({
           role="menu"
           aria-label={ariaLabel}
         >
-          {sections.map((section, index) => (
-            <div class="jk-dd-section" key={section.title ?? index} onPointerEnter={leaveSubmenu}>
-              <DropdownItems section={section} onPick={(value) => pick(section, value)} />
+          {showSearch && (
+            <div class="jk-dd-search">
+              <input
+                type="search"
+                class="jk-dd-search-input"
+                placeholder="Cari…"
+                aria-label={`Cari ${ariaLabel.toLowerCase()}`}
+                value={query}
+                ref={searchRef}
+                onInput={(event) => setQuery((event.currentTarget as HTMLInputElement).value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  const first = visibleSections.find(
+                    (section) => section.searchable === true && section.options.length > 0,
+                  );
+                  const option = first?.options[0];
+                  if (first !== undefined && option !== undefined) {
+                    const original = sections[visibleSections.indexOf(first)];
+                    if (original !== undefined) pick(original, option.value);
+                  }
+                }}
+              />
             </div>
-          ))}
+          )}
+          {noMatch && <p class="jk-dd-desc">Tidak ada yang cocok.</p>}
+          {visibleSections.map((section, index) =>
+            section.options.length === 0 && showSearch && section.searchable === true ? null : (
+              <div
+                class={`jk-dd-section${showSearch && section.searchable === true ? " jk-dd-scrollable" : ""}`}
+                key={section.title ?? index}
+                onPointerEnter={leaveSubmenu}
+              >
+                <DropdownItems
+                  section={section}
+                  onPick={(value) => pick(sections[index] ?? section, value)}
+                />
+              </div>
+            ),
+          )}
           {submenu !== undefined && (
             <div class="jk-dd-section jk-dd-sub">
               <button
