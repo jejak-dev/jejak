@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.2.0-beta.8] - 2026-12-25
+
 ### Diubah
 
 - Chat samping tampil seperti percakapan: pertanyaan dalam gelembung di kanan, kutipan sebagai kartu "Cuplikan", tabel bergaris horizontal, baris salin/bacakan/waktu, dan kolom tanya berbentuk kapsul dengan dikte.
