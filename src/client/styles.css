@@ -1593,6 +1593,7 @@ code {
   height: 100%;
   min-height: 0;
   gap: 10px;
+  padding-bottom: 12px;
 }
 
 .jk-aside-list {
@@ -1601,45 +1602,274 @@ code {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 
 .jk-aside-entry {
-  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13.5px;
   overflow-wrap: anywhere;
 }
 
+.jk-aside-quote {
+  align-self: flex-end;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 85%;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--t2);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.jk-aside-quote-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--t2);
+}
+
+.jk-aside-quote-label {
+  font-size: 12px;
+  color: var(--t3);
+}
+
+.jk-aside-quote + .jk-aside-question {
+  margin-top: -2px;
+}
+
 .jk-aside-question {
-  margin: 0 0 6px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: var(--hover);
+  align-self: flex-end;
+  max-width: 85%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--hover-2);
   color: var(--t1);
+  font-size: 13.5px;
+  line-height: 1.5;
   white-space: pre-wrap;
-  max-height: 120px;
-  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.jk-aside-answer {
+  width: 100%;
+  min-width: 0;
+  color: var(--t1);
+  line-height: 1.6;
+}
+
+.jk-aside-answer-pending .jk-md-foot {
+  display: none;
+}
+
+.jk-aside-answer .jk-md-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.jk-aside-answer .jk-md .jk-md-table-scroll {
+  border: 0;
+  border-radius: 0;
+}
+
+.jk-aside-answer .jk-md table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.jk-aside-answer .jk-md th,
+.jk-aside-answer .jk-md td {
+  min-width: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 8px;
+}
+
+.jk-aside-answer .jk-md th {
+  white-space: normal;
+  background: transparent;
+  border-bottom-color: var(--line-2);
+  color: var(--t2);
+  font-weight: 600;
+}
+
+.jk-aside-answer .jk-md th:first-child,
+.jk-aside-answer .jk-md td:first-child {
+  padding-left: 0;
+}
+
+.jk-aside-answer .jk-md th:last-child,
+.jk-aside-answer .jk-md td:last-child {
+  padding-right: 0;
+}
+
+.jk-aside-answer .jk-md tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.jk-aside-answer .jk-md-foot {
+  justify-content: flex-start;
+  height: auto;
+  margin-top: 6px;
+}
+
+.jk-aside-answer .jk-md-foot .jk-md-actions {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
+  gap: 4px;
+}
+
+.jk-aside-answer .jk-md-foot .jk-md-actions > .jk-copy {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 5px;
+  border-color: transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--t3);
+}
+
+.jk-aside-answer .jk-md-foot .jk-md-actions > .jk-copy:not(.jk-speak) {
+  order: 1;
+}
+
+.jk-aside-answer .jk-md-foot .jk-md-actions > .jk-speak {
+  order: 2;
+}
+
+.jk-aside-answer .jk-md-foot .jk-md-actions > .jk-aside-time {
+  order: 3;
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--t3);
+}
+
+.jk-aside-answer .jk-md-foot .jk-md-actions > .jk-copy:hover,
+.jk-aside-answer .jk-md-foot .jk-md-actions > .jk-copy:focus-visible {
+  background: var(--hover);
+  border-color: transparent;
+  color: var(--t1);
+}
+
+.jk-aside-answer .jk-md-foot .jk-md-actions > .jk-copy.jk-speak-active {
+  color: var(--bad);
+}
+
+.jk-aside-answer .jk-md-foot .jk-md-actions > .jk-copy.jk-copy-done {
+  color: var(--ok);
+}
+
+.jk-aside-answer .jk-md-foot .jk-md-actions > .jk-copy.jk-copy-failed {
+  color: var(--bad);
+}
+
+.jk-aside-answer .jk-md-foot .jk-md-actions > .jk-copy .jk-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.jk-aside-answer .jk-speak-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (pointer: coarse) {
+  .jk-aside-answer .jk-md-foot .jk-md-actions > .jk-copy {
+    min-height: 36px;
+    min-width: 36px;
+    padding: 0 8px;
+  }
 }
 
 .jk-aside-form {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
+  flex: none;
 }
 
-.jk-aside-input {
-  width: 100%;
-  resize: vertical;
-  min-height: 52px;
-  font: inherit;
-}
-
-.jk-aside-actions {
+.jk-aside-clear {
   display: flex;
   justify-content: flex-end;
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+.jk-aside-capsule {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 10px 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.jk-aside-capsule:focus-within {
+  border-color: var(--line-2);
+}
+
+.jk-aside-capsule .jk-aside-input {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  max-height: 126px;
+  padding: 2px 4px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: 0;
+  resize: none;
+  overflow-y: auto;
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--t1);
+}
+
+.jk-aside-capsule .jk-aside-input:focus {
+  border-color: transparent;
+}
+
+.jk-aside-capsule .jk-aside-input::placeholder {
+  color: var(--t3);
+}
+
+.jk-aside-controls {
+  display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.jk-aside-controls .jk-send {
+  margin-left: 0;
+  flex: none;
+  width: 30px;
+  height: 30px;
+}
+
+.jk-aside-controls .jk-dictation-btn {
+  color: var(--t3);
 }
 
 /* Mode Goal: pita tujuan, konfirmasi mulai, dan baris lanjutan otomatis */

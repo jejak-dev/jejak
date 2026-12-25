@@ -1,4 +1,5 @@
 import { ApiError, type ApiClient } from "./api";
+import { formatRelative } from "./format";
 
 /**
  * Riwayat chat samping per sesi, disimpan di memori klien saja. Komposer
@@ -12,7 +13,67 @@ export interface AsideEntry {
   /** Jawaban sejauh ini; terisi bertahap selama status "menjawab". */
   answer: string;
   status: AsideStatus;
+  /** Waktu pertanyaan dibuat (ISO 8601). */
+  createdAt: string;
   error?: string;
+}
+
+export interface AsideQuestionParts {
+  /** Teks lengkap kutipan tanpa awalan `>`, bila pertanyaan diawali blok kutipan. */
+  quote?: string;
+  /** Teks pertanyaan di luar kutipan; kosong bila pengguna hanya mengirim kutipan. */
+  question: string;
+}
+
+const ASIDE_QUOTE_LEAD = /^Tentang kutipan ini:\s*$/i;
+
+/**
+ * Pisahkan blok kutipan markdown di awal pertanyaan sampingan (termasuk
+ * baris pembuka "Tentang kutipan ini:" dari `asideDraft`) dari teks
+ * pertanyaannya.
+ */
+export function splitAsideQuote(raw: string): AsideQuestionParts {
+  const normalized = raw.replace(/\r\n?/g, "\n").trim();
+  if (normalized === "") return { question: "" };
+
+  const lines = normalized.split("\n");
+  let index = 0;
+
+  if (ASIDE_QUOTE_LEAD.test(lines[0] ?? "")) {
+    index = 1;
+    while (index < lines.length && (lines[index] ?? "").trim() === "") {
+      index += 1;
+    }
+  }
+
+  if (index >= lines.length || !/^>/.test(lines[index] ?? "")) {
+    return { question: normalized };
+  }
+
+  const quoteLines: string[] = [];
+  while (index < lines.length && /^>/.test(lines[index] ?? "")) {
+    quoteLines.push((lines[index] ?? "").replace(/^>[ \t]?/, ""));
+    index += 1;
+  }
+
+  const quote = quoteLines.join("\n").trim();
+  if (quote === "") {
+    return { question: normalized };
+  }
+
+  const question = lines.slice(index).join("\n").trim();
+  return { quote, question };
+}
+
+/**
+ * Format waktu jawaban samping: "Sekarang" bila kurang dari 45 detik,
+ * selebihnya memakai `formatRelative`.
+ */
+export function formatAsideTime(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  if (now.getTime() - date.getTime() < 45_000) return "Sekarang";
+  return formatRelative(iso, now);
 }
 
 /** Batas entri per sesi; yang tertua dibuang lebih dulu. */
@@ -66,7 +127,13 @@ export async function askAside(
   question: string,
 ): Promise<void> {
   const id = nextId++;
-  const entry: AsideEntry = { id, question, answer: "", status: "menjawab" };
+  const entry: AsideEntry = {
+    id,
+    question,
+    answer: "",
+    status: "menjawab",
+    createdAt: new Date().toISOString(),
+  };
   threads.set(sessionId, [...asideThread(sessionId), entry].slice(-ASIDE_THREAD_MAX));
   notify();
   try {
