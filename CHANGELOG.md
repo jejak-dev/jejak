@@ -6,6 +6,16 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- Menu model punya kolom cari bila modelnya lebih dari delapan, dan daftarnya bergulir pendek, baik di sesi baru maupun di kolom balasan.
+
+### Diperbaiki
+
+- Windows: akar drive bisa ditelusuri di pemilih folder, penjaga jalur tulis sandbox mengenali pemisah jalur Windows, dan proyek memory Claude tetap dikenali lewat nama pendek 8.3.
+- Windows: indeks memory bisa dibangun ulang karena kunci berkasnya dilepas saat ditutup, ringkasan sesi memakai garis miring untuk jalur berkas, dan doctor tidak lagi memperingatkan izin gaya Unix.
+- Galat folder yang tak terbaca kini membawa sebab aslinya.
+
 ## [0.2.0-beta.6] - 2026-12-18
 
 ### Diubah
