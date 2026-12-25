@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.2.0-beta.7] - 2026-12-25
+
 ### Ditambahkan
 
 - Menu model punya kolom cari bila modelnya lebih dari delapan, dan daftarnya bergulir pendek, baik di sesi baru maupun di kolom balasan.
