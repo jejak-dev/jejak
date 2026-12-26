@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SandboxConfig, SandboxMode } from "./sandbox-config";
 import { isWindows, toSlash } from "../platform";
@@ -192,10 +193,46 @@ export interface SandboxAvailability {
   detail: string;
 }
 
+export interface SandboxProbeResult {
+  ok: boolean;
+  stderr: string;
+  apparmorRestricted: boolean;
+}
+
+export type SandboxProbe = (bwrapPath: string) => SandboxProbeResult;
+
+const APPARMOR_RESTRICT_FILE = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
+
+/** Probe bawaan: jalankan bwrap sederhana; baca pembatasan AppArmor hanya bila gagal. */
+function defaultSandboxProbe(bwrapPath: string): SandboxProbeResult {
+  let ok = false;
+  let stderr = "";
+  try {
+    const result = Bun.spawnSync(
+      [bwrapPath, "--ro-bind", "/", "/", "--unshare-net", "true"],
+      { stdout: "ignore", stderr: "pipe", timeout: 5000 },
+    );
+    ok = result.exitCode === 0;
+    if (!ok && result.stderr) stderr = Buffer.from(result.stderr).toString("utf8");
+  } catch (error) {
+    stderr = error instanceof Error ? error.message : String(error);
+  }
+  let apparmorRestricted = false;
+  if (!ok) {
+    try {
+      apparmorRestricted = readFileSync(APPARMOR_RESTRICT_FILE, "utf8").trim() === "1";
+    } catch {
+      apparmorRestricted = false;
+    }
+  }
+  return { ok, stderr, apparmorRestricted };
+}
+
 /** Apakah prasyarat sandbox SDK tersedia di mesin ini. */
 export function sandboxAvailable(
   platform: string = process.platform,
   which: (name: string) => string | null = Bun.which,
+  probe: SandboxProbe = defaultSandboxProbe,
 ): SandboxAvailability {
   if (platform === "darwin") {
     const found = which("sandbox-exec");
@@ -209,6 +246,26 @@ export function sandboxAvailable(
       return {
         ok: false,
         detail: "bwrap tidak ditemukan; pasang bubblewrap agar sandbox Bash tersedia.",
+      };
+    }
+    const result = probe(bwrap);
+    if (!result.ok) {
+      if (result.apparmorRestricted) {
+        return {
+          ok: false,
+          detail:
+            "bwrap terpasang tetapi diblokir AppArmor (user namespace dibatasi, bawaan Ubuntu 23.10+). Tambahkan profil AppArmor untuk bwrap, lalu jalankan sudo systemctl reload apparmor. Langkah lengkap: https://code.claude.com/docs/en/sandbox-troubleshooting",
+        };
+      }
+      const firstLine =
+        result.stderr
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .find((line) => line !== "") ?? "";
+      const reason = firstLine === "" ? "tanpa keterangan" : firstLine.slice(0, 200);
+      return {
+        ok: false,
+        detail: `bwrap terpasang tetapi tidak bisa dijalankan: ${reason}`,
       };
     }
     const socat = which("socat");
@@ -251,5 +308,5 @@ export function extractSandboxViolations(text: string): string[] {
 export function describeSandboxFailure(message: string): string | undefined {
   if (typeof message !== "string") return undefined;
   if (!/sandbox/i.test(message)) return undefined;
-  return " Sandbox tidak tersedia di mesin ini; pasang prasyaratnya (lihat jejak doctor) atau buat sesi tanpa sandbox.";
+  return " Sandbox tidak bisa dijalankan di mesin ini; lihat Pengaturan atau jejak doctor untuk cara memperbaikinya, atau buat sesi tanpa sandbox.";
 }

@@ -253,15 +253,79 @@ describe("sandboxAvailable", () => {
     expect(missing.detail).toContain("sandbox-exec");
   });
 
+  const probeOk = () => ({ ok: true, stderr: "", apparmorRestricted: false });
+
   test("linux memakai bwrap dan melaporkan socat tanpa gagal", () => {
-    const withoutSocat = sandboxAvailable("linux", (name) => (name === "bwrap" ? "/usr/bin/bwrap" : null));
+    const withoutSocat = sandboxAvailable(
+      "linux",
+      (name) => (name === "bwrap" ? "/usr/bin/bwrap" : null),
+      probeOk,
+    );
     expect(withoutSocat.ok).toBe(true);
     expect(withoutSocat.detail).toContain("socat");
-    const complete = sandboxAvailable("linux", (name) => `/usr/bin/${name}`);
+    const complete = sandboxAvailable("linux", (name) => `/usr/bin/${name}`, probeOk);
     expect(complete.ok).toBe(true);
-    const missing = sandboxAvailable("linux", () => null);
+    const missing = sandboxAvailable(
+      "linux",
+      () => null,
+      () => {
+        throw new Error("probe tidak boleh dipanggil");
+      },
+    );
     expect(missing.ok).toBe(false);
     expect(missing.detail).toContain("bwrap");
+  });
+
+  test("linux probe gagal karena AppArmor", () => {
+    const result = sandboxAvailable(
+      "linux",
+      (name) => `/usr/bin/${name}`,
+      () => ({
+        ok: false,
+        stderr: "bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted",
+        apparmorRestricted: true,
+      }),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.detail).toContain("AppArmor");
+    expect(result.detail).toContain("systemctl reload apparmor");
+  });
+
+  test("linux probe gagal tanpa AppArmor memuat baris pertama stderr", () => {
+    const result = sandboxAvailable(
+      "linux",
+      (name) => `/usr/bin/${name}`,
+      () => ({
+        ok: false,
+        stderr: "\ngagal pertama\nbaris kedua",
+        apparmorRestricted: false,
+      }),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.detail).toBe("bwrap terpasang tetapi tidak bisa dijalankan: gagal pertama");
+  });
+
+  test("linux probe gagal dengan stderr kosong", () => {
+    const result = sandboxAvailable(
+      "linux",
+      (name) => `/usr/bin/${name}`,
+      () => ({ ok: false, stderr: "  \n", apparmorRestricted: false }),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.detail).toBe("bwrap terpasang tetapi tidak bisa dijalankan: tanpa keterangan");
+  });
+
+  test("linux probe menerima path bwrap dari which", () => {
+    const received: string[] = [];
+    sandboxAvailable(
+      "linux",
+      (name) => (name === "bwrap" ? "/opt/tools/bwrap" : null),
+      (path) => {
+        received.push(path);
+        return probeOk();
+      },
+    );
+    expect(received).toEqual(["/opt/tools/bwrap"]);
   });
 
   test("platform lain tidak didukung", () => {

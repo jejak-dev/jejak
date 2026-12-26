@@ -45,6 +45,32 @@ machine, an agent drives it, and you watch the work in a timeline.
 - For the desktop app: macOS 12 or newer, or Windows x64 (Windows is still beta).
 - For running from source: Bun 1.4 or newer.
 
+### Sandbox on Ubuntu 23.10+
+
+Ubuntu 23.10 and newer restrict unprivileged user namespaces with AppArmor. If
+`bwrap` is installed but sandboxed turns fail with
+`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`, add an AppArmor
+profile for `bwrap`:
+
+```bash
+sudo tee /etc/apparmor.d/bwrap > /dev/null <<'EOF'
+abi <abi/4.0>,
+include <tunables/global>
+
+profile bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+  include if exists <local/bwrap>
+}
+EOF
+sudo systemctl reload apparmor
+```
+
+Then check that it works:
+
+```bash
+bwrap --ro-bind / / --unshare-net true && echo OK
+```
+
 ## Install the desktop app
 
 On macOS, one line installs `Jejak.app` into `~/Applications` (no `sudo` needed):
