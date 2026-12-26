@@ -24,6 +24,7 @@ import { BudgetSettings } from "./components/BudgetSettings";
 import { SandboxSettings } from "./components/SandboxSettings";
 import { SdkSettings } from "./components/SdkSettings";
 import { SettingsNav } from "./components/SettingsNav";
+import { AppearanceSettings } from "./components/AppearanceSettings";
 import { SelectionToolbar, type SelectionAction } from "./components/SelectionToolbar";
 import { ReplyBar } from "./components/ReplyBar";
 import { GoalBar } from "./components/GoalBar";
@@ -1332,6 +1333,8 @@ export function App() {
                     <NotifyToneSettings />
                     <AcpAgentSettings api={api} />
                   </>
+                ) : settingsSection === "tampilan" ? (
+                  <AppearanceSettings />
                 ) : (
                   <>
                     <AppUpdateSettings sessions={sessions} />

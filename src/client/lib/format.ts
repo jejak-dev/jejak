@@ -137,7 +137,7 @@ export type AppView =
   | "usage";
 
 /** Bagian halaman Pengaturan yang dipilih lewat hash. */
-export type SettingsSection = "provider" | "keamanan" | "biaya" | "fitur" | "sistem";
+export type SettingsSection = "provider" | "keamanan" | "biaya" | "fitur" | "tampilan" | "sistem";
 
 export interface SettingsSectionItem {
   id: SettingsSection;
@@ -150,6 +150,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
   { id: "keamanan", label: "Keamanan" },
   { id: "biaya", label: "Biaya" },
   { id: "fitur", label: "Fitur" },
+  { id: "tampilan", label: "Tampilan" },
   { id: "sistem", label: "Sistem" },
 ];
 

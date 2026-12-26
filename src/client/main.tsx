@@ -2,18 +2,10 @@ import "./styles.css";
 import { render } from "preact";
 import { App } from "./app";
 import { registerServiceWorker } from "./lib/pwa";
-import { applyTheme, loadTheme } from "./lib/theme";
+import { initAppearance, safeStorage } from "./lib/appearance";
 
-// Pasang tema sebelum render agar tidak berkedip.
-applyTheme(document.documentElement, loadTheme(safeStorage()));
-
-function safeStorage(): Storage | undefined {
-  try {
-    return window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
+// Pasang mode dan palet sebelum render agar tidak berkedip.
+initAppearance(safeStorage());
 
 render(<App />, document.getElementById("app")!);
 

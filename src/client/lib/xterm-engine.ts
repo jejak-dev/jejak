@@ -24,6 +24,21 @@ function cssVar(name: string, fallback: string): string {
   return value === "" ? fallback : value;
 }
 
+/** Tema xterm dari variabel CSS efektif (--bg, --ink, --t3). */
+export function xtermTheme(): {
+  background: string;
+  foreground: string;
+  cursor: string;
+  selectionBackground: string;
+} {
+  return {
+    background: cssVar("--bg", "#1d1c1a"),
+    foreground: cssVar("--ink", "#ece9e2"),
+    cursor: cssVar("--ink", "#ece9e2"),
+    selectionBackground: cssVar("--t3", "#908d85"),
+  };
+}
+
 export const createXtermEngine: TerminalEngineFactory = async (container) => {
   const [{ Terminal }, { FitAddon }] = await Promise.all([
     import("@xterm/xterm"),
@@ -37,16 +52,31 @@ export const createXtermEngine: TerminalEngineFactory = async (container) => {
     cursorBlink: true,
     scrollback: 5000,
     allowProposedApi: false,
-    theme: {
-      background: cssVar("--bg", "#1d1c1a"),
-      foreground: cssVar("--ink", "#ece9e2"),
-      cursor: cssVar("--ink", "#ece9e2"),
-      selectionBackground: cssVar("--t3", "#908d85"),
-    },
+    theme: xtermTheme(),
   });
   const fitAddon = new FitAddon();
   term.loadAddon(fitAddon);
   term.open(container);
+
+  // Ikuti perubahan tema/palet/skema sistem selama terminal hidup.
+  const observer =
+    typeof MutationObserver === "undefined"
+      ? undefined
+      : new MutationObserver(() => {
+          term.options.theme = xtermTheme();
+        });
+  observer?.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme", "data-palette"],
+  });
+  const media =
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)")
+      : undefined;
+  const onMedia = (): void => {
+    term.options.theme = xtermTheme();
+  };
+  media?.addEventListener("change", onMedia);
 
   const fit = (): void => {
     // Container 0×0 (mis. tab tersembunyi) membuat fit melempar galat.
@@ -75,6 +105,8 @@ export const createXtermEngine: TerminalEngineFactory = async (container) => {
       term.onData(cb);
     },
     dispose(): void {
+      observer?.disconnect();
+      media?.removeEventListener("change", onMedia);
       term.dispose();
     },
   };

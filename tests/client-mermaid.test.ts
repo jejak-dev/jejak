@@ -164,4 +164,41 @@ describe("renderMermaid", () => {
     expect(calls.initialize).toHaveLength(2);
     expect(calls.initialize[1]?.theme).toBe("dark");
   });
+
+  test("palet non-bawaan memakai tema base + themeVariables dan cache ikut berubah", async () => {
+    const { api, calls } = fakeApi();
+    const vars = { background: "#1E1E2E", textColor: "#CDD6F4" };
+    await renderMermaid("flowchart TD\nA-->B", {
+      dark: true,
+      id: "m11",
+      palette: "catppuccin",
+      themeVariables: vars,
+      load: async () => api,
+    });
+    expect(calls.initialize).toHaveLength(1);
+    expect(calls.initialize[0]).toEqual({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: "base",
+      themeVariables: vars,
+    });
+
+    await renderMermaid("flowchart TD\nA-->B", {
+      dark: true,
+      id: "m12",
+      palette: "catppuccin",
+      themeVariables: vars,
+      load: async () => api,
+    });
+    expect(calls.initialize).toHaveLength(1);
+
+    await renderMermaid("flowchart TD\nA-->B", {
+      dark: true,
+      id: "m13",
+      palette: "nord",
+      themeVariables: { background: "#1F2430" },
+      load: async () => api,
+    });
+    expect(calls.initialize).toHaveLength(2);
+  });
 });

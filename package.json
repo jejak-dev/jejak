@@ -15,7 +15,8 @@
     "CHANGELOG.md",
     "INSTALL.md",
     "INSTALL.id.md",
-    "install.sh"
+    "install.sh",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "workspaces": [
     "packages/*"

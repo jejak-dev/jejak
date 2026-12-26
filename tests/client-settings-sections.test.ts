@@ -15,7 +15,7 @@ describe("parseHashRoute bagian Pengaturan", () => {
     expect(parseHashRoute("#/providers")).toEqual({ view: "providers" });
   });
 
-  test("empat bagian menghasilkan view providers plus section", () => {
+  test("lima bagian menghasilkan view providers plus section", () => {
     expect(parseHashRoute("#/providers/keamanan")).toEqual({
       view: "providers",
       section: "keamanan",
@@ -27,6 +27,10 @@ describe("parseHashRoute bagian Pengaturan", () => {
     expect(parseHashRoute("#/providers/fitur")).toEqual({
       view: "providers",
       section: "fitur",
+    });
+    expect(parseHashRoute("#/providers/tampilan")).toEqual({
+      view: "providers",
+      section: "tampilan",
     });
     expect(parseHashRoute("#/providers/sistem")).toEqual({
       view: "providers",
@@ -50,17 +54,19 @@ describe("settingsHash", () => {
     expect(settingsHash("keamanan")).toBe("#/providers/keamanan");
     expect(settingsHash("biaya")).toBe("#/providers/biaya");
     expect(settingsHash("fitur")).toBe("#/providers/fitur");
+    expect(settingsHash("tampilan")).toBe("#/providers/tampilan");
     expect(settingsHash("sistem")).toBe("#/providers/sistem");
   });
 });
 
 describe("SETTINGS_SECTIONS", () => {
-  test("lima id unik dengan urutan yang ditentukan", () => {
+  test("enam id unik dengan urutan yang ditentukan", () => {
     expect(SETTINGS_SECTIONS.map((item) => item.id)).toEqual([
       "provider",
       "keamanan",
       "biaya",
       "fitur",
+      "tampilan",
       "sistem",
     ]);
   });
@@ -71,6 +77,7 @@ describe("SETTINGS_SECTIONS", () => {
       "Keamanan",
       "Biaya",
       "Fitur",
+      "Tampilan",
       "Sistem",
     ]);
   });
@@ -96,6 +103,7 @@ describe("pembagian halaman Pengaturan", () => {
     expect(sumber).toContain("<FeatureSettings api={api} />");
     expect(sumber).toContain("<AppUpdateSettings sessions={sessions} />");
     expect(sumber).toContain("<SdkSettings api={api} />");
+    expect(sumber).toContain("<AppearanceSettings />");
   });
 });
 
@@ -108,13 +116,14 @@ describe("SettingsNav", () => {
     const tautan = vnode.props.children as {
       props: Record<string, unknown>;
     }[];
-    expect(tautan.length).toBe(5);
+    expect(tautan.length).toBe(6);
     const href = tautan.map((item) => item.props.href);
     expect(href).toEqual([
       "#/providers",
       "#/providers/keamanan",
       "#/providers/biaya",
       "#/providers/fitur",
+      "#/providers/tampilan",
       "#/providers/sistem",
     ]);
     const aktif = tautan.filter((item) => item.props["aria-current"] === "page");
@@ -137,6 +146,6 @@ describe("SettingsNav", () => {
 describe("tipe bagian", () => {
   test("id bagian recognised", () => {
     const ids: SettingsSection[] = SETTINGS_SECTIONS.map((item) => item.id);
-    expect(ids).toHaveLength(5);
+    expect(ids).toHaveLength(6);
   });
 });

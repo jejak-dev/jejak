@@ -8,7 +8,8 @@
 export interface MermaidConfig {
   startOnLoad: boolean;
   securityLevel: "strict" | "loose" | "antiscript" | "sandbox";
-  theme: "default" | "dark";
+  theme: "default" | "dark" | "base";
+  themeVariables?: Record<string, string>;
 }
 
 export interface MermaidApi {
@@ -34,7 +35,7 @@ export function isMermaidLang(lang: string | undefined): boolean {
 /** Modul mermaid yang sudah dimuat; disimpan agar hanya diimpor sekali. */
 let cachedModule: MermaidApi | undefined;
 
-/** Tema yang sudah di-initialize, per instans mermaid (satu kali per tema). */
+/** Kunci konfigurasi yang sudah di-initialize, per instans mermaid. */
 const initializedThemes = new WeakMap<MermaidApi, string>();
 
 async function loadMermaidModule(): Promise<MermaidApi> {
@@ -65,7 +66,14 @@ function shortMessage(error: unknown): string {
  */
 export async function renderMermaid(
   source: string,
-  options: { dark: boolean; id: string; load?: () => Promise<MermaidApi> },
+  options: {
+    dark: boolean;
+    id: string;
+    /** Id palet aktif; selain "jejak" memakai tema "base" + themeVariables. */
+    palette?: string;
+    themeVariables?: Record<string, string>;
+    load?: () => Promise<MermaidApi>;
+  },
 ): Promise<MermaidResult> {
   if (source.length > MAX_MERMAID_SOURCE) {
     return { ok: false, error: "Diagram terlalu panjang untuk dirender" };
@@ -73,10 +81,19 @@ export async function renderMermaid(
   const load = options.load ?? loadMermaidModule;
   try {
     const api = await load();
-    const theme = options.dark ? "dark" : "default";
-    if (initializedThemes.get(api) !== theme) {
-      api.initialize({ startOnLoad: false, securityLevel: "strict", theme });
-      initializedThemes.set(api, theme);
+    const customPalette = options.palette !== undefined && options.palette !== "jejak";
+    const theme: MermaidConfig["theme"] = customPalette
+      ? "base"
+      : options.dark
+        ? "dark"
+        : "default";
+    const themeVariables = customPalette ? (options.themeVariables ?? {}) : undefined;
+    const configKey = customPalette ? `base:${options.palette}:${JSON.stringify(themeVariables)}` : theme;
+    if (initializedThemes.get(api) !== configKey) {
+      const config: MermaidConfig = { startOnLoad: false, securityLevel: "strict", theme };
+      if (themeVariables !== undefined) config.themeVariables = themeVariables;
+      api.initialize(config);
+      initializedThemes.set(api, configKey);
     }
     const parsed = await api.parse(source, { suppressErrors: true });
     if (parsed === false) {

@@ -7,7 +7,8 @@ import { showsBypassMarker } from "../lib/permission-mode";
 import { canMutate, filterSessions, isArchived, splitArchived, validateTitle } from "../lib/sessions";
 import { childCostUsd, nestChildren, teamStats } from "../lib/team";
 import { notificationSupport, type NotifyPrefs } from "../lib/notify";
-import { applyTheme, loadTheme, nextTheme, saveTheme, themeLabel, type ThemePref } from "../lib/theme";
+import { loadTheme, nextTheme, themeLabel, type ThemePref } from "../lib/theme";
+import { setThemePref, subscribeAppearance } from "../lib/appearance";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { GoalMark } from "./GoalBar";
@@ -152,13 +153,14 @@ export function Sidebar({
   const cycleTheme = (): void => {
     const next = nextTheme(theme);
     setTheme(next);
-    applyTheme(document.documentElement, next);
-    try {
-      saveTheme(window.localStorage, next);
-    } catch {
-      // penyimpanan tidak tersedia
-    }
+    setThemePref(next);
   };
+  // Sinkron dengan pilihan Mode di Pengaturan > Tampilan.
+  useEffect(() => {
+    return subscribeAppearance((state) => {
+      setTheme(state.theme);
+    });
+  }, []);
   const [notifyError, setNotifyError] = useState<string | undefined>(undefined);
 
   // Kelompok "Lainnya": terbuka otomatis bila salah satu rute di dalamnya aktif,
