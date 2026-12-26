@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import { buildClientBundle, type ClientBundle } from "../client-bundle";
+import { fontFilePath } from "../fonts";
 import { getEmbeddedClientSource, type ClientSource } from "../client-source";
 import {
   DARK_BG,
@@ -126,6 +127,26 @@ export function clientRoutes(options: ClientRoutesOptions = {}): Elysia {
     .get("/icon.svg", () => staticAsset(ICON_SVG, "image/svg+xml"))
     .get("/icon-maskable.svg", () => staticAsset(ICON_MASKABLE_SVG, "image/svg+xml"))
     .get("/sw.js", () => staticAsset(SERVICE_WORKER, "application/javascript; charset=utf-8"))
+    /** Font bundel: hanya nama yang ada di peta yang dilayani. */
+    .get("/fonts/:file", async ({ params }: { params: { file: string } }) => {
+      const path = fontFilePath(params.file);
+      if (path === undefined) return notFound();
+      try {
+        const bytes = await Bun.file(path).arrayBuffer();
+        return new Response(bytes, {
+          headers: {
+            "content-type": "font/woff2",
+            "x-content-type-options": "nosniff",
+            "cache-control": "public, max-age=604800",
+          },
+        });
+      } catch (error) {
+        return new Response(JSON.stringify({ error: errorMessage(error) }), {
+          status: 500,
+          headers: { "content-type": "application/json; charset=utf-8" },
+        });
+      }
+    })
     /**
      * Chunk hasil code-splitting (mis. mermaid) disajikan dari akar.
      * Hanya nama berkas yang benar-benar ada di bundle yang dilayani.

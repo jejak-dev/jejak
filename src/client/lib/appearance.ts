@@ -7,6 +7,7 @@ import { applyTheme, isDarkTheme, loadTheme, parseTheme, saveTheme, type ThemePr
 import { DEFAULT_PALETTE, loadPalette, parsePalette, savePalette, type PaletteId } from "./palettes";
 import { derivePalette, paletteCss } from "./palette-css";
 import { applySurface, loadSurface, parseSurface, saveSurface, type SurfacePref } from "./surface";
+import { applyFonts, loadFonts, saveFonts, type FontPrefs } from "./fonts";
 
 export interface AppearanceState {
   theme: ThemePref;
@@ -154,6 +155,17 @@ export function setSurfacePref(
   notifyAppearance();
 }
 
+/** Terapkan pilihan font lalu simpan dan sinkronkan. */
+export function setFontPref(
+  prefs: FontPrefs,
+  root: Pick<HTMLElement, "style"> | undefined = documentRoot(),
+  storage: Pick<Storage, "setItem"> | undefined = safeStorage(),
+): void {
+  applyFonts(prefs, root);
+  saveFonts(storage, prefs);
+  notifyAppearance();
+}
+
 /** Pasang mode dan palet tersimpan sebelum render (tanpa kedip). */
 export function initAppearance(
   storage: Pick<Storage, "getItem"> | undefined = safeStorage(),
@@ -163,9 +175,11 @@ export function initAppearance(
   const pref = loadTheme(storage);
   const palette = loadPalette(storage);
   const surface = loadSurface(storage);
+  const fonts = loadFonts(storage);
   if (root !== undefined) applyTheme(root, pref);
   applyPalette(palette, root, doc);
   applySurface(surface, root);
+  applyFonts(fonts, root);
   syncThemeColor(doc, root);
   const media = systemDarkMedia();
   if (media !== undefined && typeof media.addEventListener === "function") {

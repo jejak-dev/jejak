@@ -24,6 +24,22 @@ function cssVar(name: string, fallback: string): string {
   return value === "" ? fallback : value;
 }
 
+const DEFAULT_MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+
+/** Tunggu font siap diukur bila Font Loading API tersedia. */
+async function waitForFont(family: string): Promise<void> {
+  const fonts =
+    typeof document === "undefined"
+      ? undefined
+      : (document as Document & { fonts?: { load?: (font: string) => Promise<unknown> } }).fonts;
+  if (fonts === undefined || typeof fonts.load !== "function") return;
+  try {
+    await fonts.load(`13px ${family}`);
+  } catch {
+    // font gagal dimuat: ukur dengan font cadangan
+  }
+}
+
 /** Tema xterm dari variabel CSS efektif (--bg, --ink, --t3). */
 export function xtermTheme(): {
   background: string;
@@ -45,8 +61,12 @@ export const createXtermEngine: TerminalEngineFactory = async (container) => {
     import("@xterm/addon-fit"),
   ]);
 
+  let currentFont = cssVar("--mono", DEFAULT_MONO);
+  // Muat font sebelum terminal dibuka dan diukur.
+  await waitForFont(currentFont);
+
   const term = new Terminal({
-    fontFamily: cssVar("--mono", "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"),
+    fontFamily: currentFont,
     fontSize: 13,
     lineHeight: 1.25,
     cursorBlink: true,
@@ -58,16 +78,32 @@ export const createXtermEngine: TerminalEngineFactory = async (container) => {
   term.loadAddon(fitAddon);
   term.open(container);
 
-  // Ikuti perubahan tema/palet/skema sistem selama terminal hidup.
+  let disposed = false;
+
+  const fit = (): void => {
+    // Container 0×0 (mis. tab tersembunyi) membuat fit melempar galat.
+    if (container.clientWidth === 0 || container.clientHeight === 0) return;
+    fitAddon.fit();
+  };
+
+  // Ikuti perubahan tema/palet/skema sistem dan font kode selama terminal hidup.
   const observer =
     typeof MutationObserver === "undefined"
       ? undefined
       : new MutationObserver(() => {
           term.options.theme = xtermTheme();
+          const nextFont = cssVar("--mono", DEFAULT_MONO);
+          if (nextFont !== currentFont) {
+            currentFont = nextFont;
+            term.options.fontFamily = nextFont;
+            void waitForFont(nextFont).then(() => {
+              if (!disposed) fit();
+            });
+          }
         });
   observer?.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["data-theme", "data-palette"],
+    attributeFilter: ["data-theme", "data-palette", "style"],
   });
   const media =
     typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -77,12 +113,6 @@ export const createXtermEngine: TerminalEngineFactory = async (container) => {
     term.options.theme = xtermTheme();
   };
   media?.addEventListener("change", onMedia);
-
-  const fit = (): void => {
-    // Container 0×0 (mis. tab tersembunyi) membuat fit melempar galat.
-    if (container.clientWidth === 0 || container.clientHeight === 0) return;
-    fitAddon.fit();
-  };
 
   return {
     get cols() {
@@ -105,6 +135,7 @@ export const createXtermEngine: TerminalEngineFactory = async (container) => {
       term.onData(cb);
     },
     dispose(): void {
+      disposed = true;
       observer?.disconnect();
       media?.removeEventListener("change", onMedia);
       term.dispose();

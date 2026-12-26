@@ -77,6 +77,8 @@ export async function buildClientBundle(entry: string = DEFAULT_ENTRY): Promise<
       // keluaran harus sama dengan URL yang disajikan server (/app.js),
       // kalau tidak chunk tidak bisa dimuat browser.
       naming: { entry: "app.[ext]" },
+      // URL font absolut di styles.css disajikan server lewat /fonts/:file.
+      external: ["/fonts/*"],
     });
   } catch (error) {
     throw new Error(`gagal membangun klien: ${summarizeError(error)}`);

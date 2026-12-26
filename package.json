@@ -40,6 +40,15 @@
     "release": "bun run scripts/release.ts"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
+    "@fontsource-variable/fira-code": "^6.0.0",
+    "@fontsource-variable/ibm-plex-sans": "^6.0.0",
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/jetbrains-mono": "^6.0.0",
+    "@fontsource-variable/literata": "^6.0.0",
+    "@fontsource-variable/lora": "^6.0.0",
+    "@fontsource-variable/source-serif-4": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.0",
     "@open-pencil/fig": "^0.16.0",
     "@open-pencil/kiwi": "^0.16.0",
     "@xterm/addon-fit": "^0.11.0",

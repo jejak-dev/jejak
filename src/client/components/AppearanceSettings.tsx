@@ -3,6 +3,7 @@ import type { VNode } from "preact";
 import { loadPalette, PALETTES, type PaletteFamily, type PaletteId, type PaletteSwatch } from "../lib/palettes";
 import {
   safeStorage,
+  setFontPref,
   setPalettePref,
   setSurfacePref,
   setThemePref,
@@ -18,6 +19,8 @@ import {
   surfaceLabel,
   type SurfacePref,
 } from "../lib/surface";
+import { DEFAULT_FONTS, FONT_SLOTS, loadFonts, type FontPrefs } from "../lib/fonts";
+import { Select } from "./Select";
 
 const MODES: readonly ThemePref[] = ["system", "light", "dark"];
 
@@ -39,10 +42,19 @@ export interface AppearanceSettingsViewProps {
   dark: boolean;
   /** True bila peramban menampilkan glass sebagai solid (tanpa blur). */
   solid?: boolean;
+  /** Pilihan font per slot; bawaan bila tidak diberikan. */
+  fonts?: FontPrefs;
   onThemeChange: (pref: ThemePref) => void;
   onPaletteChange: (id: PaletteId) => void;
   onSurfaceChange: (pref: SurfacePref) => void;
+  onFontChange?: (prefs: FontPrefs) => void;
 }
+
+const FONT_PREVIEW: Record<string, string> = {
+  ui: "Teks antarmuka: Jejak cepat membaca berkas.",
+  reading: "Teks jawaban dan judul tampil dengan font ini.",
+  code: "const nilai = 0 != 1; // => O0 l1",
+};
 
 function effectiveDark(theme: ThemePref, systemDark: boolean): boolean {
   if (theme === "dark") return true;
@@ -77,9 +89,11 @@ export function AppearanceSettingsView({
   surface,
   dark,
   solid = false,
+  fonts = DEFAULT_FONTS,
   onThemeChange,
   onPaletteChange,
   onSurfaceChange,
+  onFontChange = () => {},
 }: AppearanceSettingsViewProps): VNode {
   const modeIds = MODES;
   const paletteIds = PALETTES.map((item) => item.id);
@@ -91,8 +105,8 @@ export function AppearanceSettingsView({
         Tampilan
       </h2>
       <p class="jk-help">
-        Pilih mode terang atau gelap dan palet warna antarmuka. Pilihan disimpan di perangkat
-        ini saja.
+        Pilih mode terang atau gelap, palet warna antarmuka, permukaan, dan font. Pilihan
+        disimpan di perangkat ini saja.
       </p>
 
       <div class="jk-appearance-group">
@@ -230,6 +244,64 @@ export function AppearanceSettingsView({
           </p>
         )}
       </div>
+
+      <div class="jk-appearance-group">
+        <h3 class="jk-appearance-subtitle" id="jk-appearance-font-title">
+          Font
+        </h3>
+        <p class="jk-help" id="jk-appearance-font-help">
+          Font bundel memakai huruf Latin; Kustom hanya berlaku bila font terpasang di perangkat.
+        </p>
+        <div class="jk-font-list">
+          {FONT_SLOTS.map((slot) => {
+            const choice = fonts[slot.id];
+            const selectId = `jk-font-${slot.id}`;
+            return (
+              <div class="jk-font-row" key={slot.id}>
+                <div class="jk-font-row-head">
+                  <label class="jk-font-label" for={selectId}>
+                    {slot.label}
+                  </label>
+                  <Select
+                    id={selectId}
+                    value={choice.id}
+                    options={slot.options.map((option) => ({
+                      value: option.id,
+                      label: option.label,
+                    }))}
+                    onChange={(value) =>
+                      onFontChange({ ...fonts, [slot.id]: { ...choice, id: value } })
+                    }
+                  />
+                </div>
+                {choice.id === "custom" && (
+                  <div class="jk-font-custom">
+                    <input
+                      class="jk-input"
+                      type="text"
+                      value={choice.name ?? ""}
+                      aria-label="Nama font yang terpasang di perangkat"
+                      placeholder="Nama font yang terpasang di perangkat"
+                      onInput={(event) =>
+                        onFontChange({
+                          ...fonts,
+                          [slot.id]: {
+                            id: "custom",
+                            name: (event.currentTarget as HTMLInputElement).value,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                )}
+                <p class={`jk-font-preview jk-font-preview-${slot.id}`}>
+                  {FONT_PREVIEW[slot.id] ?? ""}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </section>
   );
 }
@@ -242,6 +314,7 @@ export function AppearanceSettings(): VNode {
       theme: loadTheme(storage),
       palette: loadPalette(storage),
       surface: loadSurface(storage),
+      fonts: loadFonts(storage),
     };
   });
   const [systemDark, setSystemDark] = useState(() => systemDarkMedia()?.matches ?? false);
@@ -249,7 +322,12 @@ export function AppearanceSettings(): VNode {
 
   useEffect(() => {
     return subscribeAppearance((next) => {
-      setState({ theme: next.theme, palette: next.palette, surface: next.surface });
+      setState((current) => ({
+        ...current,
+        theme: next.theme,
+        palette: next.palette,
+        surface: next.surface,
+      }));
     });
   }, []);
 
@@ -278,6 +356,7 @@ export function AppearanceSettings(): VNode {
       surface={state.surface}
       dark={dark}
       solid={solid}
+      fonts={state.fonts}
       onThemeChange={(pref) => {
         setState((current) => ({ ...current, theme: pref }));
         setThemePref(pref, undefined, safeStorage());
@@ -289,6 +368,10 @@ export function AppearanceSettings(): VNode {
       onSurfaceChange={(pref) => {
         setState((current) => ({ ...current, surface: pref }));
         setSurfacePref(pref, undefined, safeStorage());
+      }}
+      onFontChange={(fonts) => {
+        setState((current) => ({ ...current, fonts }));
+        setFontPref(fonts, undefined, safeStorage());
       }}
     />
   );
