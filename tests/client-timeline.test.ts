@@ -254,6 +254,18 @@ describe("reduceTimeline", () => {
     });
   });
 
+  test("result meneruskan durationMs dan totalDurationMs", () => {
+    const next = reduceAll([
+      { type: "result", ok: true, durationMs: 1500, totalDurationMs: 4000 },
+    ]);
+    expect(next[0]).toEqual({
+      kind: "result",
+      ok: true,
+      durationMs: 1500,
+      totalDurationMs: 4000,
+    });
+  });
+
   test("tidak memutasi input", () => {
     const items: readonly TimelineItem[] = [
       { kind: "user", text: "Halo" },

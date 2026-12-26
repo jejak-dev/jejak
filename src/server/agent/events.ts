@@ -36,6 +36,10 @@ export type AgentEvent =
        * percakapan. Tidak ada bila runner tidak memberi uuid.
        */
       anchorUuid?: string;
+      /** Lama giliran ini (waktu dinding) sejak mulai jalan sampai `result`. */
+      durationMs?: number;
+      /** Jumlah durasi semua giliran sesi sampai dan termasuk giliran ini. */
+      totalDurationMs?: number;
     }
   | { type: "error"; message: string }
   | {

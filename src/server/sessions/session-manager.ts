@@ -147,6 +147,8 @@ export interface SessionInfo {
   /** Hanya pada respons pembuatan sesi (bila worktree dibuat); tidak disimpan. */
   dirtyInSource?: boolean;
   usage?: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; estimatedCostUsd?: number; sdkCostUsd?: number };
+  /** Akumulasi lama eksekusi semua giliran sesi (ms). */
+  durationMs?: number;
   /** Tingkat anggaran terakhir; tidak ada bila tidak ada batas yang berlaku. */
   budget?: { session?: BudgetLevel; day?: BudgetLevel };
   /** Jumlah event yang mengandung rahasia; tidak ada bila 0. */
@@ -388,6 +390,8 @@ interface SessionRecord {
   stopTask?: (taskId: string) => Promise<void>;
   /** Jumlah giliran yang sudah dimulai; giliran pertama = 1. */
   turns: number;
+  /** Waktu mulai giliran berjalan (ms); kosong bila tidak ada giliran berjalan. */
+  turnStartedAt?: number;
   /**
    * Giliran masih berjalan di sisi runner.
    *
@@ -3654,6 +3658,7 @@ export class SessionManager {
     record.settle = settle;
     record.turns += 1;
     record.turn = { auto: auto === "goal", toolCalls: 0 };
+    record.turnStartedAt = this.now().getTime();
 
     this.setStatus(record, "berjalan");
     if (isFollowUp) {
@@ -4695,6 +4700,12 @@ export class SessionManager {
   }
 
   private append(record: SessionRecord, event: AgentEvent): void {
+    if (event.type === "result" && record.turnStartedAt !== undefined) {
+      const durationMs = Math.max(0, this.now().getTime() - record.turnStartedAt);
+      record.turnStartedAt = undefined;
+      record.info.durationMs = (record.info.durationMs ?? 0) + durationMs;
+      event = { ...event, durationMs, totalDurationMs: record.info.durationMs };
+    }
     event = this.withSandboxHint(record, event);
     const sanitized = sanitizeEventKeys(event, [
       record.apiKey,

@@ -682,6 +682,30 @@ describe("Timeline: footer result token agent eksternal", () => {
   });
 });
 
+describe("Timeline: footer result durasi", () => {
+  test("total sesi hanya tampil di result terakhir", () => {
+    const root = mount(
+      h(Timeline, {
+        items: [
+          { kind: "user", text: "satu" },
+          { kind: "result", ok: true, durationMs: 1500, totalDurationMs: 1500 },
+          { kind: "user", text: "dua" },
+          { kind: "result", ok: true, durationMs: 2500, totalDurationMs: 4000 },
+        ],
+        connection: "terhubung",
+        cwd: "/tmp/proyek",
+        onDecide: async () => {},
+      }),
+    );
+    const footers = findAll(root, (node) => node.className === "jk-result");
+    expect(footers).toHaveLength(2);
+    expect(footers[0]?.textContent).toContain("1 dtk");
+    expect(footers[0]?.textContent).not.toContain("total sesi");
+    expect(footers[1]?.textContent).toContain("2 dtk");
+    expect(footers[1]?.textContent).toContain("total sesi 4 dtk");
+  });
+});
+
 describe("harnessBadgeModel", () => {
   test("model bawaan memakai label model aktif dari agent", () => {
     expect(

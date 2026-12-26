@@ -231,7 +231,7 @@ describe("SessionManager status", () => {
     const events = await collect(mgr.events(info.id));
     expect(events.map((item) => item.event.type)).toEqual(["text", "error", "result"]);
     expect(events.filter((item) => item.event.type === "result")).toHaveLength(1);
-    expect(events[2]?.event).toEqual({
+    expect(events[2]?.event).toMatchObject({
       type: "result",
       ok: false,
       error: "sesi berakhir tanpa hasil",
@@ -1162,6 +1162,63 @@ describe("SessionManager + workspace", () => {
     const restored = manager({ runner: scriptedRunner([]), store: reopened });
     expect(restored.get(info.id)?.workspaceId).toBe("ws-1");
     expect(restored.get(info.id)?.workspaceName).toBe("Kantor");
+    reopened.close();
+  });
+});
+
+describe("SessionManager durasi giliran", () => {
+  function clockRunner(steps: number[], clock: { at: number }): AgentRunner {
+    let turn = 0;
+    return {
+      async *run() {
+        clock.at += steps[turn] ?? 0;
+        turn += 1;
+        yield { type: "session", sessionId: "sdk-durasi" };
+        yield { type: "result", ok: true };
+      },
+    };
+  }
+
+  test("durationMs dan totalDurationMs terisi pada result dua giliran", async () => {
+    const clock = { at: Date.parse("2026-01-01T00:00:00.000Z") };
+    const mgr = manager({
+      runner: clockRunner([1500, 2500], clock),
+      now: () => new Date(clock.at),
+    });
+    const info = await createOk(mgr);
+    await mgr.done(info.id);
+    await mgr.send(info.id, "lanjut");
+    await mgr.done(info.id);
+
+    const events = await collect(mgr.events(info.id));
+    const results = events
+      .map((item) => item.event)
+      .filter((event): event is Extract<AgentEvent, { type: "result" }> => event.type === "result");
+    expect(results).toHaveLength(2);
+    expect(results[0]?.durationMs).toBe(1500);
+    expect(results[0]?.totalDurationMs).toBe(1500);
+    expect(results[1]?.durationMs).toBe(2500);
+    expect(results[1]?.totalDurationMs).toBe(4000);
+    expect(mgr.get(info.id)?.durationMs).toBe(4000);
+  });
+
+  test("info.durationMs bertahan setelah manager dibuat ulang dengan store yang sama", async () => {
+    const path = join(dir, "sessions.db");
+    const clock = { at: Date.parse("2026-01-01T00:00:00.000Z") };
+    const first = new SqliteSessionStore(path);
+    const mgr = manager({
+      runner: clockRunner([1200], clock),
+      now: () => new Date(clock.at),
+      store: first,
+    });
+    const info = await createOk(mgr);
+    await mgr.done(info.id);
+    expect(mgr.get(info.id)?.durationMs).toBe(1200);
+    first.close();
+
+    const reopened = new SqliteSessionStore(path);
+    const restored = manager({ runner: scriptedRunner([]), store: reopened });
+    expect(restored.get(info.id)?.durationMs).toBe(1200);
     reopened.close();
   });
 });

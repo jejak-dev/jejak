@@ -58,6 +58,8 @@ export type TimelineItem =
       numTurns?: number;
       contextTokens?: number;
       contextWindow?: number;
+      durationMs?: number;
+      totalDurationMs?: number;
     };
 
 const MAX_SUMMARY = 80;
@@ -289,6 +291,8 @@ export function reduceTimeline(
       if (event.numTurns !== undefined) result.numTurns = event.numTurns;
       if (event.contextTokens !== undefined) result.contextTokens = event.contextTokens;
       if (event.contextWindow !== undefined) result.contextWindow = event.contextWindow;
+      if (event.durationMs !== undefined) result.durationMs = event.durationMs;
+      if (event.totalDurationMs !== undefined) result.totalDurationMs = event.totalDurationMs;
 
       const closed = markRunningToolsFailed(settleStreaming([...items]));
       if (closed.at(-1)?.kind === "result") {

@@ -193,7 +193,11 @@ describe("SessionManager penyamaran rahasia", () => {
     const info = await mgr.create({ prompt: "prompt biasa", cwd: dir });
     await mgr.done(info.id);
 
-    const events = (await collect(mgr.events(info.id))).map((item) => item.event);
+    const events = (await collect(mgr.events(info.id))).map((item) => {
+      if (item.event.type !== "result") return item.event;
+      const { durationMs: _durationMs, totalDurationMs: _totalDurationMs, ...rest } = item.event;
+      return rest;
+    });
     expect(events).toEqual(scripts);
     expect(info.prompt).toBe("prompt biasa");
     expect(mgr.get(info.id)?.redactedEvents).toBeUndefined();

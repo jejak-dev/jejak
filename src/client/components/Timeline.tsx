@@ -9,6 +9,7 @@ import { StepsGroup } from "./StepsGroup";
 import { foldWork, groupSteps, stepsStatus, summarizeSteps, workTitle, type StepItem, type TextItem } from "../lib/step-groups";
 import { clipContent, diffCopyText, toolView, type ToolView } from "../lib/tool-view";
 import { formatCost, formatCount } from "../lib/format";
+import { formatElapsed } from "../lib/background-tasks";
 import { attachmentUrl, splitAttachments } from "../lib/attachments";
 import { extractMedia, mediaFromToolInput } from "../lib/media";
 import { AttachmentImages } from "./AttachmentParts";
@@ -366,6 +367,8 @@ export function Timeline({
   const turns = turnEntries(visibleItems, startedAt);
   // Setelah baris hasil, giliran sudah selesai walau status sesi belum diperbarui.
   const finished = items[items.length - 1]?.kind === "result";
+  // Total durasi sesi hanya ditampilkan pada baris hasil paling akhir.
+  const lastResult = visibleItems.findLast((entry) => entry.kind === "result");
   const lastItem = items[items.length - 1];
   const streamingNow = lastItem?.kind === "text" && lastItem.streaming === true;
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -829,6 +832,14 @@ export function Timeline({
                       <span class={`jk-result-mark ${item.ok ? "jk-ok" : item.error === CANCELLED_MESSAGE ? "" : "jk-bad"}`}>
                         {item.ok ? "Selesai" : item.error === CANCELLED_MESSAGE ? "Dihentikan" : "Gagal"}
                       </span>
+                      {item.durationMs !== undefined && (
+                        <span title="Lama eksekusi prompt ini">{formatElapsed(item.durationMs)}</span>
+                      )}
+                      {item === lastResult && item.totalDurationMs !== undefined && (
+                        <span title="Jumlah lama eksekusi semua prompt di sesi ini">
+                          total sesi {formatElapsed(item.totalDurationMs)}
+                        </span>
+                      )}
                       {item.estimatedCostUsd !== undefined && (
                         <span title="Perkiraan dari tarif di profil provider">{formatCost(item.estimatedCostUsd)}</span>
                       )}
