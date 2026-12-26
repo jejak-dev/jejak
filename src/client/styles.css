@@ -13832,3 +13832,209 @@ h2.jk-md-heading {
   border-radius: 50%;
   border: 1px solid var(--line);
 }
+
+/* Permukaan Glass: aura di latar aplikasi, bidang statis tembus pandang,
+   dan permukaan melayang buram. Semua efek di dalam @supports agar peramban
+   tanpa backdrop-filter tetap menampilkan tampilan Classic yang solid. */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  /* Token turunan dihitung di :root (mengikuti palet/mode), lalu dipakai di
+     .jk-app: memindahkannya ke elemen lain menghindari rujukan melingkar.
+     Teks redup dan status dipertegas karena latarnya kini tembus pandang. */
+  :root[data-surface="glass"] {
+    --glass-t2: color-mix(in srgb, var(--t2) 60%, var(--t1));
+    --glass-t3: color-mix(in srgb, var(--t2) 90%, var(--t3));
+    --glass-ok: color-mix(in srgb, var(--ok) 70%, var(--t1));
+    --glass-warn: color-mix(in srgb, var(--warn) 70%, var(--t1));
+    --glass-bad: color-mix(in srgb, var(--bad) 70%, var(--t1));
+    --glass-link: color-mix(in srgb, var(--link) 70%, var(--t1));
+    --glass-aura-a: color-mix(in srgb, var(--link) 18%, transparent);
+    --glass-aura-b: color-mix(in srgb, var(--bad) 12%, transparent);
+    --glass-aura-c: color-mix(in srgb, var(--ok) 12%, transparent);
+  }
+
+  :root[data-surface="glass"] .jk-app {
+    --t2: var(--glass-t2);
+    --t3: var(--glass-t3);
+    --ok: var(--glass-ok);
+    --warn: var(--glass-warn);
+    --bad: var(--glass-bad);
+    --link: var(--glass-link);
+    background:
+      radial-gradient(70% 75% at 0% 0%, var(--glass-aura-a), transparent 72%),
+      radial-gradient(65% 70% at 100% 100%, var(--glass-aura-b), transparent 72%),
+      radial-gradient(55% 60% at 8% 100%, var(--glass-aura-c), transparent 70%),
+      var(--bg);
+  }
+
+  /* Bidang statis: tembus pandang agar aura terlihat, tanpa blur. */
+  :root[data-surface="glass"] .jk-main,
+  :root[data-surface="glass"] .jk-main-home {
+    background: color-mix(in srgb, var(--bg) 52%, transparent);
+  }
+
+  :root[data-surface="glass"] .jk-sidebar {
+    background: color-mix(in srgb, var(--side) 52%, transparent);
+  }
+
+  /* Header berada di atas .jk-main yang sudah tembus pandang. */
+  :root[data-surface="glass"] .jk-top,
+  :root[data-surface="glass"] .jk-pane-head {
+    background: transparent;
+  }
+
+  :root[data-surface="glass"] .jk-panel {
+    background: color-mix(in srgb, var(--bg) 54%, transparent);
+  }
+
+  :root[data-surface="glass"] .jk-panel-rail {
+    background: color-mix(in srgb, var(--side) 52%, transparent);
+  }
+
+  :root[data-surface="glass"] .jk-app[data-mobile] .jk-reply {
+    background: transparent;
+  }
+
+  /* Kotak komposer memuat menu Select berposisi fixed; blur dipasang pada
+     pseudo-element agar kontaining blok fixed tidak berubah. */
+  :root[data-surface="glass"] .jk-comp-card {
+    background: transparent;
+    isolation: isolate;
+  }
+
+  :root[data-surface="glass"] .jk-comp-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--surface) 82%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+    pointer-events: none;
+  }
+
+  /* Permukaan melayang: menu, popover, dialog, dan palet perintah. */
+  :root[data-surface="glass"] .jk-dd-menu,
+  :root[data-surface="glass"] .jk-ctx-menu,
+  :root[data-surface="glass"] .jk-pane-menu,
+  :root[data-surface="glass"] .jk-ctx-card,
+  :root[data-surface="glass"] .jk-picker,
+  :root[data-surface="glass"] .jk-design-pages-menu,
+  :root[data-surface="glass"] .jk-design-export-menu,
+  :root[data-surface="glass"] .jk-palette,
+  :root[data-surface="glass"] .jk-confirm-card,
+  :root[data-surface="glass"] .jk-login-card {
+    background: color-mix(in srgb, var(--surface) 82%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+  }
+
+  :root[data-surface="glass"] .jk-md-table-modal {
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+  }
+
+  /* Laci sidebar dan panel layar sempit: blur pada pseudo-element karena
+     keduanya memuat menu Select berposisi fixed. */
+  @media (max-width: 760px) {
+    :root[data-surface="glass"] .jk-sidebar {
+      background: transparent;
+      isolation: isolate;
+    }
+
+    :root[data-surface="glass"] .jk-sidebar::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: color-mix(in srgb, var(--side) 86%, transparent);
+      -webkit-backdrop-filter: blur(18px) saturate(1.4);
+      backdrop-filter: blur(18px) saturate(1.4);
+      pointer-events: none;
+    }
+  }
+
+  @media (max-width: 959px) {
+    :root[data-surface="glass"] .jk-panel {
+      background: transparent;
+      isolation: isolate;
+    }
+
+    :root[data-surface="glass"] .jk-panel::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: color-mix(in srgb, var(--bg) 86%, transparent);
+      -webkit-backdrop-filter: blur(18px) saturate(1.4);
+      backdrop-filter: blur(18px) saturate(1.4);
+      pointer-events: none;
+    }
+  }
+}
+
+/* Pengurangan transparansi: kembalikan semua latar ke solid. */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-surface="glass"] .jk-app,
+  :root[data-surface="glass"] .jk-main,
+  :root[data-surface="glass"] .jk-main-home,
+  :root[data-surface="glass"] .jk-top,
+  :root[data-surface="glass"] .jk-pane-head,
+  :root[data-surface="glass"] .jk-panel {
+    background: var(--bg);
+  }
+
+  :root[data-surface="glass"] .jk-sidebar,
+  :root[data-surface="glass"] .jk-panel-rail {
+    background: var(--side);
+  }
+
+  :root[data-surface="glass"] .jk-panel,
+  :root[data-surface="glass"] .jk-md-table-modal {
+    background: var(--bg);
+  }
+
+  @media (max-width: 760px) {
+    :root[data-surface="glass"] .jk-sidebar {
+      background: var(--side);
+    }
+  }
+
+  @media (max-width: 959px) {
+    :root[data-surface="glass"] .jk-panel {
+      background: var(--bg);
+    }
+  }
+
+  :root[data-surface="glass"] .jk-app[data-mobile] .jk-reply {
+    background: var(--bg);
+  }
+
+  :root[data-surface="glass"] .jk-comp-card,
+  :root[data-surface="glass"] .jk-dd-menu,
+  :root[data-surface="glass"] .jk-ctx-menu,
+  :root[data-surface="glass"] .jk-pane-menu,
+  :root[data-surface="glass"] .jk-ctx-card,
+  :root[data-surface="glass"] .jk-picker,
+  :root[data-surface="glass"] .jk-design-pages-menu,
+  :root[data-surface="glass"] .jk-design-export-menu,
+  :root[data-surface="glass"] .jk-palette,
+  :root[data-surface="glass"] .jk-confirm-card,
+  :root[data-surface="glass"] .jk-login-card {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root[data-surface="glass"] .jk-comp-card::before,
+  :root[data-surface="glass"] .jk-sidebar::before,
+  :root[data-surface="glass"] .jk-panel::before {
+    display: none;
+  }
+
+  :root[data-surface="glass"] .jk-md-table-modal {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

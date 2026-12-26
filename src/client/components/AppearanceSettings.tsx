@@ -4,11 +4,20 @@ import { loadPalette, PALETTES, type PaletteFamily, type PaletteId, type Palette
 import {
   safeStorage,
   setPalettePref,
+  setSurfacePref,
   setThemePref,
   subscribeAppearance,
   systemDarkMedia,
 } from "../lib/appearance";
 import { loadTheme, themeLabel, type ThemePref } from "../lib/theme";
+import {
+  glassRenderedSolid,
+  loadSurface,
+  reducedTransparencyMedia,
+  SURFACES,
+  surfaceLabel,
+  type SurfacePref,
+} from "../lib/surface";
 
 const MODES: readonly ThemePref[] = ["system", "light", "dark"];
 
@@ -25,10 +34,14 @@ const DOT_KEYS: readonly (keyof PaletteSwatch)[] = [
 export interface AppearanceSettingsViewProps {
   theme: ThemePref;
   palette: PaletteId;
+  surface: SurfacePref;
   /** Varian efektif untuk titik contoh (true = gelap). */
   dark: boolean;
+  /** True bila peramban menampilkan glass sebagai solid (tanpa blur). */
+  solid?: boolean;
   onThemeChange: (pref: ThemePref) => void;
   onPaletteChange: (id: PaletteId) => void;
+  onSurfaceChange: (pref: SurfacePref) => void;
 }
 
 function effectiveDark(theme: ThemePref, systemDark: boolean): boolean {
@@ -61,12 +74,16 @@ function focusOption(from: EventTarget | null, selector: string): void {
 export function AppearanceSettingsView({
   theme,
   palette,
+  surface,
   dark,
+  solid = false,
   onThemeChange,
   onPaletteChange,
+  onSurfaceChange,
 }: AppearanceSettingsViewProps): VNode {
   const modeIds = MODES;
   const paletteIds = PALETTES.map((item) => item.id);
+  const surfaceIds = SURFACES;
 
   return (
     <section class="jk-feature-settings jk-appearance" aria-labelledby="jk-appearance-title">
@@ -166,6 +183,53 @@ export function AppearanceSettingsView({
           })}
         </div>
       </div>
+
+      <div class="jk-appearance-group">
+        <h3 class="jk-appearance-subtitle" id="jk-appearance-surface-title">
+          Permukaan
+        </h3>
+        <div
+          class="jk-appearance-modes"
+          role="radiogroup"
+          aria-labelledby="jk-appearance-surface-title"
+        >
+          {surfaceIds.map((pref) => {
+            const checked = surface === pref;
+            return (
+              <button
+                key={pref}
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                tabIndex={checked ? 0 : -1}
+                class={`jk-pill-btn jk-appearance-mode${checked ? " jk-appearance-active" : ""}`}
+                data-surface-option={pref}
+                onClick={() => onSurfaceChange(pref)}
+                onKeyDown={(event) => {
+                  const next = nextByKey(surfaceIds, pref, event.key);
+                  if (next !== undefined) {
+                    event.preventDefault();
+                    focusOption(event.currentTarget, `[data-surface-option="${next}"]`);
+                    onSurfaceChange(next);
+                  }
+                }}
+              >
+                {surfaceLabel(pref)}
+              </button>
+            );
+          })}
+        </div>
+        <p class="jk-help">
+          Glass menampilkan aura warna di balik bidang dan permukaan melayang buram. Classic
+          memakai latar solid seperti semula.
+        </p>
+        {solid && (
+          <p class="jk-help jk-appearance-solid" role="note">
+            Perangkat ini menampilkan permukaan Glass sebagai solid (blur tidak didukung atau
+            pengurangan transparansi aktif).
+          </p>
+        )}
+      </div>
     </section>
   );
 }
@@ -177,14 +241,24 @@ export function AppearanceSettings(): VNode {
     return {
       theme: loadTheme(storage),
       palette: loadPalette(storage),
+      surface: loadSurface(storage),
     };
   });
   const [systemDark, setSystemDark] = useState(() => systemDarkMedia()?.matches ?? false);
+  const [solid, setSolid] = useState(() => glassRenderedSolid());
 
   useEffect(() => {
     return subscribeAppearance((next) => {
-      setState({ theme: next.theme, palette: next.palette });
+      setState({ theme: next.theme, palette: next.palette, surface: next.surface });
     });
+  }, []);
+
+  useEffect(() => {
+    const media = reducedTransparencyMedia();
+    if (media === undefined || typeof media.addEventListener !== "function") return;
+    const onChange = (): void => setSolid(glassRenderedSolid());
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
   }, []);
 
   useEffect(() => {
@@ -201,7 +275,9 @@ export function AppearanceSettings(): VNode {
     <AppearanceSettingsView
       theme={state.theme}
       palette={state.palette}
+      surface={state.surface}
       dark={dark}
+      solid={solid}
       onThemeChange={(pref) => {
         setState((current) => ({ ...current, theme: pref }));
         setThemePref(pref, undefined, safeStorage());
@@ -209,6 +285,10 @@ export function AppearanceSettings(): VNode {
       onPaletteChange={(id) => {
         setState((current) => ({ ...current, palette: id }));
         setPalettePref(id, undefined, safeStorage());
+      }}
+      onSurfaceChange={(pref) => {
+        setState((current) => ({ ...current, surface: pref }));
+        setSurfacePref(pref, undefined, safeStorage());
       }}
     />
   );

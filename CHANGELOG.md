@@ -6,6 +6,11 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- Tiap jawaban menampilkan lama eksekusi prompt, dan jawaban terakhir menampilkan total durasi sesi. Sesi lama tidak punya data durasi.
+- Pengaturan > Tampilan: pilihan Mode, 12 keluarga palet warna (terang dan gelap) selain warna Jejak, dan gaya permukaan Classic atau Glass. Data palet diambil dari Kabmo (MIT).
+
 ## [0.2.0-beta.9] - 2026-12-26
 
 ### Diperbaiki

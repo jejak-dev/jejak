@@ -6,10 +6,12 @@
 import { applyTheme, isDarkTheme, loadTheme, parseTheme, saveTheme, type ThemePref } from "./theme";
 import { DEFAULT_PALETTE, loadPalette, parsePalette, savePalette, type PaletteId } from "./palettes";
 import { derivePalette, paletteCss } from "./palette-css";
+import { applySurface, loadSurface, parseSurface, saveSurface, type SurfacePref } from "./surface";
 
 export interface AppearanceState {
   theme: ThemePref;
   palette: PaletteId;
+  surface: SurfacePref;
 }
 
 type Listener = (state: AppearanceState) => void;
@@ -39,6 +41,7 @@ export function currentAppearance(root: Pick<Element, "getAttribute"> | undefine
   return {
     theme: parseTheme(root?.getAttribute("data-theme") ?? null),
     palette: parsePalette(root?.getAttribute("data-palette")),
+    surface: parseSurface(root?.getAttribute("data-surface")),
   };
 }
 
@@ -140,6 +143,17 @@ export function setPalettePref(
   notifyAppearance();
 }
 
+/** Terapkan permukaan lalu simpan dan sinkronkan. */
+export function setSurfacePref(
+  pref: SurfacePref,
+  root: Pick<Element, "setAttribute" | "removeAttribute" | "getAttribute"> | undefined = documentRoot(),
+  storage: Pick<Storage, "setItem"> | undefined = safeStorage(),
+): void {
+  applySurface(pref, root);
+  saveSurface(storage, pref);
+  notifyAppearance();
+}
+
 /** Pasang mode dan palet tersimpan sebelum render (tanpa kedip). */
 export function initAppearance(
   storage: Pick<Storage, "getItem"> | undefined = safeStorage(),
@@ -148,8 +162,10 @@ export function initAppearance(
 ): void {
   const pref = loadTheme(storage);
   const palette = loadPalette(storage);
+  const surface = loadSurface(storage);
   if (root !== undefined) applyTheme(root, pref);
   applyPalette(palette, root, doc);
+  applySurface(surface, root);
   syncThemeColor(doc, root);
   const media = systemDarkMedia();
   if (media !== undefined && typeof media.addEventListener === "function") {

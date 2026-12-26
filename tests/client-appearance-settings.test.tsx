@@ -16,6 +16,7 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
   fakeDocument.documentElement.removeAttribute("data-palette");
   fakeDocument.documentElement.removeAttribute("data-theme");
+  fakeDocument.documentElement.removeAttribute("data-surface");
 });
 
 describe("AppearanceSettings", () => {
@@ -25,13 +26,15 @@ describe("AppearanceSettings", () => {
       <AppearanceSettingsView
         theme="system"
         palette="nord"
+        surface="classic"
         dark={false}
         onThemeChange={() => {}}
         onPaletteChange={() => {}}
+        onSurfaceChange={() => {}}
       />,
     );
     const groups = findAll(root, (node) => node.getAttribute("role") === "radiogroup");
-    expect(groups.length).toBe(2);
+    expect(groups.length).toBe(3);
     const pilihan = findAll(root, (node) => node.getAttribute("role") === "radio" && node.getAttribute("data-palette-option") !== null);
     expect(pilihan).toHaveLength(13);
     const nord = findByAttr(root, "data-palette-option", "nord")!;
@@ -67,5 +70,36 @@ describe("AppearanceSettings", () => {
     fire(terang, "click");
     await flushEffects();
     expect(fakeDocument.documentElement.getAttribute("data-palette")).toBeNull();
+
+    expect(findByAttr(root, "data-surface-option", "classic")!.getAttribute("aria-checked")).toBe("true");
+    const glass = findByAttr(root, "data-surface-option", "glass")!;
+    fire(glass, "click");
+    await flushEffects();
+    expect(fakeDocument.documentElement.getAttribute("data-surface")).toBe("glass");
+    expect(findByAttr(root, "data-surface-option", "glass")!.getAttribute("aria-checked")).toBe("true");
+
+    const classic = findByAttr(root, "data-surface-option", "classic")!;
+    fire(glass, "keydown", { key: "ArrowRight" });
+    await flushEffects();
+    expect(fakeDocument.documentElement.getAttribute("data-surface")).toBeNull();
+    expect(classic.getAttribute("aria-checked")).toBe("true");
+  });
+
+  test("catatan solid tampil saat glass tidak didukung", () => {
+    cleanups.push(installDom());
+    const root = mount(
+      <AppearanceSettingsView
+        theme="system"
+        palette="jejak"
+        surface="glass"
+        dark={false}
+        solid={true}
+        onThemeChange={() => {}}
+        onPaletteChange={() => {}}
+        onSurfaceChange={() => {}}
+      />,
+    );
+    const catatan = findAll(root, (node) => node.getAttribute("class")?.includes("jk-appearance-solid") === true);
+    expect(catatan).toHaveLength(1);
   });
 });
