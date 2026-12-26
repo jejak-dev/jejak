@@ -13841,15 +13841,20 @@ h2.jk-md-heading {
      .jk-app: memindahkannya ke elemen lain menghindari rujukan melingkar.
      Teks redup dan status dipertegas karena latarnya kini tembus pandang. */
   :root[data-surface="glass"] {
-    --glass-t2: color-mix(in srgb, var(--t2) 60%, var(--t1));
-    --glass-t3: color-mix(in srgb, var(--t2) 90%, var(--t3));
-    --glass-ok: color-mix(in srgb, var(--ok) 70%, var(--t1));
-    --glass-warn: color-mix(in srgb, var(--warn) 70%, var(--t1));
-    --glass-bad: color-mix(in srgb, var(--bad) 70%, var(--t1));
-    --glass-link: color-mix(in srgb, var(--link) 70%, var(--t1));
-    --glass-aura-a: color-mix(in srgb, var(--link) 18%, transparent);
-    --glass-aura-b: color-mix(in srgb, var(--bad) 12%, transparent);
-    --glass-aura-c: color-mix(in srgb, var(--ok) 12%, transparent);
+    --glass-t2: color-mix(in srgb, var(--t2) 30%, var(--t1));
+    --glass-t3: color-mix(in srgb, var(--t2) 60%, var(--t1));
+    --glass-ok: color-mix(in srgb, var(--ok) 45%, var(--t1));
+    --glass-warn: color-mix(in srgb, var(--warn) 45%, var(--t1));
+    --glass-bad: color-mix(in srgb, var(--bad) 35%, var(--t1));
+    --glass-link: color-mix(in srgb, var(--link) 45%, var(--t1));
+    --glass-aura-a: color-mix(in srgb, var(--link) 29%, transparent);
+    --glass-aura-b: color-mix(in srgb, var(--bad) 25%, transparent);
+    --glass-aura-c: color-mix(in srgb, var(--ok) 25%, transparent);
+    --glass-aura-d: color-mix(in srgb, var(--warn) 20%, transparent);
+    /* Garis tepi terang khas kaca, dipakai di batas bidang dan permukaan. */
+    --glass-rim: color-mix(in srgb, var(--t1) 16%, transparent);
+    --glass-card: color-mix(in srgb, var(--surface) 60%, transparent);
+    --glass-blur: blur(26px) saturate(1.8);
   }
 
   :root[data-surface="glass"] .jk-app {
@@ -13860,20 +13865,22 @@ h2.jk-md-heading {
     --bad: var(--glass-bad);
     --link: var(--glass-link);
     background:
-      radial-gradient(70% 75% at 0% 0%, var(--glass-aura-a), transparent 72%),
-      radial-gradient(65% 70% at 100% 100%, var(--glass-aura-b), transparent 72%),
-      radial-gradient(55% 60% at 8% 100%, var(--glass-aura-c), transparent 70%),
+      radial-gradient(75% 80% at 0% 0%, var(--glass-aura-a), transparent 74%),
+      radial-gradient(70% 75% at 100% 100%, var(--glass-aura-b), transparent 74%),
+      radial-gradient(60% 65% at 5% 100%, var(--glass-aura-c), transparent 72%),
+      radial-gradient(55% 60% at 100% 0%, var(--glass-aura-d), transparent 72%),
       var(--bg);
   }
 
   /* Bidang statis: tembus pandang agar aura terlihat, tanpa blur. */
   :root[data-surface="glass"] .jk-main,
   :root[data-surface="glass"] .jk-main-home {
-    background: color-mix(in srgb, var(--bg) 52%, transparent);
+    background: color-mix(in srgb, var(--bg) 46%, transparent);
   }
 
   :root[data-surface="glass"] .jk-sidebar {
-    background: color-mix(in srgb, var(--side) 52%, transparent);
+    background: color-mix(in srgb, var(--side) 40%, transparent);
+    border-color: var(--glass-rim);
   }
 
   /* Header berada di atas .jk-main yang sudah tembus pandang. */
@@ -13883,15 +13890,23 @@ h2.jk-md-heading {
   }
 
   :root[data-surface="glass"] .jk-panel {
-    background: color-mix(in srgb, var(--bg) 54%, transparent);
+    background: color-mix(in srgb, var(--bg) 46%, transparent);
+    border-color: var(--glass-rim);
   }
 
   :root[data-surface="glass"] .jk-panel-rail {
-    background: color-mix(in srgb, var(--side) 52%, transparent);
+    background: color-mix(in srgb, var(--side) 40%, transparent);
   }
 
   :root[data-surface="glass"] .jk-app[data-mobile] .jk-reply {
     background: transparent;
+  }
+
+  /* Kartu di transkrip: cukup tembus pandang, tanpa blur karena jumlahnya banyak. */
+  :root[data-surface="glass"] .jk-steps-list,
+  :root[data-surface="glass"] .jk-user {
+    background: var(--glass-card);
+    box-shadow: inset 0 0 0 1px var(--glass-rim);
   }
 
   /* Kotak komposer memuat menu Select berposisi fixed; blur dipasang pada
@@ -13907,9 +13922,10 @@ h2.jk-md-heading {
     inset: 0;
     z-index: -1;
     border-radius: inherit;
-    background: color-mix(in srgb, var(--surface) 82%, transparent);
-    -webkit-backdrop-filter: blur(18px) saturate(1.4);
-    backdrop-filter: blur(18px) saturate(1.4);
+    background: color-mix(in srgb, var(--surface) 64%, transparent);
+    box-shadow: inset 0 0 0 1px var(--glass-rim);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
     pointer-events: none;
   }
 
@@ -13924,15 +13940,16 @@ h2.jk-md-heading {
   :root[data-surface="glass"] .jk-palette,
   :root[data-surface="glass"] .jk-confirm-card,
   :root[data-surface="glass"] .jk-login-card {
-    background: color-mix(in srgb, var(--surface) 82%, transparent);
-    -webkit-backdrop-filter: blur(18px) saturate(1.4);
-    backdrop-filter: blur(18px) saturate(1.4);
+    background: color-mix(in srgb, var(--surface) 74%, transparent);
+    border-color: var(--glass-rim);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
   }
 
   :root[data-surface="glass"] .jk-md-table-modal {
-    background: color-mix(in srgb, var(--bg) 86%, transparent);
-    -webkit-backdrop-filter: blur(18px) saturate(1.4);
-    backdrop-filter: blur(18px) saturate(1.4);
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
   }
 
   /* Laci sidebar dan panel layar sempit: blur pada pseudo-element karena
@@ -13948,9 +13965,9 @@ h2.jk-md-heading {
       position: absolute;
       inset: 0;
       z-index: -1;
-      background: color-mix(in srgb, var(--side) 86%, transparent);
-      -webkit-backdrop-filter: blur(18px) saturate(1.4);
-      backdrop-filter: blur(18px) saturate(1.4);
+      background: color-mix(in srgb, var(--side) 74%, transparent);
+      -webkit-backdrop-filter: var(--glass-blur);
+      backdrop-filter: var(--glass-blur);
       pointer-events: none;
     }
   }
@@ -13966,9 +13983,9 @@ h2.jk-md-heading {
       position: absolute;
       inset: 0;
       z-index: -1;
-      background: color-mix(in srgb, var(--bg) 86%, transparent);
-      -webkit-backdrop-filter: blur(18px) saturate(1.4);
-      backdrop-filter: blur(18px) saturate(1.4);
+      background: color-mix(in srgb, var(--bg) 78%, transparent);
+      -webkit-backdrop-filter: var(--glass-blur);
+      backdrop-filter: var(--glass-blur);
       pointer-events: none;
     }
   }
@@ -14011,6 +14028,8 @@ h2.jk-md-heading {
     background: var(--bg);
   }
 
+  :root[data-surface="glass"] .jk-steps-list,
+  :root[data-surface="glass"] .jk-user,
   :root[data-surface="glass"] .jk-comp-card,
   :root[data-surface="glass"] .jk-dd-menu,
   :root[data-surface="glass"] .jk-ctx-menu,

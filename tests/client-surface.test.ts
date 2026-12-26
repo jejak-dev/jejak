@@ -99,6 +99,21 @@ function staticOpacities(): Record<string, number> {
   return result;
 }
 
+/** Geometri radial-gradient latar .jk-app pada blok glass (urutan lapisan CSS). */
+function gradients() {
+  const app = braceBlock(glassSupportsBlock(), ':root[data-surface="glass"] .jk-app {');
+  const pattern =
+    /radial-gradient\((\d+)% (\d+)% at (\d+)% (\d+)%, var\((--glass-aura-[a-z])\), transparent (\d+)%\)/g;
+  return [...app.matchAll(pattern)].map((m) => ({
+    rx: Number(m[1]) / 100,
+    ry: Number(m[2]) / 100,
+    x: Number(m[3]) / 100,
+    y: Number(m[4]) / 100,
+    token: m[5]!,
+    stop: Number(m[6]) / 100,
+  }));
+}
+
 describe("preferensi permukaan", () => {
   test("parse/load/save surface; nilai tak dikenal dan storage rusak aman", () => {
     expect(parseSurface("glass")).toBe("glass");
@@ -193,6 +208,7 @@ describe("CSS permukaan Glass", () => {
 
   test("kontras teks pada bidang statis tembus pandang tetap >= 4.5 untuk semua palet", () => {
     const opacities = staticOpacities();
+    expect(gradients()).toHaveLength(4);
     const block = glassSupportsBlock();
     const root = cssTokens(braceBlock(block, ':root[data-surface="glass"] {'));
     /** `color-mix(in srgb, var(--x) N%, var(--y)|transparent)` -> [x, N, y]. */
@@ -218,18 +234,31 @@ describe("CSS permukaan Glass", () => {
           "--bad": mixed("--glass-bad"),
           "--link": mixed("--glass-link"),
         };
-        // Tiap gradien diuji pada puncaknya (pusatnya ada di sudut berbeda).
-        for (const aura of ["--glass-aura-a", "--glass-aura-b", "--glass-aura-c"]) {
-          const [from, amount] = parts(aura);
-          const peak = over(parseHex(tokens[from]!), amount, bg);
-          for (const token of ["bg", "side"] as const) {
-            const plane = toHex(over(parseHex(tokens[`--${token}`]!), opacities[token]! / 100, peak));
-            for (const [ink, color] of Object.entries(inks)) {
-              const ratio = contrastRatio(color, plane);
-              if (ratio < 4.5) {
-                throw new Error(
-                  `${family.id} ${variant} ${ink} di atas --${token} + ${aura} = ${ratio.toFixed(2)}`,
-                );
+        // Komposit semua gradien sesuai geometrinya, lalu uji tiap bidang.
+        const layers = gradients().map((g) => {
+          const [from, amount] = parts(g.token);
+          return { ...g, color: parseHex(tokens[from]!), amount };
+        });
+        const [cardFrom, cardAmount] = parts("--glass-card");
+        for (let i = 0; i <= 16; i += 1) {
+          for (let j = 0; j <= 16; j += 1) {
+            let under = bg;
+            for (const layer of [...layers].reverse()) {
+              const d = Math.hypot((i / 16 - layer.x) / layer.rx, (j / 16 - layer.y) / layer.ry);
+              under = over(layer.color, layer.amount * Math.max(0, 1 - d / layer.stop), under);
+            }
+            const main = over(bg, opacities.bg! / 100, under);
+            const planes = {
+              main,
+              side: over(parseHex(tokens["--side"]!), opacities.side! / 100, under),
+              card: over(parseHex(tokens[cardFrom]!), cardAmount, main),
+            };
+            for (const [plane, value] of Object.entries(planes)) {
+              for (const [ink, color] of Object.entries(inks)) {
+                const ratio = contrastRatio(color, toHex(value));
+                if (ratio < 4.5) {
+                  throw new Error(`${family.id} ${variant} ${ink} di atas ${plane} = ${ratio.toFixed(2)}`);
+                }
               }
             }
           }
