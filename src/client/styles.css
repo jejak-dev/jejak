@@ -13746,6 +13746,13 @@ h2.jk-md-heading {
 }
 
 /* Pengaturan > Tampilan: pilihan Mode dan Palet warna. */
+/* Kolom boleh menyusut: tanpa ini grid palet (auto-fill + max-width) melebarkan
+   halaman di layar sempit. */
+.jk-appearance,
+.jk-appearance-group {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .jk-appearance-group {
   display: grid;
   gap: 8px;
