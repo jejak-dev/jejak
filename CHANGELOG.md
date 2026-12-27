@@ -8,6 +8,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ### Ditambahkan
 
+- Pesan commit: gaya bisa dipilih di Pengaturan > Fitur (ikuti repo, Conventional Commits, gitmoji, ringkas, rinci, nomor tiket, atau templat sendiri) dengan contoh, bahasa, dan atribusi; tab Git punya tombol "Buat pesan" yang menyusun draf dari perubahan yang di-stage tanpa meng-commit.
 - Sidebar: bagian "Perlu perhatian" berisi sesi yang menunggu kamu, gagal, atau selesai dan belum dibuka (juga di daftar ponsel), dengan "Tandai dibaca", pintasan `a`, dan perintah palet. Penanda "izin dilewati" kini berupa ikon perisai.
 - Tab Android di panel kanan: layar emulator atau HP asli tampil dan bisa dikendalikan (sentuh, gulir, ketik, tombol sistem), emulator bisa dinyalakan dari daftar AVD, dan tangkapan layar bisa dilampirkan ke chat. Mati secara bawaan (Pengaturan > Fitur), memakai adb dan scrcpy yang terpasang.
 - Bilah teks terpilih: tombol "Salin MD" dan "Salin WA" menyalin potongan sebagai Markdown atau berformat WhatsApp.
@@ -16,6 +17,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ### Diperbaiki
 
+- Commit, PR, dan MR buatan agent tidak lagi otomatis membawa "Co-Authored-By: Claude" atau "Generated with Claude Code"; bawaannya kini tanpa nama AI.
 - Teks yang belum terkirim di kolom balasan, chat samping, dan prompt sesi baru tidak lagi hilang saat pindah sesi, memuat ulang, atau membuka ulang aplikasi; baris sesi yang punya draf ditandai "Draf".
 - Mengirim pesan antrean di tengah giliran tidak lagi menyembunyikan jawaban sebelumnya di balik "Bekerja", dan teks yang sedang mengalir saat giliran dihentikan kini tersimpan.
 - Aplikasi desktop mempertahankan pengaturan tampilan antar peluncuran dengan memakai ulang port server yang sama.

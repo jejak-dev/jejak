@@ -15,6 +15,7 @@ import { RecentSessions } from "./components/RecentSessions";
 import { ProviderSettings } from "./components/ProviderSettings";
 import { FeatureSettings } from "./components/FeatureSettings";
 import { NaratorSettings } from "./components/NaratorSettings";
+import { CommitStyleSettings } from "./components/CommitStyleSettings";
 import { SpeechVoiceSettings } from "./components/SpeechVoiceSettings";
 import { NotifyToneSettings } from "./components/NotifyToneSettings";
 import { AcpAgentSettings } from "./components/AcpAgentSettings";
@@ -1371,6 +1372,7 @@ export function App() {
                   <>
                     <FeatureSettings api={api} />
                     <NaratorSettings api={api} registry={view} />
+                    <CommitStyleSettings api={api} />
                     <SpeechVoiceSettings />
                     <NotifyToneSettings />
                     <AcpAgentSettings api={api} />

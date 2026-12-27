@@ -22,6 +22,9 @@ import {
   type GitMarker,
 } from "../lib/git";
 import { formatCount } from "../lib/format";
+import { commitPlaceholder, type CommitStyleSettings } from "../../shared/commit-style";
+import { CommitMessageBox } from "./CommitMessageBox";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { CopyButton } from "./CopyButton";
 import { Icon } from "./Icon";
 import { WorktreeBox } from "./WorktreeBox";
@@ -96,6 +99,10 @@ export function GitTab({
   const [expanded, setExpanded] = useState<string | undefined>(undefined);
   const [shows, setShows] = useState<Record<string, ShowState | undefined>>({});
   const [now, setNow] = useState(() => new Date());
+  const [commitStyle, setCommitStyle] = useState<CommitStyleSettings | undefined>(undefined);
+  const [drafting, setDrafting] = useState(false);
+  const [confirmReplace, setConfirmReplace] = useState(false);
+  const draftAbortRef = useRef<AbortController | undefined>(undefined);
 
   const requestRef = useRef(0);
   const logRef = useRef(0);
@@ -206,6 +213,68 @@ export function GitTab({
     // load stabil secara perilaku; deps sengaja dibatasi pemicu perubahan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, sessionId, status, eventCount, refreshToken, repo]);
+
+  // Placeholder mengikuti gaya terpilih; gagal memuat memakai teks umum.
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void (async () => {
+      try {
+        const stored = await api.getCommitStyle();
+        if (live) setCommitStyle(stored);
+      } catch {
+        // Placeholder umum sudah cukup.
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [api, open, refreshToken]);
+
+  // Draf yang sedang disusun milik sesi dan repo ini saja.
+  useEffect(() => {
+    return () => {
+      draftAbortRef.current?.abort();
+      draftAbortRef.current = undefined;
+      setDrafting(false);
+      setConfirmReplace(false);
+    };
+  }, [sessionId, repo]);
+
+  const cancelDraft = (): void => {
+    draftAbortRef.current?.abort();
+    draftAbortRef.current = undefined;
+    setDrafting(false);
+  };
+
+  const generateDraft = async (): Promise<void> => {
+    const controller = new AbortController();
+    draftAbortRef.current?.abort();
+    draftAbortRef.current = controller;
+    setDrafting(true);
+    setCommitError(undefined);
+    try {
+      const result = await api.gitCommitDraft(sessionId, activeRepo, controller.signal);
+      if (!controller.signal.aborted) onDraftChange(result.message);
+    } catch (caught) {
+      if (!controller.signal.aborted) {
+        setCommitError(caught instanceof ApiError ? caught.message : "pesan tidak dapat disusun");
+      }
+    } finally {
+      if (draftAbortRef.current === controller) {
+        draftAbortRef.current = undefined;
+        setDrafting(false);
+      }
+    }
+  };
+
+  const requestDraft = (): void => {
+    if (draft.trim() !== "") {
+      setConfirmReplace(true);
+      return;
+    }
+    void generateDraft();
+  };
 
   // Kembalikan fokus ke tombol commit setelah ringkasan sukses muncul.
   useEffect(() => {
@@ -522,56 +591,38 @@ export function GitTab({
                 </section>
               ))}
 
-              <div class="jk-git-commit">
-                <label class="jk-visually-hidden" for="jk-git-message">
-                  Pesan commit
-                </label>
-                <textarea
-                  id="jk-git-message"
-                  class="jk-editor jk-git-message"
-                  aria-label="Pesan commit"
-                  placeholder="Pesan commit"
-                  maxLength={2000}
-                  value={draft}
-                  disabled={commitBusy}
-                  onInput={(event) => {
-                    onDraftChange((event.currentTarget as HTMLTextAreaElement).value);
-                    setCommitError(undefined);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-                      event.preventDefault();
-                      if (commitEnabled) void submitCommit();
-                    }
-                  }}
-                />
-                <div class="jk-git-commit-meta">
-                  <span class="jk-git-counter">
-                    {formatCount(draft.length)}/{formatCount(2000)}
-                  </span>
-                  <button
-                    ref={commitButtonRef}
-                    type="button"
-                    class="jk-button jk-button-primary jk-git-commit-btn"
-                    disabled={!commitEnabled}
-                    onClick={() => void submitCommit()}
-                  >
-                    {commitBusy
-                      ? "Meng-commit…"
-                      : `Commit (${formatCount(stagedCount)} berkas)`}
-                  </button>
-                </div>
-                {commitError !== undefined && (
-                  <p class="jk-error-line" role="alert">
-                    {commitError}
-                  </p>
-                )}
-                {commitNote !== undefined && (
-                  <p class="jk-saved-mark" role="status">
-                    {commitNote}
-                  </p>
-                )}
-              </div>
+              <CommitMessageBox
+                draft={draft}
+                placeholder={
+                  commitStyle === undefined ? "Pesan commit" : commitPlaceholder(commitStyle)
+                }
+                stagedCount={stagedCount}
+                commitEnabled={commitEnabled}
+                commitBusy={commitBusy}
+                drafting={drafting}
+                error={commitError}
+                note={commitNote}
+                buttonRef={commitButtonRef}
+                onInput={(value) => {
+                  onDraftChange(value);
+                  setCommitError(undefined);
+                }}
+                onCommit={() => void submitCommit()}
+                onDraft={requestDraft}
+                onCancelDraft={cancelDraft}
+              />
+
+              <ConfirmDialog
+                open={confirmReplace}
+                title="Ganti pesan commit?"
+                message="Isi kotak pesan akan diganti dengan pesan yang baru disusun."
+                confirmLabel="Ganti"
+                onConfirm={() => {
+                  setConfirmReplace(false);
+                  void generateDraft();
+                }}
+                onCancel={() => setConfirmReplace(false)}
+              />
 
               <section class="jk-git-section" aria-label="Commit history">
                 <div class="jk-git-section-head">

@@ -1,4 +1,10 @@
+import { commitStyleNote } from "../../shared/commit-style";
 import { agentsMdNote } from "../claude-config/agents-md";
+import {
+  ATTRIBUTION_DENY_REASON,
+  commandCarriesAiAttribution,
+  forbidsAiAttribution,
+} from "../commit/attribution";
 import { toSdkEnv, type ResolvedProvider } from "../provider";
 import { explainCliTooOld } from "../sdk/cli-requirement";
 import {
@@ -340,6 +346,21 @@ async function denyAllToolsHook(): Promise<unknown> {
       hookEventName: "PreToolUse",
       permissionDecision: "deny",
       permissionDecisionReason: ASIDE_DENY_REASON,
+    },
+  };
+}
+
+/** Hook `PreToolUse`: menolak commit/PR/MR yang membawa atribusi Claude/Anthropic. */
+async function attributionHook(input: unknown): Promise<unknown> {
+  if (!isRecord(input) || input.hook_event_name !== "PreToolUse") return {};
+  if (input.tool_name !== "Bash" || !isRecord(input.tool_input)) return {};
+  const command = input.tool_input.command;
+  if (typeof command !== "string" || !commandCarriesAiAttribution(command)) return {};
+  return {
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+      permissionDecisionReason: ATTRIBUTION_DENY_REASON,
     },
   };
 }
@@ -737,6 +758,11 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
       }
 
       const customSystemPrompt = input.systemPrompt;
+      // Gaya commit hanya untuk giliran agent biasa yang punya alat.
+      const commitStyle = aside || customSystemPrompt !== undefined ? undefined : input.commitStyle;
+      if (commitStyle !== undefined) {
+        append = `${append}\n\n${commitStyleNote(commitStyle)}`;
+      }
       const sdkOptions: Record<string, unknown> = {
         cwd: input.cwd,
         env: withMaxRetries(
@@ -770,6 +796,17 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
       // Tanpa `claude` perilaku lama persis; dengan `claude`, sumber pengguna
       // opt-in dan saklar global hooks diteruskan ke SDK.
       applyClaudeOptions(sdkOptions, input.claude);
+      // "claude" membiarkan atribusi bawaan Claude Code.
+      if (commitStyle !== undefined && commitStyle.attribution !== "claude") {
+        const settings = isRecord(sdkOptions.settings) ? sdkOptions.settings : {};
+        const text =
+          commitStyle.attribution === "kustom" ? (commitStyle.customAttribution ?? "") : "";
+        sdkOptions.settings = {
+          ...settings,
+          attribution: { commit: text, pr: text, sessionUrl: false },
+          ...(commitStyle.attribution === "tanpa" ? { includeCoAuthoredBy: false } : {}),
+        };
+      }
       const allowedTools = allowedToolsFor(input);
       const memoryServers: Record<string, unknown> = {};
       const hasMemoryServer =
@@ -868,6 +905,16 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
         sdkOptions.hooks = {
           ...existingHooks,
           PostToolUse: Array.isArray(existingPost) ? [...existingPost, ours] : [ours],
+        };
+      }
+
+      if (commitStyle !== undefined && forbidsAiAttribution(commitStyle)) {
+        const existingHooks = isRecord(sdkOptions.hooks) ? sdkOptions.hooks : {};
+        const existingPre = existingHooks.PreToolUse;
+        const ours = { hooks: [attributionHook] };
+        sdkOptions.hooks = {
+          ...existingHooks,
+          PreToolUse: Array.isArray(existingPre) ? [...existingPre, ours] : [ours],
         };
       }
 

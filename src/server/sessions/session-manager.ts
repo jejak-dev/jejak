@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import type { CommitStyleSettings } from "../../shared/commit-style";
 import { realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -289,6 +290,8 @@ export interface SessionManagerOptions {
   workspaces?: WorkspaceResolver;
   /** Server MCP eksternal; dibaca ulang tiap giliran. */
   mcpServers?: McpServerResolver;
+  /** Gaya pesan commit; dibaca ulang tiap giliran. */
+  commitStyle?: () => CommitStyleSettings;
   /** Layanan worktree; tanpa opsi ini `worktree: true` ditolak. */
   worktrees?: WorktreeService;
   /** Default `true`; `false` menolak semua sesi bermode bypass. */
@@ -900,6 +903,7 @@ export class SessionManager {
   private readonly checkpoints: SessionManagerCheckpoints | undefined;
   private readonly workspaces: WorkspaceResolver | undefined;
   private readonly mcpServers: McpServerResolver | undefined;
+  private readonly commitStyle: SessionManagerOptions["commitStyle"];
   private readonly worktrees: WorktreeService | undefined;
   private readonly allowBypass: boolean;
   private readonly extraDirectories: string[];
@@ -957,6 +961,7 @@ export class SessionManager {
     this.checkpoints = options.checkpoints;
     this.workspaces = options.workspaces;
     this.mcpServers = options.mcpServers;
+    this.commitStyle = options.commitStyle;
     this.worktrees = options.worktrees;
     this.allowBypass = options.allowBypass ?? true;
     this.extraDirectories = options.extraDirectories ?? [];
@@ -3869,6 +3874,9 @@ export class SessionManager {
     };
     if (effort !== undefined) {
       input.effort = effort;
+    }
+    if (this.commitStyle !== undefined) {
+      input.commitStyle = this.commitStyle();
     }
     if (resumeSessionId !== undefined) {
       input.resumeSessionId = resumeSessionId;
