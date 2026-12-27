@@ -30,7 +30,7 @@ import { SelectionToolbar, type SelectionAction } from "./components/SelectionTo
 import { ReplyBar } from "./components/ReplyBar";
 import { dropAttachments } from "./components/useAttachments";
 import { dropSessionDrafts } from "./lib/drafts";
-import { dropSessionFileEdits } from "./lib/file-edits";
+import { dropSessionFileEdits, startUnsavedReport } from "./lib/file-edits";
 import { useAttention } from "./lib/use-attention";
 import { GoalBar } from "./components/GoalBar";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -134,6 +134,9 @@ export function App() {
   useEffect(() => {
     unauthorizedRef.current = onUnauthorized;
   }, [onUnauthorized]);
+
+  // Aplikasi desktop bertanya sebelum keluar bila ada suntingan belum disimpan.
+  useEffect(startUnsavedReport, []);
 
   // Status autentikasi dicek saat aplikasi mulai.
   useEffect(() => {

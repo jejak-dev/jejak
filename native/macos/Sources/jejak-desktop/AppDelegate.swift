@@ -4,13 +4,15 @@ import JejakShellCore
 #endif
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   private var window: NSWindow?
   private let updates = UpdateController()
   private lazy var content = ContentController(updates: updates)
   private var sidecar: SidecarProcess?
   private var sinyal: [DispatchSourceSignal] = []
   private var sedangKeluar = false
+  /// Pengguna sudah menyetujui, atau proses diminta berhenti lewat sinyal.
+  private var keluarTanpaTanya = false
   private let env = ProcessInfo.processInfo.environment
   private var isolated: Bool { InstancePolicy.isIsolated(env: env) }
 
@@ -31,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// Menjadwalkan pembukaan bundel baru SETELAH proses ini keluar (instance
   /// tunggal akan menolak bila yang lama masih hidup), lalu keluar.
   private func mulaiUlangUntukPembaruan(_ bundel: URL) {
+    guard keluarTanpaTanya || content.bolehKeluar() else { return }
+    keluarTanpaTanya = true
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/bin/sh")
     p.arguments = Updater.relaunchArguments(pid: ProcessInfo.processInfo.processIdentifier, bundle: bundel)
@@ -45,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   /// Menutup sidecar di luar main thread supaya UI tak membeku saat keluar.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    guard sedangKeluar || keluarTanpaTanya || content.bolehKeluar() else { return .terminateCancel }
     content.hentikanSuara(alasan: "aplikasi keluar")
     guard let sidecar, !sedangKeluar else { return .terminateNow }
     sedangKeluar = true
@@ -95,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     w.contentViewController = content
     w.contentMinSize = NSSize(width: 900, height: 600)
     w.isReleasedWhenClosed = false
+    w.delegate = self
     if isolated {
       w.center()
     } else {
@@ -103,6 +109,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     w.makeKeyAndOrderFront(nil)
     window = w
+  }
+
+  /// Menutup jendela terakhir berarti keluar, jadi ditanya sebelum jendelanya hilang.
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    guard keluarTanpaTanya || content.bolehKeluar() else { return false }
+    keluarTanpaTanya = true
+    return true
   }
 
   // MARK: - Sidecar
@@ -158,7 +171,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     for sig in [SIGTERM, SIGINT] {
       signal(sig, SIG_IGN)
       let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
-      src.setEventHandler { NSApp.terminate(nil) }
+      src.setEventHandler { [weak self] in
+        self?.keluarTanpaTanya = true
+        NSApp.terminate(nil)
+      }
       src.resume()
       sinyal.append(src)
     }

@@ -91,5 +91,7 @@ await run("SpeechPolicyTests.batasDiam") { SpeechPolicyTests().batasDiam() }
 await run("SpeechPolicyTests.galatDiam") { SpeechPolicyTests().galatDiam() }
 await run("SpeechPolicyTests.pelacakBacakan") { SpeechPolicyTests().pelacakBacakan() }
 await run("SpeechPolicyTests.pemilihanSuara") { SpeechPolicyTests().pemilihanSuara() }
+await run("UnsavedEditsTests.kapanBertanya") { UnsavedEditsTests().kapanBertanya() }
+await run("UnsavedEditsTests.masukanDariHalaman") { UnsavedEditsTests().masukanDariHalaman() }
 
 finish()

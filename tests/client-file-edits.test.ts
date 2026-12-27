@@ -12,6 +12,7 @@ import {
   removeFileEdit,
   resetFileEditsForTest,
   settleSavedFile,
+  startUnsavedReport,
   subscribeUnsaved,
   unsavedKeys,
   writeFileEdit,
@@ -144,6 +145,34 @@ describe("file-edits", () => {
     expect(mentah).not.toContain("KUNCI");
     expect(readFileEdit("s1", "files")?.edit?.draft).toBe("KUNCI=baru");
     expect(diperingatkan()).toBe(true);
+  });
+
+  test("cangkang desktop diberi tahu jumlah suntingan dan yang hilang bila dimuat ulang", () => {
+    const kiriman: string[] = [];
+    const scope = globalThis as { __TAURI_INTERNALS__?: unknown };
+    scope.__TAURI_INTERNALS__ = {
+      invoke: (cmd: string, args: { total: number; hilang: number }) => {
+        kiriman.push(`${cmd} ${args.total}/${args.hilang}`);
+        return Promise.reject(new Error("perintah tak dikenal"));
+      },
+    };
+    lepas.push(() => delete scope.__TAURI_INTERNALS__);
+
+    writeFileEdit("s1", "files", suntingan("draf"));
+    writeFileEdit("s1", "files", suntingan("draf lagi"));
+    jalankanTimer();
+    expect(kiriman).toEqual(["desktop_suntingan 1/0"]);
+
+    writeFileEdit("s1", "files-2", suntingan("KUNCI=baru", berkas("KUNCI=lama", { secret: true })));
+    expect(kiriman.at(-1)).toBe("desktop_suntingan 2/1");
+    jalankanTimer();
+
+    // Halaman baru melapor dari simpanan, sebelum panel dibuka.
+    muatUlang();
+    startUnsavedReport();
+    expect(kiriman.at(-1)).toBe("desktop_suntingan 1/0");
+    removeFileEdit("s1", "files");
+    expect(kiriman.at(-1)).toBe("desktop_suntingan 0/0");
   });
 
   test("melebihi batas: hanya di memori", () => {

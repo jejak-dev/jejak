@@ -126,6 +126,36 @@ final class ContentController: NSViewController {
     }
     webView?.reload()
   }
+
+  /// Bertanya sebelum aplikasi keluar bila ada suntingan berkas yang belum
+  /// disimpan. `true` berarti boleh keluar.
+  func bolehKeluar() -> Bool {
+    guard bridge.suntingan.asksBeforeQuit else { return true }
+    return tanyaBuang(
+      rincian: L("unsaved.quit_detail", "%@ suntingan berkas belum disimpan dan hilang bila Jejak ditutup.",
+                 "\(bridge.suntingan.total)"),
+      tombol: L("unsaved.quit", "Keluar dan buang"))
+  }
+
+  private func bolehMuatUlang() -> Bool {
+    guard bridge.suntingan.asksBeforeReload else { return true }
+    return tanyaBuang(
+      rincian: L("unsaved.reload_detail",
+                 "Suntingan berkas rahasia (mis. .env) atau yang sangat besar tidak disalin, jadi hilang saat halaman dimuat ulang."),
+      tombol: L("unsaved.reload", "Muat ulang dan buang"))
+  }
+
+  private func tanyaBuang(rincian: String, tombol: String) -> Bool {
+    let a = NSAlert()
+    a.alertStyle = .warning
+    a.messageText = L("unsaved.title", "Buang suntingan yang belum disimpan?")
+    a.informativeText = rincian
+    // Batal lebih dulu supaya menjadi tombol bawaan (Return).
+    a.addButton(withTitle: L("button.cancel", "Batal"))
+    a.addButton(withTitle: tombol).hasDestructiveAction = true
+    return a.runModal() == .alertSecondButtonReturn
+  }
+
   func zoom(by delta: CGFloat) {
     guard let wv = webView else { return }
     wv.pageZoom = min(3, max(0.5, wv.pageZoom + delta))
@@ -310,7 +340,10 @@ extension ContentController: WKNavigationDelegate {
     if navigationAction.shouldPerformDownload, DownloadPolicy.isAllowedSource(url, port: port) {
       decisionHandler(.download)
     } else if NavigationPolicy.isAllowedNavigation(url, port: port) {
-      decisionHandler(.allow)
+      // Berlaku untuk menu Muat Ulang maupun `location.reload()` dari halaman.
+      let muatUlang = navigationAction.navigationType == .reload
+        && navigationAction.targetFrame?.isMainFrame == true
+      decisionHandler(muatUlang && !bolehMuatUlang() ? .cancel : .allow)
     } else {
       bukaEksternal(url)
       decisionHandler(.cancel)
@@ -344,6 +377,11 @@ extension ContentController: WKNavigationDelegate {
     bridge.hentikanSuara(alasan: "halaman dimuat ulang")
   }
 
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    // Halaman lama sudah pergi; halaman baru melapor lagi saat dimulai.
+    bridge.suntingan = .none
+  }
+
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     if let u = webView.url?.absoluteString {
       catatDebug("halaman dimuat: \(InstancePolicy.redactedURLForLog(u))")
@@ -366,6 +404,7 @@ extension ContentController: WKNavigationDelegate {
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     bridge.hentikanSuara(alasan: "proses render mati")
+    bridge.suntingan = .none
     // Abaikan bila webview sedang tersembunyi (splash atau layar galat aktif).
     guard !webView.isHidden else { return }
     // Proses render mati (mis. kehabisan memori): muat ulang dengan jeda

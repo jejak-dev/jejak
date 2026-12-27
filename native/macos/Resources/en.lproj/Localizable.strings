@@ -84,3 +84,8 @@
 "dictation.failed" = "Dictation stopped: %@";
 "dictation.silence" = "Dictation stopped after %@ seconds without speech.";
 "speak.empty" = "There is no text to read aloud.";
+"unsaved.title" = "Discard unsaved edits?";
+"unsaved.quit_detail" = "%@ unsaved file edit(s) will be lost if Jejak quits.";
+"unsaved.reload_detail" = "Edits to secret files (e.g. .env) or very large files are not backed up, so reloading the page discards them.";
+"unsaved.quit" = "Quit and discard";
+"unsaved.reload" = "Reload and discard";

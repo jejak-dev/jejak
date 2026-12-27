@@ -17,6 +17,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
   var serverPID: () -> pid_t? = { nil }
   /// Pid proses WebContent webview utama; diisi ContentController.
   var webPID: () -> pid_t? = { nil }
+  /// Suntingan berkas yang belum disimpan menurut halaman yang sedang tampil.
+  var suntingan = UnsavedEdits.none
   /// Dikte native (`dikte_*`).
   let dikte = DictationService()
   /// Bacakan native (`bacakan*`).
@@ -85,6 +87,12 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
       return ["version": v, "platform": "macos"]
     case "desktop_stats":
       return monitor.snapshot(serverPID: serverPID(), webPID: webPID())
+    case "desktop_suntingan":
+      guard let s = UnsavedEdits(args: args) else {
+        throw Galat(description: L("bridge.unknown_command", "perintah tak dikenal: %@", cmd))
+      }
+      suntingan = s
+      return NSNull()
     case "dikte_status":
       return dikte.status(lang: args?["lang"] as? String)
     case "dikte_mulai":

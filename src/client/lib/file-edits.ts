@@ -8,6 +8,7 @@
  */
 
 import type { FileContent } from "./api";
+import { desktopBridge } from "./desktop";
 import { isTabKey, toolOf, type PaneTabKey } from "./panel-prefs";
 
 export const FILE_EDITS_KEY = "jejak.file-edits";
@@ -57,6 +58,8 @@ const unsavedListeners = new Set<() => void>();
 const savedListeners = new Map<string, Set<SavedListener>>();
 let unsavedSignature = "";
 let boundWindow: unknown;
+/** Laporan terakhir ke cangkang desktop; mencegah kiriman berulang. */
+let reported = "0/0";
 
 const idOf = (sessionId: string, key: PaneTabKey): string => JSON.stringify([sessionId, key]);
 
@@ -118,6 +121,7 @@ function load(): Map<string, Entry> {
   }
   unsavedSignature = signature();
   bindWindow();
+  report();
   return entries;
 }
 
@@ -132,6 +136,34 @@ function hasUnpersisted(): boolean {
     if (entry.edit !== undefined && persisted.get(id) !== entry.edit.draft) return true;
   }
   return false;
+}
+
+/**
+ * Beri tahu cangkang desktop: WKWebView mengabaikan `beforeunload`, dan keluar
+ * aplikasi membuang sessionStorage, jadi cangkang yang harus bertanya.
+ * `hilang` = suntingan yang tidak selamat dari muat ulang halaman.
+ */
+function report(): void {
+  let total = 0;
+  let hilang = 0;
+  for (const [id, { edit }] of entries ?? []) {
+    if (edit === undefined) continue;
+    total += 1;
+    // Draf yang belum sempat disalin masih akan ditulis saat `pagehide`.
+    if (edit.file.secret === true || (timer === undefined && !persisted.has(id))) hilang += 1;
+  }
+  const next = `${total}/${hilang}`;
+  if (next === reported) return;
+  const bridge = desktopBridge();
+  if (bridge === undefined) return;
+  reported = next;
+  // Cangkang lama tidak mengenal perintah ini.
+  bridge.invoke("desktop_suntingan", { total, hilang }).catch(() => {});
+}
+
+/** Muat simpanan sejak awal supaya cangkang tahu walau panel belum dibuka. */
+export function startUnsavedReport(): void {
+  load();
 }
 
 function onPageHide(): void {
@@ -158,6 +190,11 @@ export function flushFileEdits(): void {
   if (timer !== undefined) timers.clearTimer(timer);
   timer = undefined;
   if (entries === undefined) return;
+  persist(entries);
+  report();
+}
+
+function persist(entries: Map<string, Entry>): void {
   persisted.clear();
   const store = storage();
   if (store === undefined) return;
@@ -198,6 +235,7 @@ function changed(): void {
   const next = signature();
   if (next === unsavedSignature) return;
   unsavedSignature = next;
+  report();
   for (const listener of unsavedListeners) listener();
 }
 
@@ -292,4 +330,5 @@ export function resetFileEditsForTest(fake: Timers = defaultTimers): void {
   savedListeners.clear();
   unsavedSignature = "";
   boundWindow = undefined;
+  reported = "0/0";
 }

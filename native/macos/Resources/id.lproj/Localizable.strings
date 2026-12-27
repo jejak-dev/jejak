@@ -84,3 +84,8 @@
 "dictation.failed" = "Dikte berhenti: %@";
 "dictation.silence" = "Dikte berhenti karena tidak ada suara selama %@ detik.";
 "speak.empty" = "Tidak ada teks untuk dibacakan.";
+"unsaved.title" = "Buang suntingan yang belum disimpan?";
+"unsaved.quit_detail" = "%@ suntingan berkas belum disimpan dan hilang bila Jejak ditutup.";
+"unsaved.reload_detail" = "Suntingan berkas rahasia (mis. .env) atau yang sangat besar tidak disalin, jadi hilang saat halaman dimuat ulang.";
+"unsaved.quit" = "Keluar dan buang";
+"unsaved.reload" = "Muat ulang dan buang";
