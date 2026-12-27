@@ -150,13 +150,13 @@ describe("connectTerminal", () => {
 
     const order: string[] = [];
     h.options.onReset = () => order.push("reset");
-    h.options.onOutput = (bytes) => order.push(`out:${decoder.decode(bytes)}`);
+    h.options.onOutput = (bytes, replay) => order.push(`${replay ? "ulang" : "out"}:${decoder.decode(bytes)}`);
 
     socket.emitText({ t: "ready", cols: 80, rows: 24, exited: false, replayBytes: 3 });
     socket.emitBinary(new TextEncoder().encode("old"));
     socket.emitBinary(new TextEncoder().encode("new"));
 
-    expect(order).toEqual(["reset", "out:old", "out:new"]);
+    expect(order).toEqual(["reset", "ulang:old", "out:new"]);
     expect(h.statuses).toEqual(["menyambung", "tersambung"]);
   });
 
@@ -215,6 +215,14 @@ describe("connectTerminal", () => {
 
     socket.emitClose();
     expect(h.timers.count()).toBe(0);
+  });
+
+  test("kode galat diteruskan ke onError", () => {
+    const kode: Array<string | undefined> = [];
+    const h = harness({ onError: (_message, code) => kode.push(code) });
+    connectTerminal(h.options);
+    h.sockets[0]!.emitText({ t: "error", code: "tidak-ditemukan", message: "hilang" });
+    expect(kode).toEqual(["tidak-ditemukan"]);
   });
 
   test("error lain tetap menyambung ulang", () => {

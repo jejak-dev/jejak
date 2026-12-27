@@ -8,7 +8,8 @@
 export interface TerminalEngine {
   cols: number;
   rows: number;
-  write(bytes: Uint8Array): void;
+  /** `done` dipanggil setelah byte selesai diurai. */
+  write(bytes: Uint8Array, done?: () => void): void;
   reset(): void;
   fit(): void;
   focus(): void;
@@ -128,8 +129,8 @@ export const createXtermEngine: TerminalEngineFactory = async (container) => {
     get rows() {
       return term.rows;
     },
-    write(bytes: Uint8Array): void {
-      term.write(bytes);
+    write(bytes: Uint8Array, done?: () => void): void {
+      term.write(bytes, done);
     },
     reset(): void {
       term.reset();

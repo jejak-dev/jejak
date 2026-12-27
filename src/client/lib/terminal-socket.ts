@@ -24,9 +24,11 @@ export interface TerminalSocketOptions {
   url: string;
   createSocket?: (url: string) => SocketLike;
   onReset: () => void;
-  onOutput: (bytes: Uint8Array) => void;
+  /** `replay` benar untuk riwayat layar yang diputar ulang, bukan keluaran baru. */
+  onOutput: (bytes: Uint8Array, replay: boolean) => void;
   onExit: (exitCode: number | null) => void;
-  onError: (message: string) => void;
+  /** `code` berisi kode galat server, mis. "tidak-ditemukan". */
+  onError: (message: string, code?: string) => void;
   onStatus?: (status: "menyambung" | "tersambung" | "terputus") => void;
   backoffMs?: number[];
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -63,6 +65,7 @@ export function connectTerminal(options: TerminalSocketOptions): TerminalSocket 
   let connected = false;
   let stopped = false;
   let exited = false;
+  let replayNext = false;
   let lastSize: { cols: number; rows: number } | undefined;
 
   const status = (value: "menyambung" | "tersambung" | "terputus"): void => {
@@ -88,11 +91,12 @@ export function connectTerminal(options: TerminalSocketOptions): TerminalSocket 
       return;
     }
     if (parsed === null || typeof parsed !== "object") return;
-    const frame = parsed as { t?: unknown; exitCode?: unknown; code?: unknown; message?: unknown };
+    const frame = parsed as { t?: unknown; exitCode?: unknown; code?: unknown; message?: unknown; replayBytes?: unknown };
 
     if (frame.t === "ready") {
       retryIndex = 0;
       connected = true;
+      replayNext = typeof frame.replayBytes === "number" && frame.replayBytes > 0;
       options.onReset();
       status("tersambung");
       if (lastSize !== undefined) sendResize(lastSize.cols, lastSize.rows);
@@ -110,7 +114,7 @@ export function connectTerminal(options: TerminalSocketOptions): TerminalSocket 
 
     if (frame.t === "error") {
       const message = typeof frame.message === "string" ? frame.message : "Galat terminal.";
-      options.onError(message);
+      options.onError(message, typeof frame.code === "string" ? frame.code : undefined);
       if (frame.code === "tidak-ditemukan") {
         stopped = true;
         connected = false;
@@ -146,7 +150,10 @@ export function connectTerminal(options: TerminalSocketOptions): TerminalSocket 
         return;
       }
       const bytes = toBytes(data);
-      if (bytes !== undefined) options.onOutput(bytes);
+      if (bytes === undefined) return;
+      const replay = replayNext;
+      replayNext = false;
+      options.onOutput(bytes, replay);
     };
     next.onclose = () => {
       if (socket !== next) return;

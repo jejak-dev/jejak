@@ -5,7 +5,14 @@ import { join } from "node:path";
 import { createApp } from "../src/server";
 import { SqliteAuditStore } from "../src/server/audit/audit-store";
 import { checkSecretAccess } from "../src/server/security/secret-paths";
-import { TerminalError, TerminalManager, scrubEnv } from "../src/server/terminal/terminal-manager";
+import {
+  IDLE_MS,
+  STALE_MS,
+  TerminalError,
+  TerminalManager,
+  UNUSED_MS,
+  scrubEnv,
+} from "../src/server/terminal/terminal-manager";
 import { removeTemp } from "./helpers/temp";
 import { ENTER, WINDOWS, opsiShell } from "./helpers/platform";
 
@@ -160,6 +167,160 @@ describe("terminal yatim", () => {
   });
 });
 
+describe("shell bertahan per sesi dan slot (waktu palsu)", () => {
+  const penonton = { onData() {}, onExit() {} };
+  function jam(options: ConstructorParameters<typeof TerminalManager>[0] = {}) {
+    const waktu = { now: 1_000_000 };
+    const m = newManager({ now: () => waktu.now, ...options });
+    const buka = (slot: number, extra: { sessionId?: string; fresh?: boolean; cwd?: string } = {}) =>
+      m.open({ cwd: dir, sessionId: "s1", slot, ...extra });
+    const ids = () => m.list().map((t) => t.id);
+    return { m, waktu, buka, ids };
+  }
+
+  test("sambung ulang memakai terminal yang sama; slot atau sesi lain berbeda", () => {
+    const { m, buka } = jam();
+    const a = buka(1);
+    const lagi = buka(1);
+    expect([a.created, lagi.created]).toEqual([true, false]);
+    expect(lagi.info).toMatchObject({ id: a.info.id, sessionId: "s1", slot: 1 });
+    expect(buka(2).created).toBe(true);
+    expect(buka(1, { sessionId: "s2" }).created).toBe(true);
+    expect(m.list()).toHaveLength(3);
+  });
+
+  test("cwd beda atau fresh menutup yang lama", () => {
+    const { m, buka, ids } = jam();
+    const a = buka(1).info;
+    const b = buka(1, { fresh: true }).info;
+    expect(b.id).not.toBe(a.id);
+    const c = buka(1, { cwd: tmpdir() }).info;
+    expect(c.id).not.toBe(b.id);
+    expect(ids()).toEqual([c.id]);
+    expect(m.list()).toHaveLength(1);
+  });
+
+  test("validasi pemilik dan fresh", () => {
+    const { m } = jam();
+    for (const extra of [
+      { sessionId: "s1" },
+      { slot: 1 },
+      { sessionId: "", slot: 1 },
+      { sessionId: "x".repeat(201), slot: 1 },
+      { sessionId: "s1", slot: 0 },
+      { sessionId: "s1", slot: 21 },
+      { sessionId: "s1", slot: 1.5 },
+      { fresh: "ya" },
+    ]) {
+      expect(() => m.create({ cwd: dir, ...extra })).toThrow(TerminalError);
+    }
+    expect(m.list()).toHaveLength(0);
+  });
+
+  test("terminal yang sudah selesai tetap dikembalikan beserta keluarannya", async () => {
+    const { m, waktu, buka, ids } = jam();
+    const a = buka(1).info;
+    let selesai = false;
+    let text = "";
+    const sub = m.subscribe(a.id, {
+      onData: (b) => (text += new TextDecoder().decode(b)),
+      onExit: () => (selesai = true),
+    });
+    m.write(a.id, `echo jejak-akhir${ENTER}exit${ENTER}`);
+    await waitFor(() => selesai && text.includes("jejak-akhir"));
+    sub.unsubscribe();
+    const lagi = buka(1);
+    expect(lagi.created).toBe(false);
+    expect(lagi.info).toMatchObject({ id: a.id, exited: true });
+    const { replay, unsubscribe } = m.subscribe(a.id, penonton);
+    expect(new TextDecoder().decode(replay)).toContain("jejak-akhir");
+    unsubscribe();
+    waktu.now += 60 * 60_000;
+    m.sweep();
+    expect(ids()).toEqual([a.id]);
+    waktu.now += IDLE_MS;
+    m.sweep();
+    expect(ids()).toEqual([]);
+  });
+
+  test("sapuan: tak pernah diketik ditutup 2 menit setelah penonton pergi", () => {
+    const { m, waktu, buka, ids } = jam();
+    const kosong = buka(1).info;
+    const dipakai = buka(2).info;
+    const ditonton = buka(3).info;
+    m.write(dipakai.id, "a");
+    // Jawaban otomatis xterm bukan ketikan orang.
+    m.write(kosong.id, "\x1b[2;1R\x1b[?1;2c\x1b[I");
+    m.subscribe(ditonton.id, penonton);
+    const sub = m.subscribe(kosong.id, penonton);
+    waktu.now += 10 * 60_000;
+    m.sweep();
+    expect(ids()).toContain(kosong.id);
+    sub.unsubscribe();
+    waktu.now += UNUSED_MS;
+    m.sweep();
+    expect(ids()).toContain(kosong.id);
+    waktu.now += 1;
+    m.sweep();
+    expect(ids()).toEqual([dipakai.id, ditonton.id]);
+    waktu.now += IDLE_MS;
+    m.sweep();
+    expect(ids()).toEqual([ditonton.id]);
+  });
+
+  test("penuh: yang selesai dulu, lalu tak diketik, lalu menganggur terlama", async () => {
+    const { m, waktu, buka, ids } = jam({ maxTerminals: 4 });
+    const lama = buka(1).info;
+    m.write(lama.id, "a");
+    waktu.now += 1000;
+    const agakLama = buka(2).info;
+    m.write(agakLama.id, "a");
+    waktu.now += 1000;
+    const kosong = buka(3).info;
+    const mati = buka(4).info;
+    let selesai = false;
+    const sub = m.subscribe(mati.id, { onData() {}, onExit: () => (selesai = true) });
+    m.write(mati.id, `exit${ENTER}`);
+    await waitFor(() => selesai);
+    sub.unsubscribe();
+    waktu.now += STALE_MS + 5000;
+
+    const x = buka(5).info;
+    expect(ids()).not.toContain(mati.id);
+    expect(ids()).toContain(kosong.id);
+    m.write(x.id, "a");
+    const y = buka(6).info;
+    expect(ids()).not.toContain(kosong.id);
+    expect(ids()).toContain(lama.id);
+    m.write(y.id, "a");
+    const z = buka(7).info;
+    expect(ids()).not.toContain(lama.id);
+    expect(ids()).toContain(agakLama.id);
+    m.write(z.id, "a");
+  });
+
+  test("penuh tanpa korban: yang baru aktif tidak dimatikan", () => {
+    const { m, waktu, buka, ids } = jam({ maxTerminals: 2 });
+    const a = buka(1).info;
+    const b = buka(2).info;
+    m.write(a.id, "a");
+    m.write(b.id, "a");
+    waktu.now += STALE_MS;
+    expect(() => buka(3)).toThrow(/Batas 2.*Tutup terminal/);
+    expect(ids()).toEqual([a.id, b.id]);
+  });
+
+  test("closeSession menutup semua terminal sesi itu saja", () => {
+    const { m, buka, ids } = jam();
+    buka(1);
+    buka(2);
+    const lain = buka(1, { sessionId: "s2" }).info;
+    const tanpa = m.create({ cwd: dir });
+    m.closeSession("s1");
+    expect(ids()).toEqual([lain.id, tanpa.id]);
+  });
+});
+
 describe("rute", () => {
   function setup(enabled = true) {
     const audit = new SqliteAuditStore(":memory:");
@@ -202,6 +363,43 @@ describe("rute", () => {
     expect(summaries).toContain("Terminal ditutup");
     // Isi ketikan tidak pernah masuk audit.
     expect(JSON.stringify(audit.list({ limit: 50 }))).not.toContain("sse-ok");
+    audit.close();
+  });
+
+  test("pemilik: 201 bila baru, 200 bila disambung; audit hanya yang baru", async () => {
+    const { req, audit } = setup();
+    const body = { cwd: dir, sessionId: "s1", slot: 1 };
+    const satu = await req("POST", "/api/terminal", body);
+    const dua = await req("POST", "/api/terminal", body);
+    expect([satu.status, dua.status]).toEqual([201, 200]);
+    const { id } = (await satu.json()) as { id: string };
+    expect(await dua.json()).toMatchObject({ id, sessionId: "s1", slot: 1 });
+    const dibuka = () =>
+      audit.list({ kind: "pengaturan", limit: 10 }).filter((e) => e.summary === "Terminal dibuka");
+    expect(dibuka()).toHaveLength(1);
+    expect((await req("POST", "/api/terminal", { ...body, fresh: true })).status).toBe(201);
+    expect(dibuka()).toHaveLength(2);
+    expect((await req("POST", "/api/terminal", { cwd: dir, slot: 1 })).status).toBe(400);
+    expect((await req("POST", "/api/terminal", { ...body, fresh: 1 })).status).toBe(400);
+    audit.close();
+  });
+
+  test("hapus sesi menutup terminal sesi itu", async () => {
+    const { req, audit, term } = setup();
+    const sesi = await req("POST", "/api/sessions", { cwd: dir, prompt: "halo" });
+    expect(sesi.status).toBeLessThan(300);
+    const hasil = (await sesi.json()) as { id?: string; session?: { id: string } };
+    const sessionId = hasil.id ?? hasil.session!.id;
+    await req("POST", "/api/terminal", { cwd: dir, sessionId, slot: 1 });
+    // Sesi yang masih berjalan menolak dihapus (409); ulangi sampai giliran selesai.
+    let status = 409;
+    const batas = Date.now() + 5000;
+    while (status === 409 && Date.now() < batas) {
+      status = (await req("DELETE", `/api/sessions/${sessionId}`, {})).status;
+      if (status === 409) await Bun.sleep(10);
+    }
+    expect(status).toBeLessThan(300);
+    expect(term!.list()).toHaveLength(0);
     audit.close();
   });
 

@@ -679,11 +679,13 @@ export function createApp(options: CreateAppOptions = {}) {
       },
       ...(options.commandEnv === undefined ? {} : { commandEnv: options.commandEnv }),
       ...(teamCostCapUsd === undefined ? {} : { team: { costCapUsd: teamCostCapUsd } }),
-      onSessionDeleted: (id) =>
-        removeSessionUndo(
+      onSessionDeleted: (id) => {
+        terminalGate.get()?.closeSession(id);
+        return removeSessionUndo(
           options.undoDir ?? join(jejakHome(env), "undo"),
           id,
-        ),
+        );
+      },
     });
 
   goalReporter.attach(

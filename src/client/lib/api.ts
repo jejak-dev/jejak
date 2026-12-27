@@ -330,6 +330,12 @@ export type ClaudeInstructions = InstructionFile;
 export type ClaudeSkillItem = SkillInfo;
 export type ClaudeSkillFile = ClaudeSkillItem & { content: string };
 export type TerminalItem = TerminalInfo;
+
+export interface TerminalOwner {
+  sessionId?: string;
+  slot?: number;
+  fresh?: boolean;
+}
 export type { RunnerCommand };
 
 /** Formulir perintah kustom (label, command, grup opsional). */
@@ -1185,7 +1191,16 @@ export interface ApiClient {
   runClaudeMemorySync(): Promise<ClaudeMemorySyncRun>;
   createMemory(input: MemoryCreateInput): Promise<MemoryItem>;
   updateMemory(id: string, input: MemoryUpdateInput): Promise<MemoryItem>;
-  createTerminal(cwd: string, size?: { cols: number; rows: number }): Promise<TerminalItem>;
+  /**
+   * Buka terminal. Dengan pemilik (sessionId, slot), terminal yang sudah ada
+   * dipakai lagi kecuali `fresh`.
+   */
+  createTerminal(
+    cwd: string,
+    size?: { cols: number; rows: number },
+    owner?: TerminalOwner,
+  ): Promise<TerminalItem>;
+  listTerminals(): Promise<TerminalItem[]>;
   closeTerminal(id: string): Promise<void>;
   /** Daftar perintah folder sesi (script package + perintah kustom). */
   listRunner(cwd: string): Promise<{ commands: RunnerCommand[] }>;
@@ -3861,10 +3876,16 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return memoryFrom(await request("PATCH", `/api/memory/${encodeURIComponent(id)}`, input));
     },
 
-    async createTerminal(cwd, size) {
-      const data = await request("POST", "/api/terminal", { cwd, ...(size ?? {}) });
+    async createTerminal(cwd, size, owner) {
+      const data = await request("POST", "/api/terminal", { cwd, ...(size ?? {}), ...(owner ?? {}) });
       if (!isRecord(data) || typeof data.id !== "string") throw invalidResponse();
       return data as unknown as TerminalItem;
+    },
+
+    async listTerminals() {
+      const data = await request("GET", "/api/terminal");
+      if (!isRecord(data) || !Array.isArray(data.terminals)) throw invalidResponse();
+      return data.terminals as TerminalItem[];
     },
 
     async closeTerminal(id) {

@@ -80,10 +80,10 @@ export function terminalRoutes(options: TerminalRoutesOptions = {}): Elysia {
         const manager = resolve();
         if (manager === undefined) return off();
         try {
-          const input = parse(body, ["cwd", "cols", "rows"]);
-          const info = manager.create({ ...input, cwd: input.cwd });
-          note("dibuka", { id: info.id, cwd: info.cwd });
-          return json(201, info);
+          const input = parse(body, ["cwd", "cols", "rows", "sessionId", "slot", "fresh"]);
+          const { info, created } = manager.open({ ...input, cwd: input.cwd });
+          if (created) note("dibuka", { id: info.id, cwd: info.cwd });
+          return json(created ? 201 : 200, info);
         } catch (error) {
           return errorResponse(error);
         }

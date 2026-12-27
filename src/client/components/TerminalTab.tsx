@@ -13,8 +13,15 @@ export interface TerminalTabProps {
   api: ApiClient;
   /** Folder kerja sesi; terminal dibuka di sini. */
   cwd: string;
+  /** Sesi pemilik; bersama `slot` membuat shell bertahan dan tersambung lagi. */
+  sessionId?: string;
+  slot?: number;
   /** Terminal yang sudah ada (mis. dibuat peluncur perintah) untuk ditempel. */
   attachId?: string;
+  /** Dipanggil saat tempelan `attachId` ditinggalkan (ditutup atau dibuka lagi). */
+  onDetach?: () => void;
+  /** Penutupan shell yang masih berjalan; ditunggu sebelum meminta terminal. */
+  menunggu?: Promise<unknown>;
   /** Pabrik mesin terminal; bisa diganti di tes. */
   engineFactory?: TerminalEngineFactory;
   /** Pembuat soket; bisa diganti di tes. */
@@ -22,7 +29,7 @@ export interface TerminalTabProps {
 }
 
 const NOTE =
-  "Terminal ini memberi akses shell penuh dengan hak akunmu dan TIDAK disandbox. Env dibersihkan dari kunci Jejak. Ketikan tidak dicatat; pembukaan dan penutupan tercatat di Log audit. Mendukung program layar penuh (vim, htop). Sambungan terputus disambung ulang otomatis dengan layar dipulihkan dari riwayat terbaru (±256 KB). Tutup otomatis setelah 30 menit tanpa aktivitas.";
+  "Terminal ini memberi akses shell penuh dengan hak akunmu dan TIDAK disandbox. Env dibersihkan dari kunci Jejak. Ketikan tidak dicatat; pembukaan dan penutupan tercatat di Log audit. Mendukung program layar penuh (vim, htop). Shell tetap hidup saat panel ditutup, pindah tab atau sesi, dan halaman dimuat ulang, lalu tersambung lagi dengan layar dipulihkan dari riwayat terbaru (±256 KB). Tombol Tutup atau menutup tab Terminal mematikannya. Ditutup otomatis setelah 8 jam tanpa aktivitas saat tidak dilihat (2 menit bila belum pernah diketik); paling banyak 16 terminal.";
 
 type State = "siap" | "membuka" | "aktif" | "selesai" | "mati";
 type Conn = "menyambung" | "tersambung" | "terputus";
@@ -35,7 +42,11 @@ function errorMessage(caught: unknown): string {
 export function TerminalTab({
   api,
   cwd,
+  sessionId,
+  slot = 1,
   attachId,
+  onDetach,
+  menunggu,
   engineFactory = createXtermEngine,
   connect = connectTerminal,
 }: TerminalTabProps) {
@@ -47,102 +58,194 @@ export function TerminalTab({
   const engineRef = useRef<TerminalEngine | undefined>(undefined);
   const socketRef = useRef<TerminalSocket | undefined>(undefined);
   const idRef = useRef<string | undefined>(undefined);
-  // Terminal yang ditempel (bukan dibuat tab ini); tidak ditutup saat tab dilepas.
+  // Terminal yang ditempel (dibuat peluncur perintah, bukan milik slot ini).
   const attachedRef = useRef<string | undefined>(undefined);
   // Id yang sedang ditempel pada pembukaan berikutnya.
   const attachRef = useRef<string | undefined>(undefined);
-  const startingRef = useRef(false);
   const resizeTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Buka otomatis hanya sekali per mount; setelah ditutup pengguna tetap lewat tombol.
   const autoOpenedRef = useRef(false);
+  // Tiap percobaan buka punya generasi; hasil generasi lama diabaikan.
+  const genRef = useRef(0);
+  const startedRef = useRef(0);
+  // Generasi terakhir yang dibatalkan lewat tombol Tutup.
+  const closedRef = useRef(0);
+  const freshRef = useRef(false);
+  const aliveRef = useRef(true);
+  // Riwayat yang diputar ulang bisa memuat pertanyaan ke terminal (posisi kursor);
+  // jawaban xterm atasnya tidak boleh sampai ke shell sebagai ketikan.
+  const replayRef = useRef(0);
+  const engineTaskRef = useRef<Promise<TerminalEngine | undefined> | undefined>(undefined);
+  const [percobaan, setPercobaan] = useState(0);
 
-  // Tutup terminal saat tab dilepas supaya tidak ada shell yatim.
-  // Terminal yang ditempel (dari peluncur perintah) bukan milik tab ini.
-  useEffect(
-    () => () => {
+  // Saat tab dilepas hanya soket dan mesin yang dibuang; shell di server tetap hidup.
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      genRef.current += 1;
       socketRef.current?.close();
       socketRef.current = undefined;
       engineRef.current?.dispose();
       engineRef.current = undefined;
-      const id = idRef.current;
-      if (id !== undefined && attachedRef.current !== id) {
-        void api.closeTerminal(id).catch(() => undefined);
+      engineTaskRef.current = undefined;
+    };
+  }, [api]);
+
+  const getEngine = useCallback(
+    (host: HTMLDivElement): Promise<TerminalEngine | undefined> => {
+      const current = engineRef.current;
+      if (current !== undefined) {
+        current.reset();
+        return Promise.resolve(current);
       }
+      engineTaskRef.current ??= engineFactory(host).then(
+        (engine) => {
+          if (!aliveRef.current) {
+            engine.dispose();
+            return undefined;
+          }
+          engineRef.current = engine;
+          engine.onData((text) => {
+            if (replayRef.current === 0) socketRef.current?.sendInput(text);
+          });
+          return engine;
+        },
+        (caught: unknown) => {
+          engineTaskRef.current = undefined;
+          throw caught;
+        },
+      );
+      return engineTaskRef.current;
     },
-    [api],
+    [engineFactory],
   );
 
-  const start = useCallback(async (): Promise<void> => {
-    const host = hostRef.current;
-    if (host === null) return;
-    try {
-      let engine = engineRef.current;
-      if (engine === undefined) {
-        engine = await engineFactory(host);
-        engineRef.current = engine;
-        engine.onData((text) => socketRef.current?.sendInput(text));
-      } else {
-        engine.reset();
-      }
-      engine.fit();
+  const start = useCallback(
+    async (gen: number): Promise<void> => {
+      const host = hostRef.current;
+      if (host === null) return;
+      const usang = (): boolean => genRef.current !== gen;
+      try {
+        const engine = await getEngine(host);
+        if (engine === undefined || usang()) return;
+        engine.fit();
 
-      let id: string;
-      const attach = attachRef.current;
-      if (attach !== undefined) {
-        id = attach;
-        attachedRef.current = attach;
-      } else {
-        const info = await api.createTerminal(cwd, { cols: engine.cols, rows: engine.rows });
-        id = info.id;
-      }
-      idRef.current = id;
+        let id: string;
+        let exited = false;
+        const attach = attachRef.current;
+        if (attach !== undefined) {
+          id = attach;
+          attachedRef.current = attach;
+        } else {
+          if (menunggu !== undefined) {
+            await menunggu;
+            if (usang()) return;
+          }
+          const size = { cols: engine.cols, rows: engine.rows };
+          const info =
+            sessionId === undefined || sessionId === ""
+              ? await api.createTerminal(cwd, size)
+              : await api.createTerminal(cwd, size, {
+                  sessionId,
+                  slot,
+                  ...(freshRef.current ? { fresh: true } : {}),
+                });
+          if (usang()) {
+            // Ditutup pengguna selagi dibuat; dilepas saja berarti tetap hidup.
+            if (gen <= closedRef.current) void api.closeTerminal(info.id).catch(() => undefined);
+            return;
+          }
+          freshRef.current = false;
+          id = info.id;
+          exited = info.exited === true;
+        }
+        idRef.current = id;
 
-      const socket = connect({
-        url: terminalWsUrl(id),
-        onReset: () => engineRef.current?.reset(),
-        onOutput: (bytes) => engineRef.current?.write(bytes),
-        onExit: () => {
+        // Shell sudah tidak ada di server (mis. server dimulai ulang).
+        const hilang = (): void => {
+          if (usang()) return;
+          socketRef.current?.close();
+          socketRef.current = undefined;
+          idRef.current = undefined;
           setConn(undefined);
           setState("selesai");
-        },
-        onError: (message) => setError(message),
-        onStatus: (status) => {
-          setConn(status);
-          if (status === "tersambung") {
+        };
+
+        socketRef.current?.close();
+        const socket = connect({
+          url: terminalWsUrl(id),
+          onReset: () => engineRef.current?.reset(),
+          onOutput: (bytes, replay) => {
             const current = engineRef.current;
-            if (current !== undefined) {
-              current.fit();
-              socketRef.current?.resize(current.cols, current.rows);
+            if (current === undefined) return;
+            if (!replay) return current.write(bytes);
+            replayRef.current += 1;
+            current.write(bytes, () => {
+              replayRef.current -= 1;
+            });
+          },
+          onExit: () => {
+            setConn(undefined);
+            setState("selesai");
+          },
+          onError: (message, code) => {
+            if (code === "tidak-ditemukan") hilang();
+            else setError(message);
+          },
+          onStatus: (status) => {
+            setConn(status);
+            if (status === "tersambung") {
+              const current = engineRef.current;
+              if (current !== undefined) {
+                current.fit();
+                socketRef.current?.resize(current.cols, current.rows);
+              }
             }
-          }
-        },
-      });
-      socketRef.current = socket;
-      setState("aktif");
-      engine.focus();
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 503) {
-        setState("mati");
-        // Status fitur diketahui supaya tahu saklar terkunci env atau tidak.
-        void api
-          .getFeatures()
-          .then((features) => setFitur(features.terminal))
-          .catch(() => undefined);
-      } else {
-        setState("siap");
-        setError(errorMessage(caught));
+            // Upgrade untuk id yang hilang ditolak 404, jadi tanyakan daftarnya.
+            if (status === "terputus") {
+              void (async () => {
+                const list = await api.listTerminals();
+                if (!list.some((terminal) => terminal.id === id)) hilang();
+              })().catch(() => undefined);
+            }
+          },
+        });
+        socketRef.current = socket;
+        setState(exited ? "selesai" : "aktif");
+        engine.focus();
+      } catch (caught) {
+        if (usang()) return;
+        if (caught instanceof ApiError && caught.status === 503) {
+          setState("mati");
+          // Status fitur diketahui supaya tahu saklar terkunci env atau tidak.
+          void api
+            .getFeatures()
+            .then((features) => setFitur(features.terminal))
+            .catch(() => undefined);
+        } else {
+          setState("siap");
+          setError(errorMessage(caught));
+        }
       }
-    }
-  }, [api, connect, cwd, engineFactory]);
+    },
+    [api, connect, cwd, getEngine, menunggu, sessionId, slot],
+  );
 
   // Mulai sesi setelah host ter-render (state "membuka").
   useEffect(() => {
-    if (state !== "membuka" || startingRef.current) return;
-    startingRef.current = true;
-    void start().finally(() => {
-      startingRef.current = false;
-    });
-  }, [state, start]);
+    if (state !== "membuka" || startedRef.current === genRef.current) return;
+    startedRef.current = genRef.current;
+    void start(genRef.current);
+  }, [state, percobaan, start]);
+
+  const mulai = (): void => {
+    genRef.current += 1;
+    setPercobaan(genRef.current);
+    setError(undefined);
+    setConn(undefined);
+    setState("membuka");
+  };
 
   // Ukuran terminal mengikuti host; resize dikirim setelah fit.
   useEffect(() => {
@@ -175,18 +278,23 @@ export function TerminalTab({
 
   const open = (): void => {
     if (state === "membuka" || cwd === "") return;
-    setError(undefined);
-    setConn(undefined);
+    // "Buka lagi" mengganti shell milik slot; tempelan tidak boleh mematikannya.
+    if (attachedRef.current !== undefined) onDetach?.();
+    else if (state === "selesai") freshRef.current = true;
     attachedRef.current = undefined;
     attachRef.current = undefined;
-    setState("membuka");
+    mulai();
   };
 
   const close = async (): Promise<void> => {
     const id = idRef.current;
+    closedRef.current = genRef.current;
+    genRef.current += 1;
     socketRef.current?.close();
     socketRef.current = undefined;
     idRef.current = undefined;
+    if (attachedRef.current !== undefined) onDetach?.();
+    else freshRef.current = true;
     attachedRef.current = undefined;
     attachRef.current = undefined;
     setConn(undefined);
@@ -198,10 +306,10 @@ export function TerminalTab({
   useEffect(() => {
     if (attachId === undefined || attachId === "") return;
     if (attachedRef.current === attachId && idRef.current === attachId) return;
-    setError(undefined);
-    setConn(undefined);
     attachRef.current = attachId;
-    setState("membuka");
+    // Tempelan menggantikan buka otomatis, juga setelah dilepas.
+    autoOpenedRef.current = true;
+    mulai();
   }, [attachId]);
 
   // Buka sendiri saat tab muncul (sekali per mount); lewat tombol setelahnya.

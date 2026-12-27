@@ -6,6 +6,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Diperbaiki
+
+- Terminal tidak lagi hilang saat pindah tab atau sesi, menutup panel, atau memuat ulang halaman: shell tetap hidup dan tersambung lagi beserta layarnya. Shell berhenti saat tabnya ditutup, sesinya dihapus, atau 8 jam tidak dipakai.
+
 ## [0.2.0-beta.11] - 2026-12-27
 
 ### Ditambahkan

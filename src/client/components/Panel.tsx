@@ -160,6 +160,9 @@ interface PanelTabBodyProps {
   checkpointNote?: string;
   commitDraft: string;
   terminalToAttach?: string;
+  /** Penutupan shell tab Terminal yang masih berjalan. */
+  terminalClosing?: Promise<unknown>;
+  onTerminalDetach: () => void;
   onDraftChange: (value: string) => void;
   onOpenChanges: () => void;
   onOpenTerminal: (terminalId: string) => void;
@@ -214,6 +217,8 @@ function PanelTabBody(props: PanelTabBodyProps) {
     checkpointNote,
     commitDraft,
     terminalToAttach,
+    terminalClosing,
+    onTerminalDetach,
     onDraftChange,
     onOpenChanges,
     onOpenTerminal,
@@ -369,7 +374,16 @@ function PanelTabBody(props: PanelTabBodyProps) {
     return <RunnerTab api={api} cwd={session?.cwd ?? ""} onOpenTerminal={onOpenTerminal} />;
   }
   if (tab === "terminal") {
-    return <TerminalTab api={api} cwd={session?.cwd ?? ""} attachId={terminalToAttach} />;
+    return (
+      <TerminalTab
+        api={api}
+        cwd={session?.cwd ?? ""}
+        sessionId={sessionId}
+        attachId={terminalToAttach}
+        onDetach={onTerminalDetach}
+        menunggu={terminalClosing}
+      />
+    );
   }
   if (tab === "browser") {
     return (
@@ -442,6 +456,8 @@ export function Panel({
   const [repoDialogOpen, setRepoDialogOpen] = useState(false);
   // Terminal yang dibuat peluncur perintah; tab Terminal menempel ke sana.
   const [terminalToAttach, setTerminalToAttach] = useState<string | undefined>(undefined);
+  // Penutupan shell yang berjalan; tab Terminal yang dibuka lagi menunggunya.
+  const terminalClosingRef = useRef<Promise<unknown> | undefined>(undefined);
   // Permintaan buka & sorot berkas di tab Perubahan dari tab Laporan.
   const [changesFocus, setChangesFocus] = useState<{ path: string; nonce: number } | undefined>(
     undefined,
@@ -597,8 +613,24 @@ export function Panel({
     setFocusPaneId(paneId);
   };
 
+  /**
+   * Matikan shell tab Terminal sesi ini. Hanya untuk penutupan tab atau jendela;
+   * menutup panel, pindah tab/sesi, dan muat ulang membiarkannya hidup.
+   */
+  const matikanShell = (): void => {
+    terminalClosingRef.current = (async () => {
+      const list = await api.listTerminals();
+      await Promise.all(
+        list
+          .filter((entry) => entry.sessionId === sessionId && entry.slot === 1)
+          .map((entry) => api.closeTerminal(entry.id)),
+      );
+    })().catch(() => undefined);
+  };
+
   /** Tutup sebuah tab; jendela yang jadi kosong ikut hilang. */
   const tutupTab = (tab: PanelTab): void => {
+    if (tab === "terminal") matikanShell();
     const pemilik = paneOfTool(layout, tab);
     const next = closeTab(layout, tab);
     setLayout(next);
@@ -616,6 +648,7 @@ export function Panel({
   const tutupJendela = (paneId: string): void => {
     const index = layout.panes.findIndex((entry) => entry.id === paneId);
     const next = closePane(layout, paneId);
+    if (layout.panes[index]?.tabs.includes("terminal") === true) matikanShell();
     setLayout(next);
     setFocusPaneId((current) => (current === paneId ? undefined : current));
     // Fokus tidak boleh hilang; pindah ke tab aktif jendela tetangga.
@@ -816,6 +849,8 @@ export function Panel({
                   checkpointNote={checkpointNote}
                   commitDraft={commitDraft}
                   terminalToAttach={terminalToAttach}
+                  terminalClosing={terminalClosingRef.current}
+                  onTerminalDetach={() => setTerminalToAttach(undefined)}
                   onDraftChange={setCommitDraft}
                   onOpenChanges={() => bukaTool("changes")}
                   onOpenTerminal={onOpenTerminal}

@@ -21,6 +21,9 @@ export interface TerminalInfo {
   createdAt: string;
   exited: boolean;
   exitCode?: number | null;
+  /** Pemilik (sesi UI); ada bersama `slot` atau tidak sama sekali. */
+  sessionId?: string;
+  slot?: number;
 }
 
 export interface TerminalListener {
@@ -28,11 +31,19 @@ export interface TerminalListener {
   onExit(exitCode: number | null): void;
 }
 
-export const MAX_TERMINALS = 4;
-export const IDLE_MS = 30 * 60 * 1000;
+export const MAX_TERMINALS = 16;
+export const IDLE_MS = 8 * 60 * 60 * 1000;
+/** Shell yang tak pernah diketik ditutup selama ini setelah tanpa penonton. */
+export const UNUSED_MS = 2 * 60 * 1000;
+/** Saat penuh, terminal tanpa penonton yang diam selama ini boleh dikorbankan. */
+export const STALE_MS = 30 * 60 * 1000;
+export const MAX_OWNER_ID = 200;
+export const MAX_SLOT = 20;
 export const BUFFER_BYTES = 256 * 1024;
 export const MAX_INPUT_BYTES = 64 * 1024;
 const EXITED_KEEP_MS = 5 * 60 * 1000;
+/** Jawaban otomatis xterm (posisi kursor, atribut, fokus, warna), bukan ketikan orang. */
+const AUTO_REPLY = /^(?:\x1b\[(?:[?>]?[\d;]*[cRn]|[IO])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\))+$/;
 
 const SECRET_NAME = /(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|CREDENTIAL)/i;
 const INTERNAL_PREFIX = /^(ANTHROPIC_|JEJAK_|CLAUDE_CODE_)/;
@@ -124,6 +135,27 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
   return value;
 }
 
+function owner(sessionId: unknown, slot: unknown): { sessionId: string; slot: number } | undefined {
+  if (sessionId === undefined && slot === undefined) return undefined;
+  if (typeof sessionId !== "string" || sessionId === "" || sessionId.length > MAX_OWNER_ID) {
+    throw invalid(`sessionId harus teks tidak kosong maksimal ${MAX_OWNER_ID} karakter.`);
+  }
+  if (typeof slot !== "number" || !Number.isInteger(slot) || slot < 1 || slot > MAX_SLOT) {
+    throw invalid(`slot harus bilangan bulat 1-${MAX_SLOT}.`);
+  }
+  return { sessionId, slot };
+}
+
+export interface TerminalCreateInput {
+  cwd: unknown;
+  cols?: unknown;
+  rows?: unknown;
+  sessionId?: unknown;
+  slot?: unknown;
+  /** Tutup terminal lama milik (sessionId, slot) lalu buat yang baru. */
+  fresh?: unknown;
+}
+
 interface Entry {
   info: TerminalInfo;
   proc: ReturnType<typeof Bun.spawn>;
@@ -131,6 +163,10 @@ interface Entry {
   bytes: number;
   listeners: Set<TerminalListener>;
   lastActivity: number;
+  /** Sudah pernah diketik lewat `write`. */
+  typed: boolean;
+  /** Saat penonton terakhir pergi (atau saat dibuat). */
+  unwatchedSince: number;
   exitedAt?: number;
 }
 
@@ -186,7 +222,16 @@ export class TerminalManager {
     return [...this.entries.values()].map((entry) => ({ ...entry.info }));
   }
 
-  create(input: { cwd: unknown; cols?: unknown; rows?: unknown }): TerminalInfo {
+  create(input: TerminalCreateInput): TerminalInfo {
+    return this.open(input).info;
+  }
+
+  /**
+   * Seperti `create`, tetapi memberi tahu apakah shell benar-benar baru.
+   * Pasangan (sessionId, slot) dengan cwd sama memakai terminal yang sudah ada,
+   * termasuk yang sudah selesai.
+   */
+  open(input: TerminalCreateInput): { info: TerminalInfo; created: boolean } {
     const cwd = input.cwd;
     if (typeof cwd !== "string" || !isAbsolutePath(cwd, this.platform)) {
       throw invalid("cwd harus berupa path absolut.");
@@ -200,29 +245,43 @@ export class TerminalManager {
     if (!isDirectory) throw invalid("cwd tidak ditemukan atau bukan direktori.");
     const cols = clampInt(input.cols, 20, 300, 80);
     const rows = clampInt(input.rows, 5, 100, 24);
-    let active = [...this.entries.values()].filter((entry) => !entry.info.exited).length;
-    if (active >= this.max) {
-      // Terminal yatim (tab ditutup/di-reload tanpa DELETE) tak boleh memblokir yang baru.
-      const orphan = [...this.entries.values()]
-        .filter((entry) => !entry.info.exited && entry.listeners.size === 0)
-        .sort((a, b) => a.lastActivity - b.lastActivity)[0];
-      if (orphan !== undefined) {
-        this.close(orphan.info.id);
-        active -= 1;
+    const pemilik = owner(input.sessionId, input.slot);
+    if (input.fresh !== undefined && typeof input.fresh !== "boolean") {
+      throw invalid("fresh harus boolean.");
+    }
+    if (pemilik !== undefined) {
+      const old = [...this.entries.values()].find(
+        (entry) => entry.info.sessionId === pemilik.sessionId && entry.info.slot === pemilik.slot,
+      );
+      if (old !== undefined) {
+        if (input.fresh !== true && old.info.cwd === cwd) {
+          // Beri waktu penonton menyambung sebelum dianggap tak terpakai.
+          old.unwatchedSince = this.now();
+          return { info: { ...old.info }, created: false };
+        }
+        this.close(old.info.id);
       }
     }
-    if (active >= this.max) {
-      throw new TerminalError(`Batas ${this.max} terminal aktif tercapai.`, "batas");
-    }
+    this.makeRoom();
 
     const id = crypto.randomUUID();
     const entry: Entry = {
-      info: { id, cwd, cols, rows, createdAt: new Date(this.now()).toISOString(), exited: false },
+      info: {
+        id,
+        cwd,
+        cols,
+        rows,
+        createdAt: new Date(this.now()).toISOString(),
+        exited: false,
+        ...pemilik,
+      },
       proc: undefined as unknown as Entry["proc"],
       chunks: [],
       bytes: 0,
       listeners: new Set(),
       lastActivity: this.now(),
+      typed: false,
+      unwatchedSince: this.now(),
     };
     let proc: Entry["proc"];
     try {
@@ -238,6 +297,8 @@ export class TerminalManager {
           data: (_terminal, data) => {
             const copy = new Uint8Array(data);
             this.keep(entry, copy);
+            // Server pengembangan yang masih mencetak bukan terminal menganggur.
+            entry.lastActivity = this.now();
             for (const listener of entry.listeners) {
               try {
                 listener.onData(copy);
@@ -268,7 +329,40 @@ export class TerminalManager {
         }
       }
     });
-    return { ...entry.info };
+    return { info: { ...entry.info }, created: true };
+  }
+
+  /** Lama terminal diam, dihitung juga sejak penonton terakhir pergi. */
+  private quietFor(entry: Entry): number {
+    return this.now() - Math.max(entry.lastActivity, entry.unwatchedSince);
+  }
+
+  /** Bebaskan tempat bila penuh; yang baru saja aktif tidak pernah dikorbankan. */
+  private makeRoom(): void {
+    while (this.entries.size >= this.max) {
+      const all = [...this.entries.values()];
+      const unwatched = all.filter((entry) => entry.listeners.size === 0);
+      const victim =
+        all
+          .filter((entry) => entry.info.exited)
+          .sort(
+            (a, b) =>
+              a.listeners.size - b.listeners.size || (a.exitedAt ?? 0) - (b.exitedAt ?? 0),
+          )[0] ??
+        unwatched
+          .filter((entry) => !entry.typed)
+          .sort((a, b) => a.unwatchedSince - b.unwatchedSince)[0] ??
+        unwatched
+          .filter((entry) => this.quietFor(entry) > STALE_MS)
+          .sort((a, b) => this.quietFor(b) - this.quietFor(a))[0];
+      if (victim === undefined) {
+        throw new TerminalError(
+          `Batas ${this.max} terminal tercapai. Tutup terminal yang tidak dipakai lalu coba lagi.`,
+          "batas",
+        );
+      }
+      this.close(victim.info.id);
+    }
   }
 
   private keep(entry: Entry, chunk: Uint8Array): void {
@@ -291,6 +385,7 @@ export class TerminalManager {
     if (Buffer.byteLength(data, "utf8") > MAX_INPUT_BYTES) throw invalid("data terlalu besar.");
     if (entry.info.exited) throw new TerminalError("Terminal sudah selesai.", "tidak-valid");
     entry.lastActivity = this.now();
+    if (!AUTO_REPLY.test(data)) entry.typed = true;
     (entry.proc as unknown as { terminal: { write(data: string): number } }).terminal.write(data);
   }
 
@@ -318,7 +413,12 @@ export class TerminalManager {
     }
     entry.listeners.add(listener);
     entry.lastActivity = this.now();
-    return { replay, exited: entry.info.exited, unsubscribe: () => entry.listeners.delete(listener) };
+    const unsubscribe = (): void => {
+      if (entry.listeners.delete(listener) && entry.listeners.size === 0) {
+        entry.unwatchedSince = this.now();
+      }
+    };
+    return { replay, exited: entry.info.exited, unsubscribe };
   }
 
   close(id: string): void {
@@ -373,13 +473,25 @@ export class TerminalManager {
     }
   }
 
-  /** Tutup terminal menganggur dan buang yang sudah keluar lama. */
+  /** Tutup semua terminal milik satu sesi (sesi dihapus). */
+  closeSession(sessionId: string): void {
+    for (const [id, entry] of [...this.entries]) {
+      if (entry.info.sessionId === sessionId) this.close(id);
+    }
+  }
+
+  /** Tutup terminal menganggur atau tak terpakai, dan buang yang sudah keluar lama. */
   sweep(): void {
     const now = this.now();
     for (const [id, entry] of [...this.entries]) {
-      const idle = now - entry.lastActivity > this.idleMs && entry.listeners.size === 0;
-      const expired = entry.exitedAt !== undefined && now - entry.exitedAt > EXITED_KEEP_MS;
-      if (idle || expired) this.close(id);
+      const unwatched = entry.listeners.size === 0;
+      const idle = unwatched && this.quietFor(entry) > this.idleMs;
+      const unused =
+        unwatched && !entry.typed && !entry.info.exited && now - entry.unwatchedSince > UNUSED_MS;
+      // Milik sebuah tab: keluarannya masih bisa dibaca saat tab dibuka lagi.
+      const keep = entry.info.sessionId === undefined ? EXITED_KEEP_MS : this.idleMs;
+      const expired = unwatched && entry.exitedAt !== undefined && now - entry.exitedAt > keep;
+      if (idle || unused || expired) this.close(id);
     }
   }
 
