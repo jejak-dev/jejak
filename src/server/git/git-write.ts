@@ -155,6 +155,16 @@ function validateMessage(message: unknown): string {
   return value;
 }
 
+/** Tambahkan teks atribusi di akhir bila belum ada; trailer disambung rapat. */
+export function appendFooter(message: string, footer: string | undefined): string {
+  const text = footer?.trim() ?? "";
+  if (text === "" || message.includes(text)) return message;
+  const trailer = /^[A-Za-z][A-Za-z-]*: /;
+  const lastLine = message.split("\n").at(-1) ?? "";
+  const joined = message.includes("\n\n") && trailer.test(lastLine) && trailer.test(text);
+  return `${message}${joined ? "\n" : "\n\n"}${text}`;
+}
+
 function friendlyStderr(stderr: string): string {
   const lines = stderr.split("\n").slice(0, MAX_STDERR_LINES);
   const text = lines
@@ -186,8 +196,10 @@ export async function gitCommit(
   root: string,
   message: string,
   options: GitOptions = {},
+  footer?: string,
 ): Promise<GitCommitResult> {
-  const value = validateMessage(message);
+  // Batas panjang berlaku untuk pesan pengguna, bukan teks atribusi.
+  const value = appendFooter(validateMessage(message), footer);
   const gitOptions = withLiteralPathspecs(options);
 
   return withLock(root, async () => {

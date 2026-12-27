@@ -7,6 +7,10 @@ import { FileError } from "../files/path";
 import { resolveRepoRoot } from "../files/repo-root";
 import { GitError, gitLog, gitShow, gitStatus } from "../git/git-read";
 import { gitCommit, gitStage, gitUnstage } from "../git/git-write";
+import type { AgentRunner } from "../agent";
+import { collectDraftContext, draftCommitMessage } from "../commit/draft";
+import type { ResolvedProvider } from "../provider";
+import { defaultCommitStyle, type CommitStyleSettings } from "../../shared/commit-style";
 
 export interface GitRoutesOptions {
   manager: SessionManager;
@@ -19,6 +23,17 @@ export interface GitRoutesOptions {
   writeEnabled?: boolean;
   /** Penyimpanan log audit; tanpa opsi ini tidak ada pencatatan. */
   audit?: AuditStore;
+  /** Gaya pesan commit; dibaca per permintaan. */
+  commitStyle?: () => CommitStyleSettings;
+  /** Pemanggil model untuk draf pesan; tanpa opsi ini rute draf menjawab 503. */
+  draft?: {
+    runner: AgentRunner;
+    resolveProvider: (session: SessionInfo) => Promise<ResolvedProvider>;
+    cwd: string;
+    timeoutMs?: number;
+    /** Selang keep-alive (ms); default 10.000. */
+    keepAliveMs?: number;
+  };
 }
 
 const DISABLED = "Panel git dimatikan.";
@@ -29,6 +44,49 @@ const INVALID_HASH = "Hash commit tidak valid.";
 
 const STAGE_KEYS = ["paths", "all", "repo"] as const;
 const COMMIT_KEYS = ["message", "repo"] as const;
+const DRAFT_KEYS = ["repo"] as const;
+const DRAFT_KEEP_ALIVE_MS = 10_000;
+
+/**
+ * Jawaban JSON yang didahului baris kosong berkala: model bisa berpikir lebih
+ * lama dari batas diam server, sedangkan spasi di depan JSON tetap sah.
+ */
+function keepAliveJson(
+  request: Request,
+  intervalMs: number,
+  work: (signal: AbortSignal) => Promise<unknown>,
+): Response {
+  const encoder = new TextEncoder();
+  const abort = new AbortController();
+  const stop = (): void => abort.abort();
+  if (request.signal.aborted) stop();
+  else request.signal.addEventListener("abort", stop, { once: true });
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const timer = setInterval(() => {
+        if (!abort.signal.aborted) controller.enqueue(encoder.encode("\n"));
+      }, intervalMs);
+      void work(abort.signal)
+        .catch((error: unknown) => ({
+          error: error instanceof Error ? error.message : "Permintaan gagal.",
+        }))
+        .then((payload) => {
+          clearInterval(timer);
+          request.signal.removeEventListener("abort", stop);
+          try {
+            controller.enqueue(encoder.encode(JSON.stringify(payload)));
+            controller.close();
+          } catch {
+            // Klien sudah memutus aliran.
+          }
+        });
+    },
+    cancel: stop,
+  });
+  return new Response(stream, {
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache" },
+  });
+}
 
 function jsonResponse(status: number, payload: unknown): Response {
   return new Response(JSON.stringify(payload), {
@@ -111,6 +169,7 @@ export function gitRoutes(options: GitRoutesOptions): Elysia {
   const enabled = options.enabled ?? true;
   const writeEnabled = options.writeEnabled ?? true;
   const audit = options.audit;
+  const commitStyle = options.commitStyle ?? defaultCommitStyle;
 
   /**
    * Penjaga bersama rute tulis: 503 (git mati), 403 (tulis mati), 404 (sesi
@@ -260,7 +319,13 @@ export function gitRoutes(options: GitRoutesOptions): Elysia {
         try {
           const record = parseObjectBody(body, COMMIT_KEYS);
           const root = await resolveRepoRoot(guard.session, record.repo, workspaces);
-          const result = await gitCommit(root, record.message as string, gitOptions);
+          const style = commitStyle();
+          const result = await gitCommit(
+            root,
+            record.message as string,
+            gitOptions,
+            style.attribution === "kustom" ? style.customAttribution : undefined,
+          );
           const hash =
             typeof result?.short === "string" && result.short !== ""
               ? result.short
@@ -283,6 +348,39 @@ export function gitRoutes(options: GitRoutesOptions): Elysia {
       },
       { parse: "text" },
     );
+
+  plugin.post(
+    "/api/sessions/:id/git/commit-draft",
+    async ({ params, body, request }) => {
+      const draft = options.draft;
+      if (!enabled || draft === undefined) return jsonResponse(503, { error: DISABLED });
+      const session = manager.get(params.id);
+      if (session === undefined) {
+        return jsonResponse(404, { error: `Sesi "${params.id}" tidak ditemukan.` });
+      }
+      try {
+        const record = parseObjectBody(body, DRAFT_KEYS);
+        const root = await resolveRepoRoot(session, record.repo, workspaces);
+        // Galat git dijawab dengan status HTTP sebelum aliran dibuka.
+        const context = await collectDraftContext(root, gitOptions);
+        const provider = await draft.resolveProvider(session);
+        return keepAliveJson(request, draft.keepAliveMs ?? DRAFT_KEEP_ALIVE_MS, async (signal) => ({
+          message: await draftCommitMessage({
+            runner: draft.runner,
+            provider,
+            cwd: draft.cwd,
+            context,
+            settings: commitStyle(),
+            signal,
+            ...(draft.timeoutMs === undefined ? {} : { timeoutMs: draft.timeoutMs }),
+          }),
+        }));
+      } catch (error) {
+        return errorResponse(error);
+      }
+    },
+    { parse: "text" },
+  );
 
   return plugin as unknown as Elysia;
 }

@@ -5,6 +5,7 @@
  *
  * Isi prompt, env, dan teks agent tidak pernah dicatat ke log di sini.
  */
+import { commitStyleNote } from "../../shared/commit-style";
 import {
   AcpClient,
   AcpError,
@@ -143,8 +144,15 @@ export function appendUntukAcp(input: RunInput): string {
   }
 
   bagian.push("Antarmuka ini adalah Jejak; balas dalam bahasa yang dipakai pengguna.");
-  const tambahan = [bagianMemoryClaudeAcp(input.agentClaudeMemory), bagianSkillAcp(input.agentSkills)]
-    .filter((teks) => teks !== "");
+  const gayaCommit =
+    input.commitStyle === undefined || input.noTools === true
+      ? ""
+      : commitStyleNote(input.commitStyle);
+  const tambahan = [
+    gayaCommit,
+    bagianMemoryClaudeAcp(input.agentClaudeMemory),
+    bagianSkillAcp(input.agentSkills),
+  ].filter((teks) => teks !== "");
   return [bagian.join(" "), ...tambahan].join("\n\n");
 }
 

@@ -88,6 +88,8 @@ import {
   type NaratorSettingsStore,
 } from "./narator/settings-store";
 import { gitRoutes } from "./routes/git";
+import { commitStyleRoutes } from "./routes/commit-style";
+import { defaultCommitStyleStore, type CommitStyleStore } from "./commit/style-store";
 import { worktreeRoutes } from "./routes/worktree";
 import { secretAllowRoutes } from "./routes/secret-allow";
 import { commandEnvRoutes } from "./routes/command-env";
@@ -299,6 +301,8 @@ export interface CreateAppOptions {
   features?: FeatureStore;
   /** Penyimpanan pengaturan model narator; default berkas di JEJAK_HOME. */
   naratorSettings?: NaratorSettingsStore;
+  /** Penyimpanan gaya pesan commit; default berkas di JEJAK_HOME. */
+  commitStyle?: CommitStyleStore;
   /** Probe agent ACP; disuntikkan tes agar tidak menjalankan agent sungguhan. */
   acpProbe?: (id: string) => Promise<AcpAgentStatus | undefined>;
   /** Pencari perintah di PATH untuk daftar agent; bawaan `Bun.which`. */
@@ -618,6 +622,8 @@ export function createApp(options: CreateAppOptions = {}) {
           }),
         ));
   const detectWindow = createWindowDetector();
+  const commitStyleStore = options.commitStyle ?? defaultCommitStyleStore(env);
+
   const manager =
     options.sessions ??
     new SessionManager({
@@ -641,6 +647,7 @@ export function createApp(options: CreateAppOptions = {}) {
       workspaces: workspaceResolver,
       extraDirectories: [attachments.root],
       mcpServers: options.mcpServers,
+      commitStyle: () => commitStyleStore.get(),
       worktrees,
       allowBypass: env.JEJAK_ALLOW_BYPASS?.trim() !== "0",
       audit: options.audit,
@@ -974,6 +981,28 @@ export function createApp(options: CreateAppOptions = {}) {
         enabled: env.JEJAK_GIT?.trim() !== "0",
         writeEnabled: env.JEJAK_GIT_WRITE?.trim() !== "0",
         audit: options.audit,
+        commitStyle: () => commitStyleStore.get(),
+        draft: {
+          runner: agentRunner,
+          cwd: jejakHome(env),
+          // Model sesi; sesi ber-harness atau profil terhapus jatuh ke profil aktif.
+          resolveProvider: async (session) => {
+            const registry = await loadRegistry(path, env);
+            if (session.harness === undefined && session.profileId !== "") {
+              try {
+                return await detectWindow(
+                  resolveRegistryProvider(registry, {
+                    profileId: session.profileId,
+                    ...(session.model === undefined ? {} : { model: session.model }),
+                  }),
+                );
+              } catch {
+                // Profil sesi sudah dihapus.
+              }
+            }
+            return detectWindow(resolveRegistryProvider(registry, {}));
+          },
+        },
       }),
     )
     .use(memoryRoutes({ service: options.memory, audit: options.audit }))
@@ -1138,6 +1167,10 @@ export function createApp(options: CreateAppOptions = {}) {
       ...(options.budget === undefined ? {} : { budget: options.budget }),
       ...(options.usageLedger === undefined ? {} : { ledger: options.usageLedger }),
     }),
+  );
+  // Rute gaya pesan commit dipasang di luar rantai demi alasan yang sama.
+  (app as unknown as Elysia).use(
+    commitStyleRoutes({ store: commitStyleStore, audit: options.audit }),
   );
   // Rute narator dipasang di luar rantai karena batas kedalaman tipe Elysia.
   const naratorSettingsStore = options.naratorSettings ?? defaultNaratorSettingsStore(env);

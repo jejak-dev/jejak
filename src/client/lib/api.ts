@@ -98,6 +98,7 @@ import type { WikiPage, WikiPageRef, WikiProject, WikiSync } from "./wiki";
 import { parseAndroidStatus, type AndroidStatus } from "./android-input";
 import { parseFeatureStatus, type FeatureName, type FeatureStatus } from "./features";
 import { parseNaratorSettings, type NaratorSettings } from "./narator-settings";
+import { parseCommitStyle, type CommitStyleSettings } from "../../shared/commit-style";
 import type { NaratorAnswer, VoiceModeTurn } from "./voice-mode";
 import {
   parseAcpAgentList,
@@ -1130,6 +1131,10 @@ export interface ApiClient {
   gitStage(id: string, input: GitStageInput): Promise<void>;
   gitUnstage(id: string, input: GitStageInput): Promise<void>;
   gitCommit(id: string, message: string, repo?: string): Promise<GitCommitResult>;
+  /** Draf pesan commit dari perubahan staged; tidak meng-commit. */
+  gitCommitDraft(id: string, repo?: string, signal?: AbortSignal): Promise<{ message: string }>;
+  getCommitStyle(): Promise<CommitStyleSettings>;
+  putCommitStyle(settings: CommitStyleSettings): Promise<CommitStyleSettings>;
   getWorktree(id: string): Promise<WorktreeView>;
   removeWorktree(id: string, options?: { force?: boolean }): Promise<void>;
   restoreWorktree(id: string): Promise<void>;
@@ -2558,6 +2563,14 @@ function redactTunnelToken(error: unknown, token: string | undefined): unknown {
   return error;
 }
 
+function commitStyleFrom(payload: unknown): CommitStyleSettings {
+  try {
+    return parseCommitStyle(payload);
+  } catch {
+    throw new ApiError("respons server tidak valid", 200);
+  }
+}
+
 export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const baseUrl = options.baseUrl ?? "";
   const doFetch: typeof fetch = options.fetch ?? globalThis.fetch;
@@ -2566,9 +2579,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     method: string,
     path: string,
     body?: unknown,
-    requestOptions: { skipUnauthorized?: boolean } = {},
+    requestOptions: { skipUnauthorized?: boolean; signal?: AbortSignal } = {},
   ): Promise<unknown> {
     const init: RequestInit = { method };
+    if (requestOptions.signal !== undefined) init.signal = requestOptions.signal;
     if (body !== undefined) {
       init.headers = { "content-type": "application/json" };
       init.body = JSON.stringify(body);
@@ -4235,6 +4249,29 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const parsed = parseFeatureStatus(data);
       if (parsed === undefined) throw new ApiError("respons server tidak valid", 200);
       return parsed;
+    },
+
+    async gitCommitDraft(id, repo, signal) {
+      const data = await request(
+        "POST",
+        `/api/sessions/${encodeURIComponent(id)}/git/commit-draft`,
+        repo === undefined ? {} : { repo },
+        signal === undefined ? {} : { signal },
+      );
+      const message = field(data, "message");
+      if (typeof message !== "string") {
+        const error = field(data, "error");
+        throw new ApiError(typeof error === "string" ? error : "respons server tidak valid", 200);
+      }
+      return { message };
+    },
+
+    async getCommitStyle() {
+      return commitStyleFrom(await request("GET", "/api/commit-style"));
+    },
+
+    async putCommitStyle(settings) {
+      return commitStyleFrom(await request("PUT", "/api/commit-style", settings));
     },
 
     async getNaratorSettings() {

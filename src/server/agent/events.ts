@@ -1,5 +1,6 @@
 import type { EffortLevel } from "./effort";
 import type { ResolvedProvider } from "../provider";
+import type { CommitStyleSettings } from "../../shared/commit-style";
 
 export type PermissionMode = "default" | "acceptEdits" | "plan" | "bypassPermissions";
 
@@ -182,6 +183,11 @@ export interface RunInput {
    * Tanpa field ini runner tetap memakai preset bawaan seperti biasa.
    */
   systemPrompt?: string;
+  /**
+   * Gaya pesan commit (dibaca per giliran): catatan system prompt, atribusi
+   * SDK, dan penolak atribusi AI. Tanpa field ini perilaku lama persis.
+   */
+  commitStyle?: CommitStyleSettings;
   memory?: RunMemory;
   workspace?: RunWorkspace;
   /** Server MCP eksternal (nilai penuh); tidak pernah dikirim ke klien. */

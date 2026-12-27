@@ -5889,6 +5889,13 @@ h2.jk-md-heading {
   gap: 8px;
 }
 
+.jk-git-commit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 .jk-git-counter {
   font-size: 12px;
   color: var(--t3);
@@ -7633,6 +7640,70 @@ h2.jk-md-heading {
 .jk-feature-name .jk-badge {
   margin-left: 6px;
   font-weight: 500;
+}
+
+/* Gaya pesan commit di bagian Fitur */
+
+.jk-commit-style {
+  display: grid;
+  gap: 14px;
+  max-width: 720px;
+  min-width: 0;
+}
+
+.jk-commit-style-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.jk-commit-style-group .jk-label {
+  padding: 0 0 6px;
+}
+
+.jk-commit-style-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.jk-commit-style-option input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--ink);
+}
+
+.jk-commit-style-text {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+
+.jk-commit-style-example {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--t2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.jk-commit-style-field {
+  display: grid;
+  gap: 5px;
+  justify-items: start;
+}
+
+.jk-commit-style-field .jk-textarea,
+.jk-commit-style-field .jk-input {
+  justify-self: stretch;
 }
 
 /* Pengaturan model narator di bagian Fitur */
