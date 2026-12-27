@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DESKTOP_ENTER_PATH, DESKTOP_READY_PREFIX } from "../src/server/desktop";
+import { desktopPortPath } from "../src/server/desktop-port";
 import { removeTemp } from "./helpers/temp";
 import { WINDOWS } from "./helpers/platform";
 
@@ -85,6 +86,16 @@ function barisReady(stdout: string): string | undefined {
     .find((line) => line.startsWith(DESKTOP_READY_PREFIX));
 }
 
+function payloadReady(stdout: string): { port: number; host: string; version: string } | undefined {
+  const ready = barisReady(stdout);
+  if (ready === undefined) return undefined;
+  return JSON.parse(ready.slice(DESKTOP_READY_PREFIX.length).trim()) as {
+    port: number;
+    host: string;
+    version: string;
+  };
+}
+
 describe("proses nyata mode desktop", () => {
   test("mengumumkan siap, menerima masuk, lalu mati saat stdin ditutup", async () => {
     const token = tokenAcak();
@@ -160,6 +171,79 @@ describe("proses nyata mode desktop", () => {
     ]);
     expect(keluar).toBe(0);
   }, 30_000);
+
+  test("dua peluncuran berurutan memakai port tersimpan yang sama", async () => {
+    const token = tokenAcak();
+    const pertama = await jalankanDesktop(
+      { JEJAK_DESKTOP_TOKEN: token },
+      { siap: (teks) => teks.includes(DESKTOP_READY_PREFIX) },
+    );
+    const payloadPertama = payloadReady(pertama.stdout);
+    expect(payloadPertama).toBeDefined();
+    expect(payloadPertama!.port).toBeGreaterThanOrEqual(1024);
+    expect((await readFile(desktopPortPath({ JEJAK_HOME: home }), "utf8")).trim()).toBe(
+      String(payloadPertama!.port),
+    );
+    (pertama.proc.stdin as unknown as { end(): void }).end();
+    expect(await pertama.proc.exited).toBe(0);
+
+    const kedua = await jalankanDesktop(
+      { JEJAK_DESKTOP_TOKEN: token },
+      { siap: (teks) => teks.includes(DESKTOP_READY_PREFIX) },
+    );
+    const payloadKedua = payloadReady(kedua.stdout);
+    expect(payloadKedua).toBeDefined();
+    expect(payloadKedua!.port).toBe(payloadPertama!.port);
+    expect(payloadKedua!.host).toBe("127.0.0.1");
+    (kedua.proc.stdin as unknown as { end(): void }).end();
+    expect(await kedua.proc.exited).toBe(0);
+  }, 40_000);
+
+  test("port tersimpan yang sedang dipakai jatuh ke port acak lain", async () => {
+    const token = tokenAcak();
+    const penghuni = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => new Response("penghuni"),
+    });
+    try {
+      const portDipakai = penghuni.port;
+      expect(portDipakai).toBeGreaterThanOrEqual(1024);
+      await writeFile(
+        desktopPortPath({ JEJAK_HOME: home }),
+        `${portDipakai}\n`,
+        "utf8",
+      );
+
+      const hasil = await jalankanDesktop(
+        { JEJAK_DESKTOP_TOKEN: token },
+        { siap: (teks) => teks.includes(DESKTOP_READY_PREFIX) },
+      );
+      const payload = payloadReady(hasil.stdout);
+      expect(payload).toBeDefined();
+      expect(payload!.port).toBeGreaterThan(0);
+      expect(payload!.port).not.toBe(portDipakai);
+      // Proses tetap hidup dan melayani di port baru.
+      expect(
+        await Promise.race([hasil.proc.exited, Bun.sleep(300).then(() => "hidup" as const)]),
+      ).toBe("hidup");
+      const masuk = await fetch(
+        `http://127.0.0.1:${payload!.port}${DESKTOP_ENTER_PATH}?t=${token}`,
+        { redirect: "manual" },
+      );
+      expect(masuk.status).toBe(302);
+      // Port lama tetap milik penghuni, bukan dipakai bersama.
+      const milikPenghuni = await fetch(`http://127.0.0.1:${portDipakai}`);
+      expect(await milikPenghuni.text()).toBe("penghuni");
+      expect(
+        (await readFile(desktopPortPath({ JEJAK_HOME: home }), "utf8")).trim(),
+      ).toBe(String(payload!.port));
+      (hasil.proc.stdin as unknown as { end(): void }).end();
+      expect(await hasil.proc.exited).toBe(0);
+    } finally {
+      penghuni.stop(true);
+    }
+  }, 40_000);
 
   test("tanpa JEJAK_DESKTOP_TOKEN keluar dengan kode 1", async () => {
     const hasil = await jalankanDesktop({ JEJAK_DESKTOP_TOKEN: "" }, { ms: 10_000 });

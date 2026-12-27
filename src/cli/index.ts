@@ -11,6 +11,12 @@ import {
   generateDesktopPassword,
   readDesktopToken,
 } from "../server/desktop";
+import {
+  isAddressInUseError,
+  loadDesktopPort,
+  saveDesktopPort,
+  waitForDesktopPort,
+} from "../server/desktop-port";
 import { jejakHome } from "../server/provider-store";
 import { DataVersionError, prepareDataDir } from "../server/data-version";
 import { VERSION } from "../shared/version";
@@ -35,7 +41,8 @@ Autentikasi (opsional):
 
 Mode cangkang aplikasi (bukan pemakaian manual):
   --desktop                         mode sidecar untuk cangkang aplikasi desktop:
-                                    port acak, masuk lewat /__desktop/enter,
+                                    memakai ulang port tersimpan (port acak bila
+                                    tak tersedia), masuk lewat /__desktop/enter,
                                     dan proses berhenti saat induknya berhenti
 
 Variabel lingkungan:
@@ -62,9 +69,15 @@ switch (args.command) {
     }
     const host = args.host ?? envValue("HOST") ?? "127.0.0.1";
     const desktop = args.desktop === true;
-    // Mode desktop memakai port acak dari OS sebagai bawaan.
+    const envDesktopPort = desktop ? envPort("PORT", true) : undefined;
+    // Tanpa --port dan PORT kosong/0: mode desktop memakai port tersimpan agar
+    // origin (dan localStorage pengaturan tampilan) tetap sama antar peluncuran.
+    const desktopAutoPort =
+      desktop &&
+      args.port === undefined &&
+      (envDesktopPort === undefined || envDesktopPort === 0);
     const port = desktop
-      ? (args.port ?? envPort("PORT", true) ?? 0)
+      ? (args.port ?? envDesktopPort ?? 0)
       : (args.port ?? envPort("PORT") ?? 3000);
     const loopback = isLoopbackHost(host);
     const literalHost = isLiteralIpHost(host);
@@ -227,14 +240,31 @@ switch (args.command) {
       if (desktop) console.error(infoCadangan);
       else console.log(infoCadangan);
     }
-    const handle = startServer({
-      host,
-      port,
-      ...(password === undefined ? {} : { password }),
-      ...(allowHosts.length === 0 ? {} : { allowHosts }),
-      ...(tls === undefined ? {} : { tls }),
-      ...(desktopToken === undefined ? {} : { desktopToken }),
-    });
+    const savedPort = desktopAutoPort ? await loadDesktopPort(process.env) : undefined;
+    const launch = (listenPort: number): ReturnType<typeof startServer> =>
+      startServer({
+        host,
+        port: listenPort,
+        ...(password === undefined ? {} : { password }),
+        ...(allowHosts.length === 0 ? {} : { allowHosts }),
+        ...(tls === undefined ? {} : { tls }),
+        ...(desktopToken === undefined ? {} : { desktopToken }),
+      });
+    let handle: ReturnType<typeof startServer>;
+    if (savedPort !== undefined && (await waitForDesktopPort(host, savedPort))) {
+      try {
+        handle = launch(savedPort);
+      } catch (error) {
+        if (!isAddressInUseError(error)) throw error;
+        // Port direbut proses lain tepat setelah diperiksa: jatuh ke port acak.
+        handle = launch(0);
+      }
+    } else {
+      handle = launch(port);
+    }
+    if (desktopAutoPort) {
+      await saveDesktopPort(handle.port, process.env);
+    }
     console.log(`Data: ${jejakHome()}`);
     if (desktop) {
       // Pengumuman siap: satu baris, dibaca mesin oleh cangkang aplikasi.
