@@ -1,4 +1,4 @@
-import { Fragment, type ComponentChildren } from "preact";
+import { Fragment, type ComponentChildren, type VNode } from "preact";
 import { ChatColumnResizer } from "./ChatColumnResizer";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { CANCELLED_MESSAGE, dedupeToolPermission, type TimelineItem } from "../lib/timeline";
@@ -432,6 +432,7 @@ export function Timeline({
 
   // Bacakan jawaban agent (native di cangkang macOS, cadangan speechSynthesis).
   const speech = useSpeechOut();
+  const textCache = useRef(new Map<number, { signature: unknown[]; vnode: VNode }>());
 
   // Mundur percakapan: tombol kecil di pesan pengguna, konfirmasi dua langkah.
   const [confirmSeq, setConfirmSeq] = useState<number | undefined>(undefined);
@@ -676,7 +677,21 @@ export function Timeline({
   };
 
   /** Teks agen, dipakai di luar blok "Bekerja" maupun di dalamnya. */
-  const renderText = (item: TextItem, index: number) => {
+  const renderText = (item: TextItem, index: number): VNode => {
+    const speaking = speech.activeKey === `${sessionId ?? "local"}:text:${index}`;
+    const signature = [sessionId, cwd, speech.supported, speaking, item.depth, item.streaming, item.text];
+    const cached = textCache.current.get(index);
+    // vnode yang sama membuat Preact melewati seluruh isinya: tanpa ini tiap
+    // potongan teks baru menggambar ulang semua pesan lama di sesi panjang.
+    if (cached !== undefined && cached.signature.every((value, i) => value === signature[i])) {
+      return cached.vnode;
+    }
+    const vnode = buildText(item, index);
+    textCache.current.set(index, { signature, vnode });
+    return vnode;
+  };
+
+  const buildText = (item: TextItem, index: number): VNode => {
     const media =
       sessionId !== undefined && item.streaming !== true ? extractMedia(item.text, cwd) : [];
     const speakKey = `${sessionId ?? "local"}:text:${index}`;
