@@ -79,6 +79,8 @@ export interface PaneWindowViewProps {
   /** Pindahkan tab aktif ke jendela bawah. */
   onMoveDown?: () => void;
   /** Perbesar atau pulihkan ukuran jendela ini. */
+  /** Ada jendela lain di panel? Jendela tunggal sudah memenuhi panel. */
+  canMaximize?: boolean;
   onToggleMaximize?: () => void;
   /** Penangan keyboard pada strip tab. */
   onTabKeyDown?: (event: KeyboardEvent, tab: PaneTabKey) => void;
@@ -143,6 +145,7 @@ export function PaneWindowView(props: PaneWindowViewProps) {
     onOptionsClose,
     onMoveUp,
     onMoveDown,
+    canMaximize,
     onToggleMaximize,
     onTabKeyDown,
     closeRef,
@@ -159,6 +162,7 @@ export function PaneWindowView(props: PaneWindowViewProps) {
   const active = pane.active;
   // Layar sempit hanya satu jendela: pindah dan perbesar tidak relevan.
   const controlsHidden = narrow === true;
+  const bisaPerbesar = !controlsHidden && canMaximize === true;
 
   return (
     <section
@@ -295,7 +299,7 @@ export function PaneWindowView(props: PaneWindowViewProps) {
           </button>
         )}
 
-        {!controlsHidden && (
+        {bisaPerbesar && (
           <button
             type="button"
             class="jk-icon-btn jk-pane-max"
@@ -357,18 +361,20 @@ export function PaneWindowView(props: PaneWindowViewProps) {
                   <Icon name="down" />
                   <span>Pindahkan ke jendela bawah</span>
                 </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  class="jk-pane-menu-item"
-                  onClick={() => {
-                    onOptionsClose?.();
-                    onToggleMaximize?.();
-                  }}
-                >
-                  <Icon name={maximized === true ? "collapse" : "expand"} />
-                  <span>{maximized === true ? "Pulihkan ukuran" : "Perbesar jendela"}</span>
-                </button>
+                {bisaPerbesar && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="jk-pane-menu-item"
+                    onClick={() => {
+                      onOptionsClose?.();
+                      onToggleMaximize?.();
+                    }}
+                  >
+                    <Icon name={maximized === true ? "collapse" : "expand"} />
+                    <span>{maximized === true ? "Pulihkan ukuran" : "Perbesar jendela"}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>

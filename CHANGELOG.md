@@ -9,6 +9,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 ### Diperbaiki
 
 - Browser: tombol "Layar penuh" di aplikasi macOS kini benar-benar memenuhi jendela Jejak. Sebelumnya hanya ikonnya yang berubah. Escape atau tombol yang sama mengembalikannya.
+- Panel: tombol "Perbesar jendela" hanya tampil bila ada lebih dari satu jendela; pada jendela tunggal tombol itu tidak berpengaruh.
 
 ## [0.2.0-beta.13] - 2026-12-27
 

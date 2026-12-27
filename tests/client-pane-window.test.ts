@@ -87,6 +87,7 @@ interface RenderOptions {
   optionsOpen?: boolean;
   narrow?: boolean;
   maximized?: boolean;
+  canMaximize?: boolean;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
   onSelectTab?: (tab: PaneTabKey) => void;
@@ -118,6 +119,7 @@ function render(options: RenderOptions = {}): ComponentChild {
     optionsOpen: options.optionsOpen ?? false,
     narrow: options.narrow ?? false,
     maximized: options.maximized ?? false,
+    canMaximize: options.canMaximize ?? false,
     canMoveUp: options.canMoveUp ?? true,
     canMoveDown: options.canMoveDown ?? true,
     onSelectTab: options.onSelectTab ?? NOOP,
@@ -331,7 +333,7 @@ describe("jendela bertumpuk: menu opsi jendela", () => {
   });
 
   test("menu terbuka memuat pindah dan perbesar", () => {
-    const node = render({ optionsOpen: true });
+    const node = render({ canMaximize: true, optionsOpen: true });
     expect(propsOf(byAriaLabel(node, "Opsi jendela")[0])["aria-expanded"]).toBe(true);
     const items = byRole(node, "menuitem");
     expect(items).toHaveLength(3);
@@ -368,7 +370,7 @@ describe("jendela bertumpuk: menu opsi jendela", () => {
   });
 
   test("menu memperbesar memakai kalimat berlawanan saat diperbesar", () => {
-    const node = render({ optionsOpen: true, maximized: true });
+    const node = render({ canMaximize: true, optionsOpen: true, maximized: true });
     const items = byRole(node, "menuitem");
     expect(textOf(items[2] as ComponentChild)).toContain("Pulihkan ukuran");
   });
@@ -384,14 +386,14 @@ describe("jendela bertumpuk: menu opsi jendela", () => {
 
 describe("jendela bertumpuk: tombol perbesar", () => {
   test("tombol perbesar memakai aria-pressed", () => {
-    const node = render({ maximized: false });
+    const node = render({ canMaximize: true, maximized: false });
     const tombol = byAriaLabel(node, "Perbesar jendela");
     expect(tombol).toHaveLength(1);
     expect(propsOf(tombol[0])["aria-pressed"]).toBe(false);
   });
 
   test("jendela diperbesar memakai tombol pulihkan ukuran", () => {
-    const node = render({ maximized: true });
+    const node = render({ canMaximize: true, maximized: true });
     const tombol = byAriaLabel(node, "Pulihkan ukuran");
     expect(tombol).toHaveLength(1);
     expect(propsOf(tombol[0])["aria-pressed"]).toBe(true);
@@ -400,6 +402,7 @@ describe("jendela bertumpuk: tombol perbesar", () => {
   test("tombol memanggil penangan perbesar", () => {
     let dipanggil = 0;
     const node = render({
+      canMaximize: true,
       onToggleMaximize: () => {
         dipanggil += 1;
       },
@@ -408,8 +411,18 @@ describe("jendela bertumpuk: tombol perbesar", () => {
     expect(dipanggil).toBe(1);
   });
 
+  test("jendela tunggal tak punya tombol perbesar karena sudah memenuhi panel", () => {
+    for (const maximized of [false, true]) {
+      const node = render({ canMaximize: false, maximized, optionsOpen: true });
+      expect(byAriaLabel(node, "Perbesar jendela")).toHaveLength(0);
+      expect(byAriaLabel(node, "Pulihkan ukuran")).toHaveLength(0);
+      expect(textOf(node)).not.toContain("Perbesar jendela");
+      expect(textOf(node)).not.toContain("Pulihkan ukuran");
+    }
+  });
+
   test("tombol perbesar disembunyikan di layar sempit", () => {
-    const node = render({ narrow: true });
+    const node = render({ canMaximize: true, narrow: true });
     expect(byAriaLabel(node, "Perbesar jendela")).toHaveLength(0);
     expect(byAriaLabel(node, "Pulihkan ukuran")).toHaveLength(0);
   });

@@ -991,6 +991,7 @@ export function Panel({
                 onRefresh={() => setRefreshToken((value) => value + 1)}
                 onMoveUp={() => pindahkanTab(pane.active, "atas")}
                 onMoveDown={() => pindahkanTab(pane.active, "bawah")}
+                canMaximize={layout.panes.length > 1}
                 onToggleMaximize={() => perbesar(pane.id)}
                 closeRef={
                   (diperbesar !== undefined ? !tersembunyi : index === 0) ? closeRef : undefined
