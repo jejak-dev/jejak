@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { h, render } from "preact";
 import { AndroidTab, type AndroidStreamDeps } from "../src/client/components/AndroidTab";
 import { ReplyBar } from "../src/client/components/ReplyBar";
+import { dropAttachments } from "../src/client/components/useAttachments";
 import type { SessionInfo } from "../src/server/sessions/session-manager";
 import { ApiError, type ApiClient } from "../src/client/lib/api";
 import type { AndroidStatus } from "../src/client/lib/android-input";
@@ -348,6 +349,8 @@ describe("lampiran dari panel", () => {
       render(null, root as unknown as HTMLElement);
     }
     expect(uploads).toEqual(["android-1.png"]);
+    // Lampiran per sesi hidup di tingkat modul; jangan bocor ke berkas tes lain.
+    dropAttachments("s1");
     [globals["ResizeObserver"], globals["FileReader"]] = lama;
   });
 });
