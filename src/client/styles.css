@@ -5064,7 +5064,8 @@ h2.jk-md-heading {
   }
 }
 
-.jk-app[data-mobile] .jk-file-tree {
+/* Saat penampil terbuka pohon disembunyikan; mode pohon penuh tetap tampil. */
+.jk-app[data-mobile] .jk-file-split .jk-file-tree {
   display: none;
 }
 

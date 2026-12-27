@@ -15,6 +15,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 ### Diperbaiki
 
 - Warna terang di terminal (kuning, sian, putih) kini terbaca pada tema terang.
+- Layar HP: tab Berkas menampilkan daftar berkas lagi.
 
 ## [0.2.0-beta.9] - 2026-12-26
 
