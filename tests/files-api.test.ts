@@ -304,3 +304,25 @@ describe("guard pada API berkas", () => {
     expect(await res.json()).toEqual({ error: "origin tidak diizinkan" });
   });
 });
+
+describe("penanda berkas rahasia", () => {
+  test("secret: true untuk .env, tidak ada untuk berkas biasa", async () => {
+    await writeFile(join(dir, ".env"), "A=1\n", "utf8");
+    await writeFile(join(dir, "biasa.txt"), "halo\n", "utf8");
+    const server = makeApp();
+    const id = await createSession(server);
+    const rahasia = await (await req(server, "GET", fileUrl(id, ".env"))).json();
+    const biasa = await (await req(server, "GET", fileUrl(id, "biasa.txt"))).json();
+    expect(rahasia).toMatchObject({ path: ".env", secret: true });
+    expect(biasa).not.toHaveProperty("secret");
+  });
+
+  test.skipIf(process.platform === "win32")("symlink bernama biasa ke .env ikut ditandai", async () => {
+    await writeFile(join(dir, ".env"), "A=1\n", "utf8");
+    await symlink(".env", join(dir, "setelan.txt"));
+    const server = makeApp();
+    const id = await createSession(server);
+    const tautan = await (await req(server, "GET", fileUrl(id, "setelan.txt"))).json();
+    expect(tautan).toMatchObject({ path: "setelan.txt", secret: true });
+  });
+});

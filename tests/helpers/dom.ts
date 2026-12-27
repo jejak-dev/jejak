@@ -277,6 +277,8 @@ export function installDom(): () => void {
   const globals = globalThis as Record<string, unknown>;
   const previousDocument = globals["document"];
   const previousWindow = globals["window"];
+  const jendela = fakeWindow as unknown as { matchMedia?: unknown };
+  const previousMatchMedia = jendela.matchMedia;
   globals["document"] = fakeDocument;
   globals["window"] = fakeWindow;
   return () => {
@@ -284,6 +286,9 @@ export function installDom(): () => void {
     // ulang di berkas tes lain, saat DOM tiruan sudah tidak ada.
     for (const root of mounted) render(null, root as unknown as HTMLElement);
     mounted.clear();
+    // fakeWindow dipakai bersama: layar sempit tiruan tak boleh terbawa ke berkas lain.
+    if (previousMatchMedia === undefined) delete jendela.matchMedia;
+    else jendela.matchMedia = previousMatchMedia;
     globals["document"] = previousDocument;
     globals["window"] = previousWindow;
   };

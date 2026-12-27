@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { isSecretFilePath } from "../security/secret-paths";
 import { FileError, resolveInside } from "./path";
 
 export interface FileContent {
@@ -11,6 +12,8 @@ export interface FileContent {
   content?: string;
   /** sha256 hex dari seluruh byte; hanya diisi bila teks utuh (tidak terpotong/biner). */
   version?: string;
+  /** Jalur dikenali sebagai berkas rahasia; klien tidak menyimpan isinya. */
+  secret?: true;
 }
 
 export const MAX_FILE_BYTES = 256 * 1024;
@@ -51,6 +54,11 @@ export function trimIncompleteUtf8(bytes: Uint8Array): Uint8Array {
 
 export async function readTextFile(cwd: string, rel: unknown): Promise<FileContent> {
   const resolved = await resolveInside(cwd, rel);
+  // Target ikut diperiksa supaya symlink bernama biasa ke `.env` tetap ditandai.
+  const secret =
+    isSecretFilePath(resolved.path) || isSecretFilePath(resolved.target)
+      ? { secret: true as const }
+      : {};
 
   let handle;
   try {
@@ -97,6 +105,7 @@ export async function readTextFile(cwd: string, rel: unknown): Promise<FileConte
       truncated,
       content,
       ...(truncated ? {} : { version: createHash("sha256").update(bytes).digest("hex") }),
+      ...secret,
     };
   } finally {
     await handle.close();

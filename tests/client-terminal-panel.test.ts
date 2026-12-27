@@ -2,6 +2,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { h, render } from "preact";
 import { Panel } from "../src/client/components/Panel";
 import type { ApiClient, TerminalOwner } from "../src/client/lib/api";
+import {
+  readFileEdit,
+  resetFileEditsForTest,
+  unsavedKeys,
+  writeFileEdit,
+} from "../src/client/lib/file-edits";
 import type { PaneLayout } from "../src/client/lib/pane-layout";
 import type { PanelTab } from "../src/client/lib/panel-prefs";
 import { asElement, FakeNode, findAll, fire, installDom } from "./helpers/dom";
@@ -12,6 +18,10 @@ let sebelumnya: PropertyDescriptor | undefined;
 
 beforeAll(() => {
   bersihkan = installDom();
+  // ConfirmDialog memeriksa `instanceof HTMLElement`.
+  (globalThis as Record<string, unknown>)["HTMLElement"] ??= class {};
+  // Modal mengunci gulir `body`.
+  (document as unknown as { body?: unknown }).body ??= new FakeNode("body");
   sebelumnya = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
@@ -31,6 +41,7 @@ afterAll(() => {
 
 beforeEach(() => {
   penyimpanan = new Map();
+  resetFileEditsForTest();
 });
 
 let lepas: (() => void) | undefined;
@@ -282,5 +293,86 @@ describe("Panel: tab Berkas ganda", () => {
     await tunggu(() => tersembunyi(view.badan("files-2")));
     expect(isi("files-2")).toBe("dua");
     expect(isi("files")).not.toBe("dua");
+  });
+});
+
+describe("Panel: suntingan belum disimpan", () => {
+  const sunting = (key: "files" | "files-2", path: string): void =>
+    writeFileEdit("s1", key, {
+      path,
+      edit: {
+        file: { path, size: 4, binary: false, truncated: false, content: "asli", version: "v1" },
+        draft: "draf",
+      },
+    });
+  const duaJendela: PaneLayout = {
+    panes: [
+      { id: "p1", tabs: ["git"], active: "git" },
+      { id: "p2", tabs: ["terminal", "files", "files-2"], active: "terminal" },
+    ],
+    sizes: [0.5, 0.5],
+  };
+  const teks = (view: ReturnType<typeof pasang>): string =>
+    view.semua((node) => node.getAttribute("role") === "alertdialog")[0]?.textContent ?? "";
+  const tombolTeks = (view: ReturnType<typeof pasang>, isi: string): FakeNode | undefined =>
+    view.semua((node) => node.localName === "button" && node.textContent.trim() === isi)[0];
+
+  test("tab bersuntingan diberi titik; menutupnya bertanya, Batal tak mengubah apa pun", async () => {
+    simpan(duaJendela);
+    sunting("files", "a.ts");
+    const view = pasang();
+    await tunggu(() => view.tabs().length === 4);
+    const titik = (): FakeNode[] =>
+      view.semua((node) => node.className === "jk-pane-unsaved");
+    expect(titik()).toHaveLength(1);
+    expect(titik()[0]!.textContent).toBe("belum disimpan");
+    expect(titik()[0]!.getAttribute("title")).toBe("belum disimpan");
+
+    await view.klik(() => view.tombol("Tutup tab Berkas"));
+    await tunggu(() => teks(view) !== "");
+    expect(teks(view)).toContain("Buang perubahan yang belum disimpan?");
+    expect(teks(view)).toContain("a.ts");
+    await view.klik(() => tombolTeks(view, "Batal"));
+    await tunggu(() => teks(view) === "");
+    expect(view.tabs()).toHaveLength(4);
+    expect(unsavedKeys("s1")).toEqual(["files"]);
+
+    await view.klik(() => view.tombol("Tutup tab Berkas"));
+    await view.klik(() => tombolTeks(view, "Buang dan tutup"));
+    await tunggu(() => view.tabs().length === 3);
+    expect(readFileEdit("s1", "files")).toBeUndefined();
+  });
+
+  test("menutup jendela mendaftar berkas; Batal tidak mematikan terminal", async () => {
+    simpan(duaJendela);
+    sunting("files", "a.ts");
+    sunting("files-2", "b.ts");
+    const view = pasang();
+    await tunggu(() => view.tabs().length === 4);
+    const tutupJendela = (): FakeNode =>
+      view.semua((node) => node.getAttribute("aria-label") === "Tutup jendela")[1]!;
+    fire(tutupJendela(), "click");
+    await tunggu(() => teks(view) !== "");
+    expect(teks(view)).toContain("a.ts");
+    expect(teks(view)).toContain("b.ts");
+    await view.klik(() => tombolTeks(view, "Batal"));
+    await tunggu(() => teks(view) === "");
+    expect(view.closed).toEqual([]);
+
+    fire(tutupJendela(), "click");
+    await view.klik(() => tombolTeks(view, "Buang dan tutup"));
+    await tunggu(() => view.closed.length === 1);
+    expect(view.tabs()).toEqual(["git"]);
+    expect(unsavedKeys("s1")).toEqual([]);
+  });
+
+  test("tab yang hilang dari tata letak muncul lagi tanpa menjadi aktif", async () => {
+    simpan({ panes: [{ id: "p1", tabs: ["git"], active: "git" }], sizes: [1] });
+    sunting("files-2", "b.ts");
+    const view = pasang();
+    await tunggu(() => view.tabs().length === 2);
+    expect(view.tabs()).toEqual(["git", "files-2"]);
+    expect(view.badan("files-2")).toBeUndefined();
+    expect(tersembunyi(view.badan("git"))).toBe(false);
   });
 });

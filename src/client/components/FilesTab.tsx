@@ -22,6 +22,15 @@ import {
 } from "../lib/editor";
 import { formatCount } from "../lib/format";
 import { mediaKind, mediaUrl } from "../lib/media";
+import {
+  flushFileEdits,
+  readFileEdit,
+  removeFileEdit,
+  settleSavedFile,
+  subscribeSaved,
+  writeFileEdit,
+} from "../lib/file-edits";
+import type { PaneTabKey } from "../lib/panel-prefs";
 import { prepareMarkdownPreview } from "../lib/md-preview";
 import { CodeEditor } from "./CodeEditor";
 import { CodeView } from "./CodeView";
@@ -48,6 +57,10 @@ export interface FilesTabProps {
   refreshToken: number;
   /** Nama repo workspace; undefined berarti repo utama (cwd sesi). */
   repo?: string;
+  /** Kunci tab; berkas terbuka dan draf disimpan per (sesi, tab). */
+  tabKey?: PaneTabKey;
+  /** Pengguna sudah memilih repo sendiri (bukan bawaan panel). */
+  repoDipilih?: boolean;
   /** Sesi sedang berjalan: penyuntingan dinonaktifkan sampai selesai. */
   sessionRunning?: boolean;
   /** Tambah referensi berkas ke kolom pesan (jalur relatif repo + repo). */
@@ -90,12 +103,16 @@ export function FilesTab({
   open,
   refreshToken,
   repo,
+  tabKey = "files",
+  repoDipilih = false,
   sessionRunning = false,
   onAddContext,
 }: FilesTabProps) {
   const addContext = onAddContext === undefined ? undefined : (path: string): void => onAddContext(path, repo);
   const context = useContextMenu();
-  const [file, setFile] = useState<FileContent | undefined>(undefined);
+  // Simpanan dibaca sekali saat dipasang; suntingan langsung tampil lagi.
+  const [saved] = useState(() => readFileEdit(sessionId, tabKey));
+  const [file, setFile] = useState<FileContent | undefined>(saved?.edit?.file);
   const [error, setError] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
 
@@ -109,8 +126,8 @@ export function FilesTab({
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | undefined>(undefined);
 
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState(saved?.edit !== undefined);
+  const [draft, setDraft] = useState(saved?.edit?.draft ?? "");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | undefined>(undefined);
   const [conflict, setConflict] = useState(false);
@@ -128,13 +145,16 @@ export function FilesTab({
   const [treeFilter, setTreeFilter] = useState("");
 
   const requestRef = useRef(0);
-  const lastPathRef = useRef<string | undefined>(undefined);
+  const lastPathRef = useRef<string | undefined>(saved?.path);
   const searchRef = useRef(0);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const tokenRef = useRef(0);
   const loadedRef = useRef(false);
   const repoRef = useRef(repo);
-  const openedRepoRef = useRef(repo);
+  // Repo asal berkas yang terbuka; bisa berbeda dari prop setelah dipulihkan.
+  const openedRepoRef = useRef(saved === undefined ? repo : saved.repo);
+  // Berkas yang tampil berasal dari simpanan: repo bawaan tidak boleh menimpanya.
+  const pulihRef = useRef(saved !== undefined);
   const pendingActionRef = useRef<(() => void) | undefined>(undefined);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const backRef = useRef<HTMLButtonElement | null>(null);
@@ -144,18 +164,46 @@ export function FilesTab({
   const dirty = file !== undefined && editing && isDirty(original, draft);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
+  const fileRef = useRef(file);
+  fileRef.current = file;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
 
-  const run = async (path: string, line?: number): Promise<void> => {
+  /** Catat berkas terbuka, beserta draf bila ada, ke simpanan tab ini. */
+  const remember = (target: FileContent, text?: string): void => {
+    writeFileEdit(sessionId, tabKey, {
+      path: target.path,
+      repo: openedRepoRef.current,
+      ...(text === undefined ? {} : { edit: { file: target, draft: text } }),
+    });
+  };
+
+  const changeDraft = (text: string): void => {
+    draftRef.current = text;
+    setDraft(text);
+    if (file !== undefined) remember(file, text);
+  };
+
+  // `from` berupa objek karena repo undefined berarti repo utama, bukan "pakai prop".
+  const run = async (
+    path: string,
+    line?: number,
+    from: { repo?: string } = { repo },
+  ): Promise<void> => {
     requestRef.current += 1;
     lastPathRef.current = path;
     const ticket = requestRef.current;
     setLoading(true);
     setError(undefined);
     try {
-      openedRepoRef.current = repo;
-      const payload = await api.getFile(sessionId, path, repo);
-      if (ticket !== requestRef.current) return;
+      const payload = await api.getFile(sessionId, path, from.repo);
+      // Ketikan yang dimulai selagi memuat tidak boleh tertimpa.
+      if (ticket !== requestRef.current || dirtyRef.current) return;
+      openedRepoRef.current = from.repo;
       setFile(payload);
+      remember(payload);
       setHighlightLine(line);
     } catch (caught) {
       if (ticket !== requestRef.current) return;
@@ -165,7 +213,9 @@ export function FilesTab({
     }
   };
 
-  const resetEditor = (): void => {    setEditing(false);
+  const resetEditor = (): void => {
+    dirtyRef.current = false;
+    setEditing(false);
     setDraft("");
     setSaveError(undefined);
     setConflict(false);
@@ -207,6 +257,7 @@ export function FilesTab({
     setConfirmDiscard(false);
     const action = pendingActionRef.current;
     pendingActionRef.current = undefined;
+    if (file !== undefined) remember(file);
     resetEditor();
     clearSavedNote();
     action?.();
@@ -233,11 +284,19 @@ export function FilesTab({
     repoRef.current = repo;
     if (!forced && !repoChanged && loadedRef.current) return;
     if (repoChanged) clearSearch();
+    // Repo yang berubah sendiri (daftar repo baru dimuat) tidak boleh membuang
+    // berkas yang dipulihkan; hanya pilihan pengguna yang boleh.
+    const tetap = repoChanged && pulihRef.current && !repoDipilih;
+    if (tetap || (repoChanged && file !== undefined && repo === openedRepoRef.current)) {
+      tokenRef.current = refreshToken;
+      return;
+    }
     // Draf yang sedang dikerjakan tidak boleh tertimpa muat ulang otomatis.
     if (dirtyRef.current) {
       tokenRef.current = refreshToken;
       if (repoChanged) {
         pendingActionRef.current = () => {
+          removeFileEdit(sessionId, tabKey);
           setFile(undefined);
         };
         setConfirmDiscard(true);
@@ -247,10 +306,14 @@ export function FilesTab({
     loadedRef.current = true;
     tokenRef.current = refreshToken;
     if (repoChanged) {
-      setFile(undefined);
+      // Tanpa berkas terbuka, simpanan yang belum dipulihkan dibiarkan.
+      if (file !== undefined) {
+        removeFileEdit(sessionId, tabKey);
+        setFile(undefined);
+      }
       return;
     }
-    if (file !== undefined) void run(file.path);
+    if (file !== undefined) void run(file.path, undefined, { repo: openedRepoRef.current });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, sessionId, refreshToken, repo]);
 
@@ -313,28 +376,68 @@ export function FilesTab({
     if (node instanceof HTMLElement) node.scrollIntoView({ block: "center" });
   }, [file, highlightLine]);
 
-  // Peringatan peramban saat ada suntingan yang belum disimpan.
+  // Buka lagi berkas yang tadi terbuka tanpa suntingan.
   useEffect(() => {
-    if (!dirty) return;
-    const handler = (event: BeforeUnloadEvent): void => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [dirty]);
+    if (saved === undefined || saved.edit !== undefined) return;
+    requestRef.current += 1;
+    const ticket = requestRef.current;
+    void api.getFile(sessionId, saved.path, saved.repo).then(
+      (payload) => {
+        if (ticket === requestRef.current) setFile(payload);
+      },
+      () => {
+        // Terhapus atau tak terbaca: kembali ke daftar tanpa galat.
+        if (ticket === requestRef.current) removeFileEdit(sessionId, tabKey);
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const openFile = (path: string, line?: number): void => {
+  // Simpan yang selesai, termasuk yang dikirim instans sebelum tab dipindah.
+  useEffect(
+    () =>
+      subscribeSaved(sessionId, tabKey, (result) => {
+        const current = fileRef.current;
+        if (current?.path !== result.path || openedRepoRef.current !== result.repo) return;
+        setFile({
+          ...current,
+          content: result.sent,
+          size: result.size,
+          version: result.version,
+        });
+        // Ketikan sesudah simpan dikirim tetap disunting di atas versi baru.
+        if (editingRef.current && draftRef.current !== result.sent) return;
+        resetEditor();
+        showSavedNote();
+      }),
+    [sessionId, tabKey],
+  );
+
+  // Lepas tab: bilas simpanan supaya muat ulang berikutnya tidak kehilangan, dan
+  // abaikan berkas yang masih dimuat supaya tidak menulis ke simpanan tab tertutup.
+  useEffect(
+    () => () => {
+      requestRef.current += 1;
+      flushFileEdits();
+    },
+    [],
+  );
+
+  const openFile = (path: string, line?: number, from?: { repo?: string }): void => {
     leave(() => {
       resetEditor();
       setCodeMode(false);
-      void run(path, line);
+      pulihRef.current = false;
+      void run(path, line, from);
     });
   };
 
   const goBack = (): void => {
     leave(() => {
       resetEditor();
+      requestRef.current += 1;
+      pulihRef.current = false;
+      removeFileEdit(sessionId, tabKey);
       setFile(undefined);
       setError(undefined);
     });
@@ -404,7 +507,7 @@ export function FilesTab({
       else resolved.push(segment);
     }
     if (resolved.length === 0) return false;
-    openFile(resolved.join("/"));
+    openFile(resolved.join("/"), undefined, { repo: openedRepoRef.current });
     return true;
   };
 
@@ -437,21 +540,21 @@ export function FilesTab({
     setSaveError(undefined);
     setConflict(false);
     setConfirmReload(false);
+    const target = { path: file.path, repo: openedRepoRef.current };
+    const sent = draft;
     try {
       const result = await api.saveFile(sessionId, {
-        path: file.path,
-        content: draft,
+        path: target.path,
+        content: sent,
         baseVersion: file.version,
-        repo: openedRepoRef.current,
+        repo: target.repo,
       });
-      setFile({
-        ...file,
-        content: draft,
-        size: result.size,
+      settleSavedFile(sessionId, tabKey, {
+        ...target,
+        sent,
         version: result.version,
+        size: result.size,
       });
-      resetEditor();
-      showSavedNote();
     } catch (caught) {
       const described = describeSaveError(caught);
       setSaveError(described.message);
@@ -466,10 +569,14 @@ export function FilesTab({
     if (file === undefined) return;
     setConfirmReload(false);
     setSaveError(undefined);
+    requestRef.current += 1;
+    const ticket = requestRef.current;
     try {
       const payload = await api.getFile(sessionId, file.path, openedRepoRef.current);
+      if (ticket !== requestRef.current) return;
       setFile(payload);
       setDraft(payload.content ?? "");
+      remember(payload);
       setConflict(false);
       setHighlightLine(undefined);
     } catch (caught) {
@@ -532,7 +639,7 @@ export function FilesTab({
     showPreview && onAddContext !== undefined,
   );
   const retry = (): void => {
-    if (file !== undefined) void run(file.path);
+    if (file !== undefined) void run(file.path, undefined, { repo: openedRepoRef.current });
     else if (lastPathRef.current !== undefined) void run(lastPathRef.current);
   };
 
@@ -601,7 +708,12 @@ export function FilesTab({
                   <Icon name={codeMode ? "eye" : "code"} />
                 </button>
               )}
-              {addContext !== undefined && <AddContextButton path={file.path} onAdd={addContext} />}
+              {onAddContext !== undefined && (
+                <AddContextButton
+                  path={file.path}
+                  onAdd={(path) => onAddContext(path, openedRepoRef.current)}
+                />
+              )}
               <button
                 type="button"
                 class="jk-icon-btn jk-panel-tool-btn"
@@ -686,11 +798,11 @@ export function FilesTab({
             {file.binary ? (
               mediaKind(file.path) === "image" ? (
                 <div class="jk-file-media">
-                  <img src={mediaUrl(sessionId, file.path, repo)} alt={file.path} />
+                  <img src={mediaUrl(sessionId, file.path, openedRepoRef.current)} alt={file.path} />
                 </div>
               ) : mediaKind(file.path) === "video" ? (
                 <div class="jk-file-media">
-                  <video src={mediaUrl(sessionId, file.path, repo)} controls playsInline />
+                  <video src={mediaUrl(sessionId, file.path, openedRepoRef.current)} controls playsInline />
                 </div>
               ) : (
                 <p class="jk-panel-note">Berkas biner tidak ditampilkan.</p>
@@ -699,7 +811,7 @@ export function FilesTab({
               <CodeEditor
                 path={file.path}
                 value={draft}
-                onInput={setDraft}
+                onInput={changeDraft}
                 onKeyDown={onEditorKeyDown}
                 ariaLabel={`Sunting ${file.path}`}
               />
@@ -709,7 +821,7 @@ export function FilesTab({
                 {previewPin !== undefined && onAddContext !== undefined && (
                   <SelectionPinButton
                     pin={previewPin}
-                    onPin={(lines) => onAddContext(file.path, repo, lines)}
+                    onPin={(lines) => onAddContext(file.path, openedRepoRef.current, lines)}
                     onDone={clearPreviewPin}
                   />
                 )}
@@ -727,7 +839,7 @@ export function FilesTab({
                   onPinLines={
                     onAddContext === undefined
                       ? undefined
-                      : (lines) => onAddContext(file.path, repo, lines)
+                      : (lines) => onAddContext(file.path, openedRepoRef.current, lines)
                   }
                 />
                 {file.truncated && <p class="jk-panel-note">Hanya 256 KB pertama yang ditampilkan.</p>}
@@ -758,7 +870,7 @@ export function FilesTab({
               filter={treeFilter}
               onFilterChange={setTreeFilter}
               onToggle={toggleTreeDir}
-              onOpen={openFile}
+              onOpen={(path) => openFile(path)}
               onAddContext={addContext}
             />
           )}
@@ -917,7 +1029,7 @@ export function FilesTab({
                 filter={treeFilterFull}
                 onFilterChange={() => {}}
                 onToggle={toggleTreeDir}
-                onOpen={openFile}
+                onOpen={(path) => openFile(path)}
                 onAddContext={addContext}
                 showFilter={false}
               />

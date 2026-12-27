@@ -4,6 +4,7 @@ import { CodeView } from "../src/client/components/CodeView";
 import { FileTree } from "../src/client/components/FileTree";
 import { FilesTab } from "../src/client/components/FilesTab";
 import type { ApiClient, DirEntry, FileContent } from "../src/client/lib/api";
+import { resetFileEditsForTest } from "../src/client/lib/file-edits";
 import {
   loadTreeHidden,
   parseTreeHidden,
@@ -160,6 +161,7 @@ function fakeApi(file: FileContent): ApiClient {
 }
 
 async function renderTab(file: FileContent) {
+  resetFileEditsForTest();
   const root = mount(
     h(FilesTab, {
       api: fakeApi(file),

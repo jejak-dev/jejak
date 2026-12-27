@@ -26,6 +26,8 @@ export interface PaneWindowViewProps {
   availableTools: readonly PanelRailTab[];
   /** Lencana jumlah per tab; undefined atau 0 disembunyikan. */
   countFor?: (id: PaneTabKey) => number | undefined;
+  /** Tab yang punya suntingan belum disimpan; diberi titik penanda. */
+  unsaved?: ReadonlySet<PaneTabKey>;
   /** Tampilkan pemilih repo (hanya jendela bertab kode). */
   showRepo?: boolean;
   /** Repo efektif yang sedang dipakai. */
@@ -115,6 +117,7 @@ export function PaneWindowView(props: PaneWindowViewProps) {
     paneCount,
     availableTools,
     countFor,
+    unsaved,
     showRepo,
     repoLabel,
     repoOptions,
@@ -169,6 +172,7 @@ export function PaneWindowView(props: PaneWindowViewProps) {
           {pane.tabs.map((tab) => {
             const label = panelTabLabel(tab);
             const count = countFor?.(tab);
+            const belum = unsaved?.has(tab) === true;
             return (
               <span class="jk-pane-tab-wrap" role="presentation" key={tab}>
                 <button
@@ -179,7 +183,7 @@ export function PaneWindowView(props: PaneWindowViewProps) {
                   aria-selected={tab === active}
                   aria-controls={`jk-panel-panel-${tab}`}
                   tabIndex={tab === active ? 0 : -1}
-                  title={label}
+                  title={belum ? `${label} (belum disimpan)` : label}
                   ref={
                     tabRefs
                       ? (element: HTMLButtonElement | null) => {
@@ -192,6 +196,11 @@ export function PaneWindowView(props: PaneWindowViewProps) {
                 >
                   <Icon name={panelTabIcon(tab)} />
                   <span class="jk-pane-tab-label">{label}</span>
+                  {belum && (
+                    <span class="jk-pane-unsaved" title="belum disimpan">
+                      <span class="jk-visually-hidden">belum disimpan</span>
+                    </span>
+                  )}
                   {count !== undefined && count > 0 && (
                     <span class="jk-pane-count">{formatCount(count)}</span>
                   )}

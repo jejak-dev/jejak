@@ -30,6 +30,7 @@ import { SelectionToolbar, type SelectionAction } from "./components/SelectionTo
 import { ReplyBar } from "./components/ReplyBar";
 import { dropAttachments } from "./components/useAttachments";
 import { dropSessionDrafts } from "./lib/drafts";
+import { dropSessionFileEdits } from "./lib/file-edits";
 import { useAttention } from "./lib/use-attention";
 import { GoalBar } from "./components/GoalBar";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -1066,6 +1067,7 @@ export function App() {
       await api.archiveSession(id, archived);
       if (archived) {
         dropSessionDrafts(id);
+        dropSessionFileEdits(id);
         dropAttachments(id);
       }
       await refresh();
@@ -1078,6 +1080,7 @@ export function App() {
     async (id: string): Promise<void> => {
       await api.deleteSession(id);
       dropSessionDrafts(id);
+      dropSessionFileEdits(id);
       dropAttachments(id);
       await refresh();
       if (id === selectedId) navigate();

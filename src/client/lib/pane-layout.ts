@@ -499,3 +499,18 @@ export function freeSlot(
   }
   return undefined;
 }
+
+/**
+ * Munculkan lagi tab yang hilang dari tata letak (mis. ditutup dari sesi lain
+ * padahal sesi ini masih punya suntingan di sana). Tab aktif tidak berubah,
+ * kecuali tata letaknya kosong.
+ */
+export function restoreTabs(layout: PaneLayout, keys: readonly PaneTabKey[]): PaneLayout {
+  const open = new Set(openTools(layout));
+  const missing = keys.filter((key) => !open.has(key));
+  if (missing.length === 0) return layout;
+  const [first, ...rest] = missing;
+  const next = layout.panes.length === 0 ? defaultLayout(first) : cloneLayout(layout);
+  next.panes[next.panes.length - 1]!.tabs.push(...(layout.panes.length === 0 ? rest : missing));
+  return next;
+}

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  restoreTabs,
   MAX_PANES,
   MIN_SIZE,
   canMoveTab,
@@ -1004,5 +1005,22 @@ describe("kunci tab ganda", () => {
     expect(freeSlot(layout, "terminal", [2, 4])).toBe(5);
     expect(freeSlot(layout, "files")).toBe(1);
     expect(freeSlot(layout, "terminal", Array.from({ length: 20 }, (_, i) => i + 1))).toBeUndefined();
+  });
+});
+
+describe("restoreTabs", () => {
+  test("menambah tab hilang tanpa mengubah yang aktif", () => {
+    const hasil = restoreTabs(defaultLayout("git"), ["files-2", "files"]);
+    expect(hasil.panes[0]).toMatchObject({ tabs: ["git", "files-2", "files"], active: "git" });
+  });
+
+  test("tata letak kosong: tab pertama jadi aktif", () => {
+    const hasil = restoreTabs(defaultLayout(), ["files-2", "files"]);
+    expect(hasil.panes[0]).toMatchObject({ tabs: ["files-2", "files"], active: "files-2" });
+  });
+
+  test("tab yang sudah ada tidak digandakan", () => {
+    const awal = defaultLayout("files");
+    expect(restoreTabs(awal, ["files"])).toBe(awal);
   });
 });

@@ -11,6 +11,7 @@ import {
   flattenForNarrow,
   focusTarget,
   freeSlot,
+  restoreTabs,
   moveTab,
   openTool,
   openTools,
@@ -25,6 +26,12 @@ import {
   type PaneLayout,
 } from "../lib/pane-layout";
 import { useNarrowViewport } from "../lib/pane-narrow";
+import {
+  readFileEdit,
+  removeFileEdit,
+  subscribeUnsaved,
+  unsavedKeys,
+} from "../lib/file-edits";
 import { readPaneLayout, writePaneLayout } from "../lib/pane-prefs";
 import {
   isMultiTool,
@@ -63,6 +70,7 @@ import { ChangesTab } from "./ChangesTab";
 import { AndroidTab } from "./AndroidTab";
 import { BrowserTab } from "./BrowserTab";
 import { CheckpointsTab } from "./CheckpointsTab";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { ContextTab } from "./ContextTab";
 import { DesignTab } from "./DesignTab";
 import { FilesTab } from "./FilesTab";
@@ -169,6 +177,8 @@ interface PanelTabBodyProps {
   ) => Promise<void>;
   checkpointNote?: string;
   commitDraft: string;
+  /** Pengguna sudah memilih repo sendiri. */
+  repoDipilih: boolean;
   /** Penutupan shell tab Terminal yang masih berjalan. */
   terminalClosing?: Promise<unknown>;
   onDraftChange: (value: string) => void;
@@ -226,6 +236,7 @@ function PanelTabBody(props: PanelTabBodyProps) {
     checkpointNote,
     commitDraft,
     terminalClosing,
+    repoDipilih,
     onDraftChange,
     onOpenChanges,
     runInNewTerminal,
@@ -406,6 +417,8 @@ function PanelTabBody(props: PanelTabBodyProps) {
       open={open}
       refreshToken={refreshToken}
       repo={repo}
+      tabKey={key}
+      repoDipilih={repoDipilih}
       sessionRunning={status === "berjalan"}
       onAddContext={onAddContext}
     />
@@ -439,7 +452,16 @@ export function Panel({
   onReport,
   onJumpToSeq,
 }: PanelProps) {
-  const [layout, setLayout] = useState<PaneLayout>(() => readPaneLayout());
+  // Tab bersuntingan yang ditutup dari sesi lain dimunculkan lagi.
+  const [layout, setLayout] = useState<PaneLayout>(() =>
+    restoreTabs(readPaneLayout(), unsavedKeys(sessionId)),
+  );
+  // Gambar ulang saat suntingan muncul atau hilang.
+  const [, setUnsavedTick] = useState(0);
+  // Penutupan yang menunggu konfirmasi karena membuang suntingan.
+  const [pendingClose, setPendingClose] = useState<
+    { tabs: PaneTabKey[]; paneId?: string } | undefined
+  >(undefined);
   // Jendela yang terakhir difokuskan; menentukan tab aktif pada rel ikon.
   const [focusPaneId, setFocusPaneId] = useState<string | undefined>(undefined);
   // Layar sempit: satu jendela dengan seluruh tab digabung.
@@ -480,6 +502,14 @@ export function Panel({
   const railRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   // Tombol tab per jendela; dipakai untuk memfokuskan tab yang berpindah.
   const tabRefs = useRef<Record<string, Record<string, HTMLButtonElement | null>>>({});
+
+  useEffect(() => {
+    const segarkan = (): void => setUnsavedTick((value) => value + 1);
+    const lepas = subscribeUnsaved(segarkan);
+    segarkan();
+    return lepas;
+  }, []);
+  const unsaved = new Set(unsavedKeys(sessionId));
 
   const {
     repos,
@@ -681,8 +711,9 @@ export function Panel({
   };
 
   /** Tutup sebuah tab; jendela yang jadi kosong ikut hilang. */
-  const tutupTab = (tab: PaneTabKey): void => {
+  const lakukanTutupTab = (tab: PaneTabKey): void => {
     matikanShell([tab]);
+    removeFileEdit(sessionId, tab);
     const pemilik = paneOfTool(layout, tab);
     const next = closeTab(layout, tab);
     setLayout(next);
@@ -697,10 +728,14 @@ export function Panel({
   };
 
   /** Tutup sebuah jendela beserta seluruh tabnya. */
-  const tutupJendela = (paneId: string): void => {
+  const lakukanTutupJendela = (paneId: string): void => {
     const index = layout.panes.findIndex((entry) => entry.id === paneId);
     const next = closePane(layout, paneId);
-    if (next !== layout) matikanShell(layout.panes[index]?.tabs ?? []);
+    if (next !== layout) {
+      const tabs = layout.panes[index]?.tabs ?? [];
+      matikanShell(tabs);
+      for (const tab of tabs) removeFileEdit(sessionId, tab);
+    }
     setLayout(next);
     setFocusPaneId((current) => (current === paneId ? undefined : current));
     // Fokus tidak boleh hilang; pindah ke tab aktif jendela tetangga.
@@ -709,6 +744,31 @@ export function Panel({
     setFocusPaneId(tetangga.id);
     setFokusTab({ paneId: tetangga.id, tab: tetangga.active });
   };
+
+  /** Tutup tab; bertanya dulu bila ada suntingan yang akan terbuang. */
+  const tutupTab = (tab: PaneTabKey): void => {
+    if (unsavedKeys(sessionId).includes(tab)) setPendingClose({ tabs: [tab] });
+    else lakukanTutupTab(tab);
+  };
+
+  const tutupJendela = (paneId: string): void => {
+    const tabs = layout.panes.find((entry) => entry.id === paneId)?.tabs ?? [];
+    const punya = unsavedKeys(sessionId);
+    const belum = tabs.filter((tab) => punya.includes(tab));
+    if (belum.length > 0 && layout.panes.length > 1) setPendingClose({ tabs: belum, paneId });
+    else lakukanTutupJendela(paneId);
+  };
+
+  const konfirmasiTutup = (): void => {
+    if (pendingClose === undefined) return;
+    setPendingClose(undefined);
+    if (pendingClose.paneId !== undefined) lakukanTutupJendela(pendingClose.paneId);
+    else for (const tab of pendingClose.tabs) lakukanTutupTab(tab);
+  };
+
+  const namaBelumDisimpan = (pendingClose?.tabs ?? []).flatMap(
+    (tab) => readFileEdit(sessionId, tab)?.path ?? [],
+  );
 
   /** Pindahkan tab aktif sebuah jendela ke arah atas atau bawah. */
   const pindahkanTab = (tab: PaneTabKey, arah: MoveDirection): void => {
@@ -913,6 +973,7 @@ export function Panel({
                 paneCount={renderLayout.panes.length}
                 availableTools={tersedia}
                 countFor={countFor}
+                unsaved={unsaved}
                 showRepo={multiRepo && TABS_WITH_REPO.includes(tool)}
                 repoLabel={tool === "files" && filesShowAll ? REPO_ALL_VALUE : effective}
                 repoOptions={
@@ -967,6 +1028,7 @@ export function Panel({
                         checkpointNote={checkpointNote}
                         commitDraft={commitDraft}
                         terminalClosing={terminalClosingRef.current}
+                        repoDipilih={repoChoice !== undefined}
                         onDraftChange={setCommitDraft}
                         onOpenChanges={() => bukaTool("changes")}
                         runInNewTerminal={runInNewTerminal}
@@ -1009,6 +1071,26 @@ export function Panel({
         onKeyDown={(event, index) => onRailKeyDown(event, index)}
         railRefs={railRefs.current}
         groups={railGroups}
+      />
+
+      <ConfirmDialog
+        open={pendingClose !== undefined}
+        tone="danger"
+        title="Buang perubahan yang belum disimpan?"
+        message={
+          namaBelumDisimpan.length > 1 ? (
+            <ul>
+              {namaBelumDisimpan.map((path, index) => (
+                <li key={index}>{path}</li>
+              ))}
+            </ul>
+          ) : (
+            <p>{namaBelumDisimpan[0]}</p>
+          )
+        }
+        confirmLabel="Buang dan tutup"
+        onConfirm={konfirmasiTutup}
+        onCancel={() => setPendingClose(undefined)}
       />
 
       {source === "otomatis" && repos !== undefined && (

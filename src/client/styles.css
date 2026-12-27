@@ -4212,6 +4212,14 @@ h2.jk-md-heading {
   text-overflow: ellipsis;
 }
 
+.jk-pane-unsaved {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--t1);
+}
+
 .jk-pane-count {
   color: var(--t3);
   font-size: 12px;
