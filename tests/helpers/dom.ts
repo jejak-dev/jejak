@@ -270,6 +270,9 @@ export function asElement(node: FakeNode): FakeNode {
  * Dipanggil sekali per berkas tes; dipasang ulang bila berkas lain sudah
  * mengganti global.
  */
+/** Akar yang masih terpasang; dilepas saat DOM tiruan dibersihkan. */
+const mounted = new Set<FakeNode>();
+
 export function installDom(): () => void {
   const globals = globalThis as Record<string, unknown>;
   const previousDocument = globals["document"];
@@ -277,6 +280,10 @@ export function installDom(): () => void {
   globals["document"] = fakeDocument;
   globals["window"] = fakeWindow;
   return () => {
+    // Komponen yang tertinggal bisa berlangganan modul bersama lalu merender
+    // ulang di berkas tes lain, saat DOM tiruan sudah tidak ada.
+    for (const root of mounted) render(null, root as unknown as HTMLElement);
+    mounted.clear();
     globals["document"] = previousDocument;
     globals["window"] = previousWindow;
   };
@@ -286,6 +293,7 @@ export function installDom(): () => void {
 export function mount(vnode: ComponentChild): FakeNode {
   const root = asElement(new FakeNode("div"));
   render(vnode, root as unknown as HTMLElement);
+  mounted.add(root);
   return root;
 }
 
