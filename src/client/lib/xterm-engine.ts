@@ -55,6 +55,21 @@ export function xtermTheme(): {
   };
 }
 
+/** Opsi dasar xterm; dipisah agar bisa diuji tanpa DOM. */
+export function terminalOptions(fontFamily: string) {
+  return {
+    fontFamily,
+    fontSize: 13,
+    lineHeight: 1.25,
+    cursorBlink: true,
+    scrollback: 5000,
+    allowProposedApi: false,
+    // Warna ANSI bawaan xterm tak mengikuti palet: tanpa batas kontras, kuning,
+    // sian, dan putih nyaris hilang di latar terang.
+    minimumContrastRatio: 4.5,
+  };
+}
+
 export const createXtermEngine: TerminalEngineFactory = async (container) => {
   const [{ Terminal }, { FitAddon }] = await Promise.all([
     import("@xterm/xterm"),
@@ -65,15 +80,7 @@ export const createXtermEngine: TerminalEngineFactory = async (container) => {
   // Muat font sebelum terminal dibuka dan diukur.
   await waitForFont(currentFont);
 
-  const term = new Terminal({
-    fontFamily: currentFont,
-    fontSize: 13,
-    lineHeight: 1.25,
-    cursorBlink: true,
-    scrollback: 5000,
-    allowProposedApi: false,
-    theme: xtermTheme(),
-  });
+  const term = new Terminal({ ...terminalOptions(currentFont), theme: xtermTheme() });
   const fitAddon = new FitAddon();
   term.loadAddon(fitAddon);
   term.open(container);

@@ -12,6 +12,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 - Pengaturan > Tampilan: pilihan Mode, 12 keluarga palet warna (terang dan gelap) selain warna Jejak, dan gaya permukaan Classic atau Glass. Data palet diambil dari Kabmo (MIT).
 - Pengaturan > Tampilan: pilihan font untuk antarmuka, teks jawaban dan judul, serta kode dan terminal (font bundel latin atau font kustom yang terpasang di perangkat).
 
+### Diperbaiki
+
+- Warna terang di terminal (kuning, sian, putih) kini terbaca pada tema terang.
+
 ## [0.2.0-beta.9] - 2026-12-26
 
 ### Diperbaiki
