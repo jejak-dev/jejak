@@ -34,7 +34,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   /// tunggal akan menolak bila yang lama masih hidup), lalu keluar.
   private func mulaiUlangUntukPembaruan(_ bundel: URL) {
     guard keluarTanpaTanya || content.bolehKeluar() else { return }
-    keluarTanpaTanya = true
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/bin/sh")
     p.arguments = Updater.relaunchArguments(pid: ProcessInfo.processInfo.processIdentifier, bundle: bundel)
@@ -42,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     p.standardOutput = FileHandle.nullDevice
     p.standardError = FileHandle.nullDevice
     do { try p.run() } catch { return }
+    keluarTanpaTanya = true
     NSApp.terminate(nil)
   }
 
