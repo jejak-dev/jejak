@@ -482,7 +482,8 @@ describe("snapshot", () => {
     expect(remaining).toHaveLength(MAX_SNAPSHOTS);
     expect(remaining).not.toContain(ids[0]!);
     expect(remaining).toContain(ids[ids.length - 1]!);
-  });
+    // Puluhan proses git; di CI Windows mepet batas bawaan 5 detik.
+  }, 30_000);
 
   test("berkas lebih dari 5 MiB ditolak 400", async () => {
     await initRepo();
