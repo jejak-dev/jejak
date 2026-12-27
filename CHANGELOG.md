@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.2.0-beta.12] - 2026-12-27
+
 ### Ditambahkan
 
 - Panel: tab Terminal dan Berkas bisa dibuka lebih dari satu lewat menu "+" ("Terminal baru", "Berkas baru"). Berkas yang dibuka, pencarian, suntingan yang belum disimpan, dan layar terminal tetap ada saat pindah tab.
