@@ -23,6 +23,7 @@ import {
   cobaLayarPenuh,
   dialogLabel,
   fitFrameSize,
+  escapeMenutup,
   fullscreenPath,
   parseBrowserEvent,
   parseBrowserFrame,
@@ -550,19 +551,13 @@ describe("gaya area browser", () => {
 });
 
 describe("tombol layar penuh browser", () => {
-  test("tombol disembunyikan bila peramban tak mendukungnya", () => {
-    const node = BrowserToolbar({ state: state(), fullscreenAvailable: false });
-    expect(byLabel(node, "Layar penuh")).toHaveLength(0);
-    expect(byLabel(node, "Keluar layar penuh")).toHaveLength(0);
-  });
-
   test("tombol tampil dan menandai keadaan layar penuh", () => {
-    const node = BrowserToolbar({ state: state(), fullscreenAvailable: true });
+    const node = BrowserToolbar({ state: state() });
     const tombol = byLabel(node, "Layar penuh")[0];
     expect(tombol).toBeDefined();
     expect(propsOf(tombol)["aria-pressed"]).toBe(false);
 
-    const aktif = BrowserToolbar({ state: state(), fullscreenAvailable: true, fullscreen: true });
+    const aktif = BrowserToolbar({ state: state(), fullscreen: true });
     const tombolAktif = byLabel(aktif, "Keluar layar penuh")[0];
     expect(tombolAktif).toBeDefined();
     expect(propsOf(tombolAktif)["aria-pressed"]).toBe(true);
@@ -573,44 +568,12 @@ describe("tombol layar penuh browser", () => {
     let dipanggil = 0;
     const node = BrowserToolbar({
       state: state(),
-      fullscreenAvailable: true,
       onFullscreen: () => {
         dipanggil += 1;
       },
     });
     (propsOf(byLabel(node, "Layar penuh")[0]).onClick as (event: unknown) => void)({});
     expect(dipanggil).toBe(1);
-  });
-
-  test("cadangan perbesaran jendela membuat tombol tetap tampil", () => {
-    const node = BrowserToolbar({
-      state: state(),
-      fullscreenAvailable: false,
-      maximizeAvailable: true,
-    });
-    const tombol = byLabel(node, "Perbesar jendela")[0];
-    expect(tombol).toBeDefined();
-    expect(propsOf(tombol)["aria-pressed"]).toBe(false);
-    expect(byLabel(node, "Layar penuh")).toHaveLength(0);
-  });
-
-  test("status tombol pada jalur cadangan mengikuti jendela yang diperbesar", () => {
-    const node = BrowserToolbar({
-      state: state(),
-      fullscreenAvailable: false,
-      maximizeAvailable: true,
-      maximized: true,
-    });
-    const tombol = byLabel(node, "Pulihkan ukuran")[0];
-    expect(tombol).toBeDefined();
-    expect(propsOf(tombol)["aria-pressed"]).toBe(true);
-    expect(byLabel(node, "Perbesar jendela")).toHaveLength(0);
-  });
-
-  test("tanpa layar penuh maupun cadangan tombol disembunyikan", () => {
-    const node = BrowserToolbar({ state: state(), fullscreenAvailable: false });
-    expect(byLabel(node, "Perbesar jendela")).toHaveLength(0);
-    expect(byLabel(node, "Pulihkan ukuran")).toHaveLength(0);
   });
 });
 
@@ -621,18 +584,46 @@ describe("jalur tombol layar penuh", () => {
     expect(fullscreenPath(hasil)).toBe("layarPenuh");
   });
 
-  test("permintaan yang ditolak jatuh ke perbesaran jendela", async () => {
+  test("permintaan yang ditolak membuat browser mengisi jendela", async () => {
     const hasil = await cobaLayarPenuh({
       requestFullscreen: () => Promise.reject(new Error("Permissions check failed")),
     });
     expect(hasil).toBe("ditolak");
-    expect(fullscreenPath(hasil)).toBe("perbesar");
+    expect(fullscreenPath(hasil)).toBe("isiJendela");
   });
 
-  test("API yang tak tersedia jatuh ke perbesaran jendela", async () => {
+  test("API yang tak tersedia membuat browser mengisi jendela", async () => {
     expect(await cobaLayarPenuh(undefined)).toBe("takTersedia");
     expect(await cobaLayarPenuh({})).toBe("takTersedia");
-    expect(fullscreenPath("takTersedia")).toBe("perbesar");
+    expect(fullscreenPath("takTersedia")).toBe("isiJendela");
+  });
+});
+
+test("mode mengisi jendela menutup seluruh jendela di bawah dialog", () => {
+  const css3 = readFileSync(join(import.meta.dir, "..", "src", "client", "styles.css"), "utf8");
+  const aturan = css3.split("\n").find((baris) => baris.startsWith(".jk-browser-isi-jendela {"));
+  expect(aturan).toContain("position: fixed");
+  expect(aturan).toContain("inset: 0");
+  expect(aturan).toContain("z-index: 90");
+});
+
+describe("Escape saat browser mengisi jendela", () => {
+  const tekan = (tagName: string, key = "Escape", defaultPrevented = false): boolean =>
+    escapeMenutup({ key, defaultPrevented, target: { tagName } });
+
+  test("menutup dari tombol atau badan halaman", () => {
+    expect(tekan("BODY")).toBe(true);
+    expect(tekan("BUTTON")).toBe(true);
+  });
+
+  test("diserahkan ke halaman web dan kolom alamat", () => {
+    expect(tekan("CANVAS")).toBe(false);
+    expect(tekan("INPUT")).toBe(false);
+  });
+
+  test("tombol lain dan Escape yang sudah ditangani menu diabaikan", () => {
+    expect(tekan("BODY", "Enter")).toBe(false);
+    expect(tekan("BODY", "Escape", true)).toBe(false);
   });
 });
 

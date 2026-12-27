@@ -194,10 +194,6 @@ interface PanelTabBodyProps {
   onAddContext?: (path: string, repo?: string, lines?: LineRange) => void;
   /** Lampirkan berkas ke pesan utama. */
   onAttach?: (files: File[]) => void;
-  /** Perbesar atau pulihkan jendela panel; cadangan tombol layar penuh browser. */
-  onToggleMaximize?: () => void;
-  /** Jendela panel sedang diperbesar? */
-  maximized?: boolean;
   /** Mode lebar sedang aktif. */
   wide?: boolean;
   /** Nyalakan atau matikan mode lebar dari tab Desain. */
@@ -248,8 +244,6 @@ function PanelTabBody(props: PanelTabBodyProps) {
     onQuote,
     onAddContext,
     onAttach,
-    onToggleMaximize,
-    maximized,
     wide,
     onWideChange,
     focus,
@@ -406,7 +400,7 @@ function PanelTabBody(props: PanelTabBodyProps) {
   }
   if (tab === "browser") {
     return (
-      <BrowserTab api={api} onToggleMaximize={onToggleMaximize} maximized={maximized} />
+      <BrowserTab api={api} />
     );
   }
   if (tab === "android") return <AndroidTab api={api} onAttach={onAttach} />;
@@ -1040,8 +1034,6 @@ export function Panel({
                         onQuote={onQuote}
                         onAddContext={onAddContext}
                         onAttach={onAttach}
-                        onToggleMaximize={sempit ? undefined : () => perbesar(pane.id)}
-                        maximized={layout.maximized === pane.id}
                         wide={wide}
                         onWideChange={onWideChange}
                         focus={focus}

@@ -4,7 +4,6 @@ import {
   parseUkuranTampilan,
   statusLabel,
   type BrowserStateInfo,
-  type FullscreenPath,
   type UkuranTampilan,
 } from "../lib/browser";
 import { Select } from "./Select";
@@ -26,15 +25,9 @@ export interface BrowserToolbarProps {
   onReload?: () => void;
   onStop?: () => void;
   onClose?: () => void;
-  /** Tombol layar penuh ditampilkan? (peramban tak mendukungnya → disembunyikan). */
-  fullscreenAvailable?: boolean;
-  /** Cadangan tersedia: perbesar jendela panel (bila layar penuh ditolak). */
-  maximizeAvailable?: boolean;
-  /** Apakah browser sedang layar penuh? */
+  /** Apakah browser sedang layar penuh (asli atau mengisi jendela)? */
   fullscreen?: boolean;
-  /** Jendela panel sedang diperbesar? (status tombol pada jalur cadangan). */
-  maximized?: boolean;
-  /** Masuk atau keluar layar penuh, atau memperbesar jendela panel. */
+  /** Masuk atau keluar layar penuh. */
   onFullscreen?: () => void;
   /** Preset ukuran tampilan yang dipakai. */
   ukuran?: UkuranTampilan;
@@ -54,24 +47,8 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
   const memuat = state?.loading === true;
   // Saat disunting, teks pengguna tidak ditimpa state.
   const alamat = props.editing === true ? (props.urlText ?? "") : (state?.url ?? "");
-  // Jalur tombol: layar penuh asli, atau perbesaran jendela panel sebagai
-  // cadangan. Tanpa keduanya tombol disembunyikan.
-  const jalur: FullscreenPath | undefined =
-    props.fullscreenAvailable === true
-      ? "layarPenuh"
-      : props.maximizeAvailable === true
-        ? "perbesar"
-        : undefined;
-  // Status tombol mengikuti jalur yang sedang dipakai.
-  const ditekan = jalur === "perbesar" ? props.maximized === true : props.fullscreen === true;
-  const label =
-    jalur === "perbesar"
-      ? ditekan
-        ? "Pulihkan ukuran"
-        : "Perbesar jendela"
-      : ditekan
-        ? "Keluar layar penuh"
-        : "Layar penuh";
+  const ditekan = props.fullscreen === true;
+  const label = ditekan ? "Keluar layar penuh" : "Layar penuh";
   const pilihan =
     UKURAN_TAMPILAN.find((item) => item.value === props.ukuran) ?? UKURAN_TAMPILAN[0]!;
   return (
@@ -158,18 +135,16 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
           />
         </span>
       )}
-      {jalur !== undefined && (
-        <button
-          type="button"
-          class="jk-icon-btn jk-browser-fullscreen"
-          aria-label={label}
-          title={label}
-          aria-pressed={ditekan}
-          onClick={() => props.onFullscreen?.()}
-        >
-          <Icon name={ditekan ? "collapse" : "expand"} />
-        </button>
-      )}
+      <button
+        type="button"
+        class="jk-icon-btn jk-browser-fullscreen"
+        aria-label={label}
+        title={label}
+        aria-pressed={ditekan}
+        onClick={() => props.onFullscreen?.()}
+      >
+        <Icon name={ditekan ? "collapse" : "expand"} />
+      </button>
       <button
         type="button"
         class="jk-icon-btn"

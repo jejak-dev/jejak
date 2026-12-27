@@ -9530,6 +9530,8 @@ h2.jk-md-heading {
 
 /* Browser */
 .jk-browser { display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; height: 100%; min-height: 0; padding: 12px 14px; min-width: 0; }
+/* Layar penuh tanpa Fullscreen API: di atas panel dan sidebar, di bawah dialog (100) dan menu (200). */
+.jk-browser-isi-jendela { position: fixed; inset: 0; z-index: 90; height: auto; background: var(--bg); padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
 .jk-browser-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .jk-browser-url { flex: 1 1 160px; min-width: 0; }
 .jk-browser-view { position: relative; display: flex; align-items: stretch; justify-content: center; flex: 1 1 0; min-height: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0; overflow: hidden; }

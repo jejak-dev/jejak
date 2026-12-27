@@ -476,7 +476,7 @@ export function statusLabel(state: BrowserStateInfo | undefined): string {
 export type FullscreenOutcome = "berhasil" | "ditolak" | "takTersedia";
 
 /** Jalur tombol layar penuh: layar penuh asli atau perbesaran jendela panel. */
-export type FullscreenPath = "layarPenuh" | "perbesar";
+export type FullscreenPath = "layarPenuh" | "isiJendela";
 
 /** Permukaan API layar penuh yang dipakai tab browser. */
 export interface FullscreenApi {
@@ -507,10 +507,26 @@ export async function cobaLayarPenuh(
  * Pilih jalur tombol layar penuh.
  *
  * Layar penuh asli hanya dipakai bila permintaannya berhasil; ditolak atau
- * tak tersedia membuat tombol memperbesar jendela panel.
+ * tak tersedia (aplikasi macOS, pane tertanam) membuat browser mengisi
+ * seluruh jendela Jejak.
  */
 export function fullscreenPath(outcome: FullscreenOutcome): FullscreenPath {
-  return outcome === "berhasil" ? "layarPenuh" : "perbesar";
+  return outcome === "berhasil" ? "layarPenuh" : "isiJendela";
+}
+
+/**
+ * Apakah Escape menutup browser yang mengisi jendela?
+ *
+ * Escape di layar halaman milik halaman itu, dan di kolom isian milik kolomnya.
+ */
+export function escapeMenutup(event: {
+  key: string;
+  defaultPrevented: boolean;
+  target: unknown;
+}): boolean {
+  if (event.key !== "Escape" || event.defaultPrevented) return false;
+  const tag = (event.target as { tagName?: unknown } | null)?.tagName;
+  return tag !== "CANVAS" && tag !== "INPUT";
 }
 
 /* ---------- Aksi browser ---------- */

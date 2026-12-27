@@ -21,6 +21,7 @@ import {
   copySelectionToClipboard,
   devicePixelRatioOf,
   dialogLabel,
+  escapeMenutup,
   fullscreenPath,
   keyEventFrom,
   mouseEventFrom,
@@ -83,13 +84,9 @@ async function readError(response: Response): Promise<string> {
 export interface BrowserTabProps {
   /** Klien API; dipakai membaca status fitur saat browser mati. */
   api: ApiClient;
-  /** Perbesar atau pulihkan jendela panel; cadangan saat layar penuh ditolak. */
-  onToggleMaximize?: () => void;
-  /** Jendela panel sedang diperbesar? (status tombol layar penuh). */
-  maximized?: boolean;
 }
 
-export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps) {
+export function BrowserTab({ api }: BrowserTabProps) {
   const [status, setStatus] = useState<number | undefined>(undefined);
   const [galat, setGalat] = useState<string | undefined>(undefined);
   const [fitur, setFitur] = useState<FeatureState | undefined>(undefined);
@@ -117,7 +114,9 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
   const [galatInput, setGalatInput] = useState<string | undefined>(undefined);
   /** Apakah browser sedang layar penuh? */
   const [layarPenuh, setLayarPenuh] = useState(false);
-  /** Permintaan layar penuh ditolak? (ya → tombol jadi perbesaran jendela). */
+  /** Browser mengisi jendela Jejak? (cadangan saat layar penuh tak tersedia). */
+  const [isiJendela, setIsiJendela] = useState(false);
+  /** Permintaan layar penuh ditolak? (ya → langsung memakai cadangan). */
   const [layarPenuhGagal, setLayarPenuhGagal] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   /** Wadah area layar; tinggi dan lebarnya menentukan ukuran tampilan. */
@@ -397,7 +396,7 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
 
   /**
    * Masuk atau keluar layar penuh; bila API ditolak atau tak tersedia,
-   * tombol memperbesar jendela panel sebagai cadangan.
+   * browser mengisi seluruh jendela Jejak sebagai cadangan.
    */
   const toggleLayarPenuh = useCallback((): void => {
     const elemen = wrapperRef.current;
@@ -406,19 +405,35 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
       void document.exitFullscreen().catch(() => undefined);
       return;
     }
+    if (isiJendela) {
+      setIsiJendela(false);
+      return;
+    }
     if (!bisaLayarPenuh || layarPenuhGagal) {
-      // Layar penuh tak tersedia: perbesaran jendela panel yang dipakai.
-      onToggleMaximize?.();
+      setIsiJendela(true);
       return;
     }
     void cobaLayarPenuh(elemen).then((hasil) => {
-      if (fullscreenPath(hasil) === "perbesar") {
-        // Permintaan ditolak: tombol beralih ke perbesaran jendela.
+      if (fullscreenPath(hasil) === "isiJendela") {
         setLayarPenuhGagal(true);
-        onToggleMaximize?.();
+        setIsiJendela(true);
       }
     });
-  }, [bisaLayarPenuh, layarPenuhGagal, onToggleMaximize]);
+  }, [bisaLayarPenuh, isiJendela, layarPenuhGagal]);
+
+  useEffect(() => {
+    if (!isiJendela) return;
+    const onKunci = (event: KeyboardEvent): void => {
+      if (!escapeMenutup(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setIsiJendela(false);
+    };
+    document.addEventListener("keydown", onKunci);
+    return () => {
+      document.removeEventListener("keydown", onKunci);
+    };
+  }, [isiJendela]);
 
   /** Jalankan aksi browser; state dari respons langsung dipakai. */
   const jalankan = useCallback(async (aksi: () => Promise<BrowserActionResult>): Promise<boolean> => {
@@ -461,6 +476,7 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
     rencanaRef.current = undefined;
     setAdaFrame(false);
     setDitutup(true);
+    setIsiJendela(false);
   }, [jalankan]);
 
   const onUrlInput = (value: string): void => {
@@ -655,7 +671,7 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
   }
 
   return (
-    <div class="jk-browser" ref={wrapperRef} title={NOTE}>
+    <div class={`jk-browser${isiJendela ? " jk-browser-isi-jendela" : ""}`} ref={wrapperRef} title={NOTE}>
       <BrowserToolbar
         state={state}
         editing={sunting}
@@ -669,10 +685,7 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
         onReload={() => void jalankan(browserReload)}
         onStop={() => void jalankan(browserStop)}
         onClose={() => void closeBrowser()}
-        fullscreenAvailable={bisaLayarPenuh && !layarPenuhGagal}
-        maximizeAvailable={onToggleMaximize !== undefined}
-        fullscreen={layarPenuh}
-        maximized={maximized}
+        fullscreen={layarPenuh || isiJendela}
         onFullscreen={toggleLayarPenuh}
         ukuran={ukuran}
         onUkuran={gantiUkuran}
