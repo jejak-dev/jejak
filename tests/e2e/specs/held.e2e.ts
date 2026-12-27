@@ -14,6 +14,8 @@ test("prompt yang ditahan tampil di sidebar sebagai Tertahan", async ({ page }) 
 
   // Sesi pertama: masih berjalan karena mock menunggu keputusan izin.
   await kirimPrompt(page, PROMPT_BERJALAN);
+  // Tunggu halamannya terbuka; bila tidak, perpindahan itu menimpa klik "Sesi baru".
+  await expect(page.getByRole("button", { name: "Izinkan sekali" })).toBeVisible();
 
   // Kembali ke beranda: composer di sana yang punya pilihan "Tunggu sesi".
   await page.getByRole("button", { name: "Sesi baru", exact: true }).click();
