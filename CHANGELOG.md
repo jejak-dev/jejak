@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.2.0-beta.11] - 2026-12-27
+
 ### Ditambahkan
 
 - Browser: pilihan ukuran tampilan (ikuti panel, Desktop 1280, Tablet 768, HP 390), dan bentuk kursor mengikuti halaman (tangan di tautan, balok di teks).
