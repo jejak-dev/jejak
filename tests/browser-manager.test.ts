@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BrowserError } from "../src/server/browser/browser-error";
+import { BrowserError, BrowserTimeoutError } from "../src/server/browser/browser-error";
 import type { CdpConnection, CdpEventHandler } from "../src/server/browser/cdp-client";
 import {
   BrowserManager,
+  alternativeBrowserUrl,
   normalizeBrowserUrl,
   readDevToolsPortFile,
   type BrowserFrame,
@@ -25,6 +26,8 @@ class KoneksiPalsu implements CdpConnection {
   dataScreenshot = "YmVuaWgtMSA==";
   /** Bila true, `Page.captureScreenshot` tak pernah selesai. */
   tahanScreenshot = false;
+  /** Jawaban galat `Page.navigate` per skema; "diam" berarti habis waktu. */
+  galatNavigasi: Record<string, string> = {};
   private readonly pendengar = new Map<string, Set<CdpEventHandler>>();
 
   async send(method: string, params?: unknown, sessionId?: string): Promise<unknown> {
@@ -40,6 +43,11 @@ class KoneksiPalsu implements CdpConnection {
         return { targetInfo: { url: this.url, title: this.judul } };
       case "Page.navigate":
         this.url = (params as { url?: string } | undefined)?.url ?? "";
+        {
+          const galat = this.galatNavigasi[this.url.split(":")[0] ?? ""];
+          if (galat === "diam") throw new BrowserTimeoutError("habis waktu");
+          if (galat !== undefined) return { frameId: "F1", errorText: galat };
+        }
         return { frameId: "F1" };
       case "Page.captureScreenshot":
         if (this.tahanScreenshot) return new Promise<never>(() => undefined);
@@ -207,6 +215,29 @@ describe("normalizeBrowserUrl", () => {
     expect(normalizeBrowserUrl("example.com")).toBe("https://example.com/");
   });
 
+  test("alamat IP, port khusus, dan nama jaringan sendiri memakai http", () => {
+    for (const alamat of [
+      "203.0.113.75",
+      "203.0.113.75/users/sign_in",
+      "203.0.113.51:8080",
+      "[2001:db8::1]",
+      "contoh.com:3000",
+      "nas",
+      "gitlab.internal",
+      "server_uji.lan",
+    ]) {
+      expect(normalizeBrowserUrl(alamat)).toStartWith(`http://${alamat}`);
+    }
+    expect(normalizeBrowserUrl("203.0.113.75:8443")).toBe("https://203.0.113.75:8443/");
+  });
+
+  test("cadangan skema hanya untuk alamat yang skemanya ditebak", () => {
+    expect(alternativeBrowserUrl("contoh.com", "https://contoh.com/")).toBe("http://contoh.com/");
+    expect(alternativeBrowserUrl("1.2.3.4", "http://1.2.3.4/")).toBe("https://1.2.3.4/");
+    expect(alternativeBrowserUrl("https://contoh.com", "https://contoh.com/")).toBeUndefined();
+    expect(alternativeBrowserUrl("about:blank", "about:blank")).toBeUndefined();
+  });
+
   test("menerima about:blank persis", () => {
     expect(normalizeBrowserUrl("about:blank")).toBe("about:blank");
   });
@@ -277,6 +308,45 @@ describe("BrowserManager", () => {
     expect(panggilan[0]?.params).toEqual({ url: "https://example.com/" });
     expect(panggilan[0]?.sessionId).toBe("S1");
     await manager.close();
+  });
+
+  const tujuan = (koneksi: KoneksiPalsu): unknown[] =>
+    koneksi.calls("Page.navigate").map((call) => (call.params as { url: string }).url);
+
+  for (const galat of ["diam", "net::ERR_CONNECTION_REFUSED", "net::ERR_SSL_PROTOCOL_ERROR"]) {
+    test(`https tebakan gagal (${galat}) -> http dicoba`, async () => {
+      const { manager, koneksi } = setup();
+      koneksi.galatNavigasi = { https: galat };
+      const state = await manager.navigate("contoh.com/masuk");
+      expect(tujuan(koneksi)).toEqual(["https://contoh.com/masuk", "http://contoh.com/masuk"]);
+      expect(state.url).toBe("http://contoh.com/masuk");
+    });
+  }
+
+  test("skema yang ditulis pengguna tak diganti diam-diam, tapi disarankan", async () => {
+    const { manager, koneksi } = setup();
+    koneksi.galatNavigasi = { https: "diam" };
+    await expect(manager.navigate("https://203.0.113.75/")).rejects.toThrow("http://");
+    expect(tujuan(koneksi)).toEqual(["https://203.0.113.75/"]);
+  });
+
+  test("sertifikat tak dipercaya tidak diturunkan ke http", async () => {
+    const { manager, koneksi } = setup();
+    koneksi.galatNavigasi = { https: "net::ERR_CERT_AUTHORITY_INVALID" };
+    await expect(manager.navigate("contoh.com")).rejects.toThrow("Proceed");
+    expect(tujuan(koneksi)).toEqual(["https://contoh.com/"]);
+  });
+
+  test("navigasi yang dibatalkan (unduhan) bukan galat", async () => {
+    const { manager, koneksi } = setup();
+    koneksi.galatNavigasi = { https: "net::ERR_ABORTED" };
+    expect((await manager.navigate("https://contoh.com/a.zip")).url).toBe("https://contoh.com/a.zip");
+  });
+
+  test("tab baru dengan alamat tanpa skema ikut mencoba cadangan", async () => {
+    const { manager, koneksi } = setup();
+    koneksi.galatNavigasi = { https: "diam" };
+    expect((await manager.newTab("contoh.com")).url).toBe("http://contoh.com/");
   });
 
   test("navigate menolak skema berbahaya tanpa Repliesan Chrome", async () => {

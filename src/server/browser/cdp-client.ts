@@ -1,4 +1,4 @@
-import { BrowserError } from "./browser-error";
+import { BrowserError, BrowserTimeoutError } from "./browser-error";
 
 /**
  * Transport minimal untuk CDP: kirim dan terima string.
@@ -125,7 +125,7 @@ export class CdpClient implements CdpConnection {
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new BrowserError(`Perintah "${method}" melebihi batas waktu.`, "gagal"));
+        reject(new BrowserTimeoutError(`Perintah "${method}" melebihi batas waktu.`));
       }, timeoutMs);
       (timer as { unref?: () => void }).unref?.();
       this.pending.set(id, { resolve, reject, timer });

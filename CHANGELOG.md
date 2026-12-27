@@ -17,6 +17,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ### Diperbaiki
 
+- Browser: alamat IP, port khusus, dan nama jaringan lokal bisa diketik tanpa skema. Bila skema tebakan gagal atau server diam, skema satunya dicoba; port yang biasa diblokir Chrome (1024 ke atas) dibuka; dan kegagalan memuat kini menampilkan penyebabnya.
 - Browser: tangkapan layar untuk agent tidak lagi putih kosong saat halaman sudah digulir.
 - Browser: menggulir dan menggerakkan mouse lebih mulus. Input dikirim lewat WebSocket dan gulir yang beruntun digabung, jadi tidak lagi ditolak karena terlalu cepat; di HP kolom alamat mendapat baris sendiri.
 - Browser: halaman yang bergerak (gulir, animasi) kini setajam layar Retina; sebelumnya frame bergerak dikirim setengah resolusi dan baru tajam setelah diam 2 detik.

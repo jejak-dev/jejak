@@ -74,7 +74,7 @@ const SCREENSHOT_DEFINITION: McpToolDefinition = {
 const NAVIGATE_DEFINITION: McpToolDefinition = {
   name: "browser_navigate",
   description:
-    "Buka URL di tab aktif (hanya http dan https). Tab aktif dan isi halaman berubah; ambil snapshot baru setelah navigasi.",
+    "Buka URL di tab aktif (alamat web apa pun, termasuk IP, port, dan jaringan lokal; tanpa skema pun boleh). Tab aktif dan isi halaman berubah; ambil snapshot baru setelah navigasi.",
   inputSchema: {
     type: "object",
     properties: { url: { type: "string", minLength: 1, maxLength: 2000 } },

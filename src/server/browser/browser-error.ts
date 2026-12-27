@@ -21,3 +21,10 @@ export class BrowserError extends Error {
     this.name = "BrowserError";
   }
 }
+
+/** Perintah CDP tak dijawab sampai batas waktu (mis. server tujuan diam). */
+export class BrowserTimeoutError extends BrowserError {
+  constructor(message: string) {
+    super(message, "gagal");
+  }
+}

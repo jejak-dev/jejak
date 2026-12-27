@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BrowserError } from "./browser-error";
+import { BrowserError, BrowserTimeoutError } from "./browser-error";
 import { locateChrome, type ChromeExists } from "./chrome-locator";
 import { CdpClient, type CdpConnection } from "./cdp-client";
 import { jejakHome } from "../provider-store";
@@ -256,6 +256,11 @@ const SCREENCAST_QUALITY = 80;
  * ukuran tampilan logis (piksel CSS) tak berubah.
  */
 const DEVICE_SCALE_FACTOR = 2;
+/**
+ * Port "tidak aman" Chrome yang dibuka. Hanya 1024 ke atas: port layanan
+ * sistem (SMTP, SSH, dan sejenisnya) tetap tertutup dari halaman web.
+ */
+const EXTRA_PORTS = "1719,1720,1723,2049,3659,4045,4190,5060,5061,6000,6566,6665,6666,6667,6668,6669,6679,6697,10080";
 /** Lebar frame terkecil yang dikirim ke panel (piksel). */
 const MIN_FRAME_WIDTH = 320;
 const DEFAULT_PID_FILE_NAME = "jejak-chrome.pid";
@@ -786,15 +791,60 @@ function looksLikeHost(raw: string): boolean {
   const host = hostNameOf(raw);
   if (host === undefined) return false;
   if (host.startsWith("[")) return host.endsWith("]");
-  return /^[a-z0-9][a-z0-9.-]*$/.test(host);
+  return /^[\p{L}\p{N}_][\p{L}\p{N}._-]*$/u.test(host);
+}
+
+/** Akhiran nama yang hanya ada di jaringan sendiri. */
+const PRIVATE_SUFFIX = /\.(localhost|local|lan|internal|intranet|home|corp|test)$/;
+
+/**
+ * Skema tebakan untuk masukan tanpa skema.
+ *
+ * Alamat IP, port khusus, dan nama jaringan sendiri biasanya hanya melayani
+ * http (server VPS, alat kantor); nama domain biasa https.
+ */
+function guessScheme(raw: string): "http" | "https" {
+  const host = hostNameOf(raw) ?? "";
+  const port = /^[^/?#]*:(\d+)(?:[/?#]|$)/.exec(raw)?.[1];
+  if (port === "443" || port === "8443") return "https";
+  if (port !== undefined || LOCAL_HOSTS.has(host) || host.startsWith("[")) return "http";
+  if (/^\d+(\.\d+){3}$/.test(host) || !host.includes(".")) return "http";
+  return PRIVATE_SUFFIX.test(host) ? "http" : "https";
+}
+
+/**
+ * URL cadangan dengan skema sebaliknya; undefined bila pengguna menulis
+ * skemanya sendiri (pilihan itu dihormati).
+ */
+export function alternativeBrowserUrl(input: unknown, url: string): string | undefined {
+  if (typeof input !== "string" || url === "about:blank") return undefined;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(input.trim())) return undefined;
+  return url.startsWith("https:") ? `http:${url.slice(6)}` : `https:${url.slice(5)}`;
+}
+
+/** Penanda: server tujuan belum menjawab sampai batas waktu. */
+const NO_ANSWER = "ERR_NO_ANSWER";
+
+/** Pesan untuk kegagalan navigasi dari Chrome (mis. "net::ERR_TIMED_OUT"). */
+function navigationErrorText(errorText: string, url: string, skemaDitulis: boolean): string {
+  const kode = errorText.replace(/^net::/, "").slice(0, 80);
+  if (kode.startsWith("ERR_CERT_")) {
+    return `Sertifikat situs ini tidak dipercaya (${kode}). Bila kamu percaya servernya, pilih Advanced lalu Proceed di halaman peringatan.`;
+  }
+  const saran =
+    skemaDitulis && url.startsWith("https:")
+      ? " Bila server ini hanya melayani http, coba alamatnya dengan http://."
+      : "";
+  if (kode === NO_ANSWER) return `Server belum menjawab dalam 10 detik. Periksa alamat, VPN, atau firewall-nya.${saran}`;
+  return `Halaman tidak bisa dibuka (${kode}).${saran}`;
 }
 
 /**
  * Normalisasi URL navigasi (fungsi murni).
  *
  * Hanya `http:`, `https:`, dan persis `about:blank` yang diterima.
- * Masukan tanpa skema yang terlihat seperti host mendapat `http://` untuk host
- * lokal dan `https://` untuk host lain.
+ * Masukan tanpa skema yang terlihat seperti host mendapat skema tebakan
+ * (lihat `guessScheme`).
  */
 export function normalizeBrowserUrl(input: unknown): string {
   if (typeof input !== "string") throw invalid("URL harus berupa teks.");
@@ -829,9 +879,12 @@ export function normalizeBrowserUrl(input: unknown): string {
   if (!looksLikeHost(raw)) {
     throw invalid("URL harus berupa alamat http/https, misalnya https://example.com.");
   }
-  const host = hostNameOf(raw) ?? "";
-  const schemePrefix = LOCAL_HOSTS.has(host) ? "http" : "https";
-  const parsed = new URL(`${schemePrefix}://${raw}`);
+  let parsed: URL;
+  try {
+    parsed = new URL(`${guessScheme(raw)}://${raw}`);
+  } catch {
+    throw invalid("Alamat tidak valid.");
+  }
   if (parsed.hostname === "") throw invalid("URL harus punya nama host.");
   return parsed.toString();
 }
@@ -864,6 +917,8 @@ export function chromeArgs(profileDir: string): string[] {
     // Screencast mengabaikan skala emulasi dan selalu mengirim frame 1x; hanya
     // skala tingkat proses yang membuat frame bergerak ikut tajam.
     `--force-device-scale-factor=${DEVICE_SCALE_FACTOR}`,
+    // Port yang diblokir Chrome tapi lazim dipakai aplikasi web di server sendiri.
+    `--explicitly-allowed-ports=${EXTRA_PORTS}`,
     "--window-size=1280,800",
     "about:blank",
   ];
@@ -2014,23 +2069,49 @@ export class BrowserManager {
     if (client === undefined || tab === undefined) {
       throw new BrowserError("Browser tidak berjalan.", "mati");
     }
-    try {
-      await client.send("Page.navigate", { url }, tab.sessionId);
-    } catch (error) {
-      if (error instanceof BrowserError && error.code === "mati") {
-        this.client = undefined;
+    let tujuan = url;
+    let gagal = await this.kirimNavigasi(client, tab, url);
+    const cadangan = alternativeBrowserUrl(input, url);
+    if (gagal !== undefined && cadangan !== undefined && !gagal.includes("ERR_CERT_")) {
+      // Skema hanya tebakan: coba skema sebaliknya sebelum menyerah.
+      const ulang = await this.kirimNavigasi(client, tab, cadangan);
+      if (ulang === undefined || ulang.includes("ERR_CERT_")) {
+        tujuan = cadangan;
+        gagal = ulang;
       }
-      throw error;
     }
-    tab.url = url;
+    tab.url = tujuan;
     await this.refreshTabInfo(tab);
     // URL yang diminta tampil lebih dulu; info target bisa tertinggal.
-    tab.url = url;
+    tab.url = tujuan;
     // Halaman berganti; ref dari snapshot sebelumnya tak berlaku lagi.
     this.snapshotCount = 0;
     await this.refreshHistory();
     this.notifyState();
+    if (gagal !== undefined) throw new BrowserError(navigationErrorText(gagal, tujuan, cadangan === undefined), "gagal");
     return this.state();
+  }
+
+  /** Kirim satu navigasi; mengembalikan teks galat Chrome bila gagal dimuat. */
+  private async kirimNavigasi(
+    client: CdpConnection,
+    tab: TabRecord,
+    url: string,
+  ): Promise<string | undefined> {
+    try {
+      const hasil = (await client.send("Page.navigate", { url }, tab.sessionId)) as
+        | { errorText?: unknown }
+        | undefined;
+      const galat = hasil?.errorText;
+      if (typeof galat !== "string" || galat === "") return undefined;
+      // Unduhan dan jawaban 204 dilaporkan batal; halamannya sendiri baik.
+      return galat.includes("ERR_ABORTED") ? undefined : galat;
+    } catch (error) {
+      // Firewall yang membuang paket membuat Chrome diam, bukan melapor galat.
+      if (error instanceof BrowserTimeoutError) return NO_ANSWER;
+      if (error instanceof BrowserError && error.code === "mati") this.client = undefined;
+      throw error;
+    }
   }
 
   /** Buka tab baru (maksimal 8 tab). */
@@ -2042,7 +2123,11 @@ export class BrowserManager {
         "batas",
       );
     }
-    const url = input === undefined || input === null ? "about:blank" : normalizeBrowserUrl(input);
+    const tujuan =
+      input === undefined || input === null ? "about:blank" : normalizeBrowserUrl(input);
+    // Skema tebakan dibuka lewat `navigate` supaya cadangannya ikut dicoba.
+    const tebakan = alternativeBrowserUrl(input, tujuan) !== undefined;
+    const url = tebakan ? "about:blank" : tujuan;
     const client = this.client;
     if (client === undefined) throw new BrowserError("Browser tidak berjalan.", "mati");
     const created = (await client.send("Target.createTarget", { url })) as
@@ -2054,6 +2139,7 @@ export class BrowserManager {
     if (tab === undefined) throw new BrowserError("Tab baru tidak dapat disiapkan.", "gagal");
     tab.url = url;
     await this.antri(() => this.activateTabInner(targetId));
+    if (tebakan) return this.navigate(input);
     return this.state();
   }
 
