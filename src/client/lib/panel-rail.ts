@@ -50,6 +50,7 @@ export const PANEL_RAIL_GROUPS: readonly PanelRailGroup[] = [
       { id: "commands", label: "Perintah", icon: "play" },
       { id: "terminal", label: "Terminal", icon: "terminal" },
       { id: "browser", label: "Browser", icon: "globe" },
+      { id: "android", label: "Android", icon: "phone" },
       { id: "perf", label: "Kinerja", icon: "monitor" },
     ],
   },
@@ -70,7 +71,7 @@ export const PANEL_RAIL_TABS: readonly PanelRailTab[] = PANEL_RAIL_GROUPS.flatMa
 
 /**
  * Tab yang memakai tombol "Muat ulang" dan pemilih repo. Tab lain
- * (Langkah, Perintah, Terminal, Browser, Wiki, Rahasia) tidak punya data
+ * (Langkah, Perintah, Terminal, Browser, Android, Wiki, Rahasia) tidak punya data
  * yang perlu disegarkan.
  */
 export const TABS_WITH_REFRESH: readonly PanelTab[] = [

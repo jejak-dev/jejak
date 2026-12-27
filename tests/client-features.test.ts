@@ -55,6 +55,7 @@ function status(overrides: Partial<FeatureStatus> = {}): FeatureStatus {
   return {
     terminal: { enabled: false, locked: false },
     browser: { enabled: false, locked: false },
+    android: { enabled: false, locked: false },
     ...overrides,
   };
 }
@@ -79,10 +80,12 @@ describe("parseFeatureStatus", () => {
     const parsed = parseFeatureStatus({
       terminal: { enabled: true, locked: false },
       browser: { enabled: false, locked: true },
+      android: { enabled: false, locked: false },
     });
     expect(parsed).toEqual({
       terminal: { enabled: true, locked: false },
       browser: { enabled: false, locked: true },
+      android: { enabled: false, locked: false },
     });
   });
 
@@ -120,7 +123,7 @@ describe("featureErrorMessage", () => {
 /* ---------- Tampilan ---------- */
 
 describe("FeatureSettingsView", () => {
-  test("kartu memuat judul dan dua fitur", () => {
+  test("kartu memuat judul dan tiga fitur", () => {
     const teks = textOf(render());
     expect(teks).toContain("Fitur");
     expect(teks).toContain("Terminal");
@@ -131,7 +134,7 @@ describe("FeatureSettingsView", () => {
 
   test("saklar punya aria-label Bahasa Indonesia dan status awal mati", () => {
     const daftar = switches(render());
-    expect(daftar).toHaveLength(2);
+    expect(daftar).toHaveLength(3);
     expect(propsOf(daftar[0])["aria-label"]).toBe("Nyalakan terminal");
     expect(propsOf(daftar[0])["aria-checked"]).toBe("false");
     expect(propsOf(daftar[1])["aria-label"]).toBe("Nyalakan browser");

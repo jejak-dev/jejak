@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { jejakHome } from "../provider-store";
 
 /** Fitur yang bisa dinyalakan lewat Pengaturan. */
-export const FEATURE_NAMES = ["terminal", "browser"] as const;
+export const FEATURE_NAMES = ["terminal", "browser", "android"] as const;
 
 export type FeatureName = (typeof FEATURE_NAMES)[number];
 
@@ -18,12 +18,14 @@ export type FeatureName = (typeof FEATURE_NAMES)[number];
 export const FEATURE_ENV: Record<FeatureName, string> = {
   terminal: "JEJAK_TERMINAL",
   browser: "JEJAK_BROWSER",
+  android: "JEJAK_ANDROID",
 };
 
 /** Nilai tersimpan untuk tiap fitur. */
 export interface FeatureSettings {
   terminal: boolean;
   browser: boolean;
+  android: boolean;
 }
 
 /** Status efektif satu fitur: menyala atau mati, dan terkunci env atau tidak. */
@@ -45,7 +47,7 @@ export class FeatureStoreError extends Error {
 }
 
 export function defaultFeatureSettings(): FeatureSettings {
-  return { terminal: false, browser: false };
+  return { terminal: false, browser: false, android: false };
 }
 
 export function featureSettingsPath(
@@ -74,6 +76,7 @@ export function parseFeatureSettings(raw: unknown): FeatureSettings {
   return {
     terminal: record.terminal === true,
     browser: record.browser === true,
+    android: record.android === true,
   };
 }
 
@@ -146,11 +149,8 @@ export class FileFeatureStore implements FeatureStore {
       // Direktori induk bisa milik sistem; berkas tetap 0600 di bawah.
     }
 
-    const body = `${JSON.stringify(
-      { terminal: settings.terminal, browser: settings.browser },
-      null,
-      2,
-    )}\n`;
+    const { terminal, browser, android } = settings;
+    const body = `${JSON.stringify({ terminal, browser, android }, null, 2)}\n`;
     const tempPath = `${this.path}.${process.pid}-${crypto.randomUUID()}.tmp`;
 
     try {
@@ -182,17 +182,13 @@ export class FileFeatureStore implements FeatureStore {
         throw new FeatureStoreError(`Fitur "${key}" tidak dikenal.`);
       }
     }
-    if (patch.terminal !== undefined) {
-      if (typeof patch.terminal !== "boolean") {
-        throw new FeatureStoreError('Nilai fitur "terminal" harus berupa boolean.');
+    for (const name of FEATURE_NAMES) {
+      const value = patch[name];
+      if (value === undefined) continue;
+      if (typeof value !== "boolean") {
+        throw new FeatureStoreError(`Nilai fitur "${name}" harus berupa boolean.`);
       }
-      next.terminal = patch.terminal;
-    }
-    if (patch.browser !== undefined) {
-      if (typeof patch.browser !== "boolean") {
-        throw new FeatureStoreError('Nilai fitur "browser" harus berupa boolean.');
-      }
-      next.browser = patch.browser;
+      next[name] = value;
     }
 
     this.settings = next;

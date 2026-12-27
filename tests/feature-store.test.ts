@@ -20,18 +20,18 @@ async function tempDir(): Promise<string> {
 }
 
 describe("penyimpanan fitur", () => {
-  test("default: terminal dan browser mati", async () => {
+  test("default: semua fitur mati", async () => {
     const home = await tempDir();
     const store = new FileFeatureStore(join(home, "features.json"));
-    expect(store.get()).toEqual({ terminal: false, browser: false });
-    expect(defaultFeatureSettings()).toEqual({ terminal: false, browser: false });
+    expect(store.get()).toEqual({ terminal: false, browser: false, android: false });
+    expect(defaultFeatureSettings()).toEqual({ terminal: false, browser: false, android: false });
     await removeTemp(home);
   });
 
   test("berkas tak ada dibaca sebagai default", async () => {
     const home = await tempDir();
     const store = new FileFeatureStore(join(home, "features.json"));
-    expect(store.get()).toEqual({ terminal: false, browser: false });
+    expect(store.get()).toEqual({ terminal: false, browser: false, android: false });
     await removeTemp(home);
   });
 
@@ -39,7 +39,7 @@ describe("penyimpanan fitur", () => {
     const home = await tempDir();
     const path = join(home, "features.json");
     await writeFile(path, "{ ini bukan json");
-    expect(new FileFeatureStore(path).get()).toEqual({ terminal: false, browser: false });
+    expect(new FileFeatureStore(path).get()).toEqual({ terminal: false, browser: false, android: false });
     await removeTemp(home);
   });
 
@@ -47,15 +47,15 @@ describe("penyimpanan fitur", () => {
     const home = await tempDir();
     const asing = join(home, "asing.json");
     await writeFile(asing, JSON.stringify({ terminal: true, sandbox: true }));
-    expect(new FileFeatureStore(asing).get()).toEqual({ terminal: false, browser: false });
+    expect(new FileFeatureStore(asing).get()).toEqual({ terminal: false, browser: false, android: false });
     const salah = join(home, "salah.json");
     await writeFile(salah, JSON.stringify({ terminal: "ya" }));
-    expect(new FileFeatureStore(salah).get()).toEqual({ terminal: false, browser: false });
+    expect(new FileFeatureStore(salah).get()).toEqual({ terminal: false, browser: false, android: false });
     await removeTemp(home);
   });
 
   test("validasi ketat: kunci asing dan nilai bukan boolean ditolak", () => {
-    expect(() => parseFeatureSettings({ terminal: true, browser: false })).not.toThrow();
+    expect(() => parseFeatureSettings({ terminal: true, browser: false, android: false })).not.toThrow();
     expect(() => parseFeatureSettings({ terminal: "true" })).toThrow(/boolean/);
     expect(() => parseFeatureSettings({ terminal: true, vault: true })).toThrow(/tidak dikenal/);
     expect(() => parseFeatureSettings([1, 2])).toThrow();
@@ -69,17 +69,17 @@ describe("penyimpanan fitur", () => {
     expect(() =>
       store.set({ vault: true } as unknown as Partial<{ terminal: boolean }>),
     ).toThrow(/tidak dikenal/);
-    expect(store.get()).toEqual({ terminal: false, browser: false });
+    expect(store.get()).toEqual({ terminal: false, browser: false, android: false });
     await removeTemp(home);
   });
 
-  test("tulis atomik: berkas berisi dua fitur, izin 0600, tanpa berkas sisa", async () => {
+  test("tulis atomik: berkas berisi semua fitur, izin 0600, tanpa berkas sisa", async () => {
     const home = await tempDir();
     const path = join(home, "features.json");
     const store = new FileFeatureStore(path);
     store.set({ terminal: true });
     const isi = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
-    expect(isi).toEqual({ terminal: true, browser: false });
+    expect(isi).toEqual({ terminal: true, browser: false, android: false });
     const info = await stat(path);
     expect(info.mode & 0o777).toBe(izin(0o600));
     const isiDir = await readdir(home);
@@ -87,7 +87,15 @@ describe("penyimpanan fitur", () => {
     // Nilai lama ditimpa, bukan digabung.
     store.set({ browser: true });
     const isi2 = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
-    expect(isi2).toEqual({ terminal: true, browser: true });
+    expect(isi2).toEqual({ terminal: true, browser: true, android: false });
+    await removeTemp(home);
+  });
+
+  test("berkas lama tanpa kunci android tetap sah", async () => {
+    const home = await tempDir();
+    const path = join(home, "features.json");
+    await writeFile(path, JSON.stringify({ terminal: true, browser: true }));
+    expect(new FileFeatureStore(path).get()).toEqual({ terminal: true, browser: true, android: false });
     await removeTemp(home);
   });
 
@@ -98,7 +106,7 @@ describe("penyimpanan fitur", () => {
 });
 
 describe("resolveFeature", () => {
-  const stored = { terminal: true, browser: false };
+  const stored = { terminal: true, browser: false, android: false };
 
   test("env kosong memakai nilai tersimpan dan tidak mengunci", () => {
     expect(resolveFeature("terminal", {}, stored)).toEqual({ enabled: true, locked: false });

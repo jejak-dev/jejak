@@ -52,6 +52,7 @@ import {
 } from "../lib/workspace";
 import { useSessionRepos } from "../hooks";
 import { ChangesTab } from "./ChangesTab";
+import { AndroidTab } from "./AndroidTab";
 import { BrowserTab } from "./BrowserTab";
 import { CheckpointsTab } from "./CheckpointsTab";
 import { ContextTab } from "./ContextTab";
@@ -108,6 +109,8 @@ export interface PanelProps {
   onQuote?: (text: string) => void;
   /** Tambah referensi berkas ke kolom pesan; tidak mengirim apa pun. */
   onAddContext?: (path: string, repo?: string, lines?: LineRange) => void;
+  /** Lampirkan berkas ke pesan utama; tidak mengirim apa pun. */
+  onAttach?: (files: File[]) => void;
   /** Mode lebar: panel mengambil sisa jendela, batas lebar CSS dilepas. */
   wide?: boolean;
   /** Nyalakan atau matikan mode lebar dari tab Desain. */
@@ -127,7 +130,7 @@ export interface PanelProps {
 }
 
 const PANEL_LABEL =
-  "Perubahan, langkah, tugas latar, tim, konteks, berkas, git, checkpoint, rahasia, wiki, perintah, terminal, browser, rencana, dan kinerja";
+  "Perubahan, langkah, tugas latar, tim, konteks, berkas, git, checkpoint, rahasia, wiki, perintah, terminal, browser, Android, rencana, dan kinerja";
 
 /** Kunci navigasi keyboard pada rel ikon. */
 const RAIL_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End"]);
@@ -168,6 +171,8 @@ interface PanelTabBodyProps {
   onQuote?: (text: string) => void;
   /** Tambah referensi berkas ke kolom pesan sesi aktif. */
   onAddContext?: (path: string, repo?: string, lines?: LineRange) => void;
+  /** Lampirkan berkas ke pesan utama. */
+  onAttach?: (files: File[]) => void;
   /** Perbesar atau pulihkan jendela panel; cadangan tombol layar penuh browser. */
   onToggleMaximize?: () => void;
   /** Jendela panel sedang diperbesar? */
@@ -219,6 +224,7 @@ function PanelTabBody(props: PanelTabBodyProps) {
     onSessionChanged,
     onQuote,
     onAddContext,
+    onAttach,
     onToggleMaximize,
     maximized,
     wide,
@@ -370,6 +376,7 @@ function PanelTabBody(props: PanelTabBodyProps) {
       <BrowserTab api={api} onToggleMaximize={onToggleMaximize} maximized={maximized} />
     );
   }
+  if (tab === "android") return <AndroidTab api={api} onAttach={onAttach} />;
   return (
     <FilesTab
       api={api}
@@ -400,6 +407,7 @@ export function Panel({
   onSessionChanged,
   onQuote,
   onAddContext,
+  onAttach,
   wide,
   onWideChange,
   focus,
@@ -818,6 +826,7 @@ export function Panel({
                   onSessionChanged={onSessionChanged}
                   onQuote={onQuote}
                   onAddContext={onAddContext}
+                  onAttach={onAttach}
                   onToggleMaximize={sempit ? undefined : () => perbesar(pane.id)}
                   maximized={layout.maximized === pane.id}
                   wide={wide}

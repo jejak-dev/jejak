@@ -31,6 +31,7 @@ export interface FeaturesRoutesOptions {
 const LABELS: Record<FeatureName, string> = {
   terminal: "Terminal",
   browser: "Browser",
+  android: "Android",
 };
 
 function jsonResponse(status: number, payload: unknown): Response {
@@ -67,6 +68,7 @@ export function featuresRoutes(options: FeaturesRoutesOptions): Elysia {
   const status = (): FeatureStatus => ({
     terminal: state("terminal"),
     browser: state("browser"),
+    android: state("android"),
   });
 
   return plugin

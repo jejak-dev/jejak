@@ -122,6 +122,10 @@ import {
 import { featuresRoutes } from "./routes/features";
 import { acpAgentsRoutes } from "./routes/acp-agents";
 import { terminalRoutes } from "./routes/terminal";
+import { androidRoutes, maybeUpgradeAndroid } from "./routes/android";
+import { AndroidManager } from "./android/android-manager";
+import { androidWebsocket } from "./android/android-ws";
+import { muxWebsocket } from "./websocket-mux";
 import { TerminalManager } from "./terminal/terminal-manager";
 import { maybeUpgradeTerminal, terminalWebsocket } from "./terminal/terminal-ws";
 import { browserRoutes } from "./routes/browser";
@@ -136,6 +140,8 @@ import { FeatureGate } from "./features/feature-gate";
 import {
   defaultFeatureStore,
   resolveFeature,
+  FEATURE_ENV,
+  FEATURE_NAMES,
   type FeatureName,
   type FeatureState,
   type FeatureStore,
@@ -286,7 +292,9 @@ export interface CreateAppOptions {
   terminal?: TerminalManager;
   /** Browser headless (satu Chromium per proses); disuntikkan berarti fitur menyala. */
   browser?: BrowserManager;
-  /** Penyimpanan status fitur (terminal, browser); default berkas di JEJAK_HOME. */
+  /** Perangkat dan emulator Android; disuntikkan berarti fitur menyala. */
+  android?: AndroidManager;
+  /** Penyimpanan status fitur (terminal, browser, android); default berkas di JEJAK_HOME. */
   features?: FeatureStore;
   /** Penyimpanan pengaturan model narator; default berkas di JEJAK_HOME. */
   naratorSettings?: NaratorSettingsStore;
@@ -343,6 +351,7 @@ export interface DesktopOptions {
 export interface FeatureGates {
   terminal: FeatureGate<TerminalManager>;
   browser: FeatureGate<BrowserManager>;
+  android: FeatureGate<AndroidManager>;
 }
 
 /** Ringkasan otomatis akhir sesi menjadi usulan memory proyek (lapis episodik). */
@@ -444,8 +453,8 @@ export function createApp(options: CreateAppOptions = {}) {
         }
       : undefined);
 
-  // Fitur (terminal, browser) mati secara default. Saklar ada di Pengaturan;
-  // env `JEJAK_TERMINAL`/`JEJAK_BROWSER` tetap menang atas berkas.
+  // Fitur (terminal, browser, android) mati secara default. Saklar ada di Pengaturan;
+  // env `JEJAK_TERMINAL`/`JEJAK_BROWSER`/`JEJAK_ANDROID` tetap menang atas berkas.
   const featureStore = options.features ?? defaultFeatureStore(env);
   const storedFeatures = featureStore.get();
   const terminalGate = new FeatureGate<TerminalManager>({
@@ -464,6 +473,13 @@ export function createApp(options: CreateAppOptions = {}) {
     },
     close: (manager) => manager.close(),
   });
+  const androidGate = new FeatureGate<AndroidManager>({
+    create: () => options.android ?? new AndroidManager({ env }),
+    close: (manager) => manager.close(),
+  });
+  if (options.android !== undefined || resolveFeature("android", env, storedFeatures).enabled) {
+    androidGate.enable();
+  }
   if (options.terminal !== undefined) {
     terminalGate.enable();
   } else if (resolveFeature("terminal", env, storedFeatures).enabled) {
@@ -476,28 +492,22 @@ export function createApp(options: CreateAppOptions = {}) {
   }
   // Env mengunci fitur: nilainya menang, juga saat manajer disuntikkan.
   const envLocked = (name: FeatureName): "1" | "0" | undefined => {
-    const raw = env[name === "terminal" ? "JEJAK_TERMINAL" : "JEJAK_BROWSER"]?.trim();
+    const raw = env[FEATURE_ENV[name]]?.trim();
     return raw === "1" || raw === "0" ? raw : undefined;
   };
-  if (envLocked("terminal") === "0") void terminalGate.disable().catch(() => undefined);
-  if (envLocked("browser") === "0") void browserGate.disable().catch(() => undefined);
+  const gateOf = { terminal: terminalGate, browser: browserGate, android: androidGate };
+  for (const name of FEATURE_NAMES) {
+    if (envLocked(name) === "0") void gateOf[name].disable().catch(() => undefined);
+  }
   /** Status efektif fitur: gerbang menentukan menyala, env menentukan terkunci. */
-  const featureState = (name: FeatureName): FeatureState => {
-    const locked =
-      env[name === "terminal" ? "JEJAK_TERMINAL" : "JEJAK_BROWSER"]?.trim() === "1" ||
-      env[name === "terminal" ? "JEJAK_TERMINAL" : "JEJAK_BROWSER"]?.trim() === "0";
-    const enabled = name === "terminal" ? terminalGate.isEnabled : browserGate.isEnabled;
-    return { enabled, locked };
-  };
+  const featureState = (name: FeatureName): FeatureState => ({
+    enabled: gateOf[name].isEnabled,
+    locked: envLocked(name) !== undefined,
+  });
   /** Terapkan status fitur: mematikan menutup sesi atau proses berjalan. */
   const applyFeature = async (name: FeatureName, enabled: boolean): Promise<void> => {
-    if (name === "terminal") {
-      if (enabled) terminalGate.enable();
-      else await terminalGate.disable();
-      return;
-    }
-    if (enabled) browserGate.enable();
-    else await browserGate.disable();
+    if (enabled) gateOf[name].enable();
+    else await gateOf[name].disable();
   };
 
   const questionService =
@@ -1150,6 +1160,8 @@ export function createApp(options: CreateAppOptions = {}) {
       audit: options.audit,
     }),
   );
+  // Di luar rantai: satu `.use` lagi membuat tipe Elysia terlalu dalam (TS2589).
+  app.use(androidRoutes({ manager: () => androidGate.get(), audit: options.audit }));
   const result = app.use(clientRoutes(options.client));
   if (memoryBridge !== undefined) {
     // Seam untuk tes dan integrasi in-process: membuka sesi memory tanpa HTTP.
@@ -1160,6 +1172,7 @@ export function createApp(options: CreateAppOptions = {}) {
   (result as unknown as { featureGates?: FeatureGates }).featureGates = {
     terminal: terminalGate,
     browser: browserGate,
+    android: androidGate,
   };
   // Seam untuk penutupan runner ACP yang dibuat di sini.
   (result as unknown as { acpRunners?: AcpRunner[] }).acpRunners = acpRunners;
@@ -1171,6 +1184,15 @@ export function createApp(options: CreateAppOptions = {}) {
   // Seam untuk katalog perintah: dipakai tes dan integrasi in-process.
   (result as unknown as { commands?: CommandCatalog }).commands = commandCatalog;
   return result;
+}
+
+/** Upgrade WebSocket terminal, lalu Android. */
+function maybeUpgradeSockets(
+  request: Request,
+  response: Response,
+  server: Parameters<typeof maybeUpgradeTerminal>[2],
+): Response | undefined {
+  return maybeUpgradeAndroid(request, maybeUpgradeTerminal(request, response, server), server);
 }
 
 function mcpUrlFor(host: string, port: number, secure: boolean): string {
@@ -1238,6 +1260,9 @@ export function startServer(options: ServeOptions = {}): ServeHandle {
   const terminalManager = (): TerminalManager | undefined =>
     (holder.app as unknown as { featureGates?: FeatureGates } | undefined)?.featureGates
       ?.terminal.get();
+  const androidManager = (): AndroidManager | undefined =>
+    (holder.app as unknown as { featureGates?: FeatureGates } | undefined)?.featureGates
+      ?.android.get();
   // Penyimpanan sandi dan jaringan dipakai bersama oleh aplikasi dan manajer.
   const passwordStore = defaultPasswordStore(process.env);
   const networkStore = defaultNetworkStore(process.env);
@@ -1254,6 +1279,11 @@ export function startServer(options: ServeOptions = {}): ServeHandle {
   // Manajer akses dari jaringan hanya dibuat bila listener utama loopback:
   // server yang sudah terbuka ke jaringan tak boleh menambah listener kedua.
   // Tunnel Cloudflare hanya ada bersama manajer jaringan (butuh listener-nya).
+  // Satu handler websocket untuk semua listener.
+  const websocket = muxWebsocket(
+    terminalWebsocket(terminalManager),
+    androidWebsocket(androidManager, audit),
+  );
   const tunnelTokenStore = defaultTunnelTokenStore(process.env);
   const tunnel: TunnelManager | undefined =
     isLoopbackHostname(host)
@@ -1277,9 +1307,9 @@ export function startServer(options: ServeOptions = {}): ServeHandle {
             hostname: opts.hostname,
             port: opts.port,
             idleTimeout: 30,
-            websocket: terminalWebsocket(terminalManager),
+            websocket,
             fetch: async (request, srv) =>
-              maybeUpgradeTerminal(request, await opts.fetch(request, srv), srv),
+              maybeUpgradeSockets(request, await opts.fetch(request, srv), srv),
           }),
         networkInterfaces: localNetworkInterfaces,
         passwordStore,
@@ -1322,9 +1352,9 @@ export function startServer(options: ServeOptions = {}): ServeHandle {
     // Sama dengan bawaan `.listen` Elysia (30 dtk); bawaan Bun (10 dtk) lebih pendek
     // dari jeda ping SSE (15 dtk) sehingga aliran sesi bisa terputus.
     idleTimeout: 30,
-    websocket: terminalWebsocket(terminalManager),
+    websocket,
     fetch: async (request, srv) =>
-      maybeUpgradeTerminal(request, await mainHandler(request, srv), srv),
+      maybeUpgradeSockets(request, await mainHandler(request, srv), srv),
     ...(options.tls === undefined ? {} : { tls: options.tls }),
   });
   const port = server.port ?? requestedPort;
@@ -1424,6 +1454,9 @@ export function startServer(options: ServeOptions = {}): ServeHandle {
       // Penanda permanen: setelah keluar, browser tak boleh menyalakan
       // Chrome lagi (Chrome yang baru luncur tak boleh jadi yatim).
       browser?.shutdownSync();
+      const android = gates.android.peek();
+      android?.shutdownSync();
+      void gates.android.shutdown().catch(() => undefined);
     });
   }
   // Penutup yang boleh menunggu (dipakai `stop()`).
@@ -1434,6 +1467,7 @@ export function startServer(options: ServeOptions = {}): ServeHandle {
     asyncClosers.push(async () => {
       await gates.terminal.shutdown();
       await gates.browser.shutdown();
+      await gates.android.shutdown();
     });
   }
   let sudahTutup = false;

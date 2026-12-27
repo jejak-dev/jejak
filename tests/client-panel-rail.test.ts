@@ -23,7 +23,7 @@ describe("rel ikon panel", () => {
     ]);
     expect(PANEL_RAIL_GROUPS.map((group) => group.tabs.map((tab) => tab.id))).toEqual([
       ["changes", "git", "files", "checkpoints", "design"],
-      ["aside", "plan", "report", "team", "todos", "tasks", "context", "commands", "terminal", "browser", "perf"],
+      ["aside", "plan", "report", "team", "todos", "tasks", "context", "commands", "terminal", "browser", "android", "perf"],
       ["wiki", "rahasia"],
     ]);
   });
@@ -51,6 +51,7 @@ describe("rel ikon panel", () => {
       "commands",
       "terminal",
       "browser",
+      "android",
       "perf",
       "wiki",
       "rahasia",

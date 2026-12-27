@@ -44,6 +44,7 @@ describe("rute fitur", () => {
     expect(await jawaban.json()).toEqual({
       terminal: { enabled: false, locked: false },
       browser: { enabled: false, locked: false },
+      android: { enabled: false, locked: false },
     });
     audit.close();
   });
@@ -55,6 +56,7 @@ describe("rute fitur", () => {
     expect(await jawaban.json()).toEqual({
       terminal: { enabled: true, locked: false },
       browser: { enabled: false, locked: false },
+      android: { enabled: false, locked: false },
     });
     const isi = audit.list({ kind: "pengaturan", limit: 20 });
     const entri = isi.find((e) => e.summary.includes("terminal"));
@@ -81,6 +83,7 @@ describe("rute fitur", () => {
     expect(await status.json()).toEqual({
       terminal: { enabled: true, locked: true },
       browser: { enabled: false, locked: false },
+      android: { enabled: false, locked: false },
     });
     const tolak = await req("PUT", "/api/features", { terminal: false });
     expect(tolak.status).toBe(409);
@@ -130,6 +133,7 @@ describe("rute fitur", () => {
     expect(await status.json()).toEqual({
       terminal: { enabled: false, locked: true },
       browser: { enabled: false, locked: false },
+      android: { enabled: false, locked: false },
     });
     expect((await req("GET", "/api/terminal")).status).toBe(503);
     audit.close();

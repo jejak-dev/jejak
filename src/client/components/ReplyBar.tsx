@@ -48,6 +48,8 @@ export interface ReplyBarProps {
     mention?: boolean;
     /** `text` adalah teks yang diblok di percakapan. */
     selection?: SelectionAction;
+    /** Berkas yang dilampirkan; kolom teks tidak diubah. */
+    files?: File[];
   };
   /** Saran prompt berikutnya; chipnya tampil di atas komposer. */
   suggestion?: Suggestion;
@@ -262,6 +264,10 @@ export function ReplyBar({
   useEffect(() => {
     if (draft === undefined || appliedDrafts.has(draft)) return;
     appliedDrafts.add(draft);
+    if (draft.files !== undefined) {
+      void att.add(draft.files);
+      return;
+    }
     const value = draft.text;
     const selection = draft.selection;
     if (selection !== undefined) {

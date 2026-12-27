@@ -38,7 +38,7 @@ export interface FeatureSettingsViewProps {
 /** Tampilan kartu Fitur tanpa hook; dipakai uji render tanpa DOM. */
 export function FeatureSettingsView(props: FeatureSettingsViewProps) {
   const confirm = props.confirm;
-  const tone = confirm === "terminal" ? "danger" : "default";
+  const tone = confirm === "terminal" || confirm === "android" ? "danger" : "default";
 
   return (
     <section class="jk-feature-settings" aria-labelledby="jk-feature-title">
@@ -109,7 +109,7 @@ export function FeatureSettingsView(props: FeatureSettingsViewProps) {
   );
 }
 
-/** Kartu Fitur di halaman Pengaturan: saklar terminal dan browser. */
+/** Kartu Fitur di halaman Pengaturan: saklar terminal, browser, dan Android. */
 export function FeatureSettings({ api }: { api: ApiClient }) {
   const [status, setStatus] = useState<FeatureStatus | undefined>(undefined);
   const [loading, setLoading] = useState(true);
@@ -168,7 +168,7 @@ export function FeatureSettings({ api }: { api: ApiClient }) {
   const dialog = useConfirmDialogBindings({
     open: confirm !== undefined,
     busy: false,
-    tone: confirm === "terminal" ? "danger" : "default",
+    tone: confirm === "terminal" || confirm === "android" ? "danger" : "default",
     onCancel,
   });
 

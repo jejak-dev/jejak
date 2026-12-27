@@ -95,6 +95,7 @@ import type {
 } from "../../server/workspaces/workspace-files";
 import type { WorkspaceView } from "../../server/workspaces/workspace-service";
 import type { WikiPage, WikiPageRef, WikiProject, WikiSync } from "./wiki";
+import { parseAndroidStatus, type AndroidStatus } from "./android-input";
 import { parseFeatureStatus, type FeatureName, type FeatureStatus } from "./features";
 import { parseNaratorSettings, type NaratorSettings } from "./narator-settings";
 import type { NaratorAnswer, VoiceModeTurn } from "./voice-mode";
@@ -1253,7 +1254,13 @@ export interface ApiClient {
   getBudgetStatus(sessionId?: string): Promise<BudgetStatusResult>;
   getSandbox(): Promise<SandboxState>;
   putSandbox(patch: SandboxPatch): Promise<SandboxConfigItem>;
-  /** Status fitur (terminal, browser) beserta kunci env. */
+  /** Alat, perangkat, dan AVD Android. */
+  getAndroid(): Promise<AndroidStatus>;
+  startAndroidAvd(name: string): Promise<void>;
+  stopAndroidAvd(serial: string): Promise<void>;
+  /** Tangkapan layar perangkat sebagai PNG. */
+  androidScreenshot(serial: string): Promise<Blob>;
+  /** Status fitur (terminal, browser, Android) beserta kunci env. */
   getFeatures(): Promise<FeatureStatus>;
   /** Nyalakan atau matikan fitur; status terbaru dikembalikan. */
   putFeatures(patch: Partial<Record<FeatureName, boolean>>): Promise<FeatureStatus>;
@@ -4173,6 +4180,45 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return sandboxConfigFrom(field(data, "config"));
     },
 
+    async getAndroid() {
+      const parsed = parseAndroidStatus(await request("GET", "/api/android"));
+      if (parsed === undefined) throw new ApiError("respons server tidak valid", 200);
+      return parsed;
+    },
+
+    async startAndroidAvd(name) {
+      await request("POST", "/api/android/avds/start", { name });
+    },
+
+    async stopAndroidAvd(serial) {
+      await request("POST", "/api/android/avds/stop", { serial });
+    },
+
+    async androidScreenshot(serial) {
+      let response: Response;
+      try {
+        response = await doFetch(`${baseUrl}/api/android/screenshot`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ serial }),
+        });
+      } catch {
+        throw new ApiError("tidak dapat terhubung ke server", 0);
+      }
+      if (!response.ok) {
+        let message = `permintaan gagal (status ${response.status})`;
+        try {
+          const serverError = field(await response.json(), "error");
+          if (typeof serverError === "string" && serverError !== "") message = serverError;
+        } catch {
+          // Pakai pesan bawaan.
+        }
+        if (response.status === 401) options.onUnauthorized?.();
+        throw new ApiError(message, response.status);
+      }
+      return response.blob();
+    },
+
     async getFeatures() {
       const data = await request("GET", "/api/features");
       const parsed = parseFeatureStatus(data);
@@ -4184,6 +4230,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const body: Record<string, boolean> = {};
       if (patch.terminal !== undefined) body.terminal = patch.terminal;
       if (patch.browser !== undefined) body.browser = patch.browser;
+      if (patch.android !== undefined) body.android = patch.android;
       const data = await request("PUT", "/api/features", body);
       const parsed = parseFeatureStatus(data);
       if (parsed === undefined) throw new ApiError("respons server tidak valid", 200);

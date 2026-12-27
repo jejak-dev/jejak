@@ -1,7 +1,7 @@
 import { providersHash } from "./format";
 
 /** Fitur yang bisa dinyalakan lewat Pengaturan. */
-export const FEATURE_NAMES = ["terminal", "browser"] as const;
+export const FEATURE_NAMES = ["terminal", "browser", "android"] as const;
 
 export type FeatureName = (typeof FEATURE_NAMES)[number];
 
@@ -15,18 +15,21 @@ export interface FeatureState {
 export interface FeatureStatus {
   terminal: FeatureState;
   browser: FeatureState;
+  android: FeatureState;
 }
 
 /** Variabel lingkungan yang mengunci tiap fitur. */
 export const FEATURE_ENV: Record<FeatureName, string> = {
   terminal: "JEJAK_TERMINAL",
   browser: "JEJAK_BROWSER",
+  android: "JEJAK_ANDROID",
 };
 
 /** Nama fitur untuk ditampilkan. */
 export const FEATURE_LABELS: Record<FeatureName, string> = {
   terminal: "Terminal",
   browser: "Browser",
+  android: "Android",
 };
 
 /** Keterangan singkat tiap fitur di kartu Pengaturan. */
@@ -35,6 +38,8 @@ export const FEATURE_DESCRIPTIONS: Record<FeatureName, string> = {
     "Akses shell penuh pada komputermu, tanpa sandbox. Nyalakan hanya bila kamu yang mengendalikan sesinya.",
   browser:
     "Chromium terpisah yang bisa dilihat di panel dan dipakai agent. Memakai profil sendiri, bukan profil Chrome-mu.",
+  android:
+    "Layar emulator atau HP Android di panel, bisa dilihat dan dikendalikan. Memakai adb dan scrcpy yang terpasang.",
 };
 
 /** Pesan risiko saat menyalakan fitur (dipakai di modal konfirmasi). */
@@ -43,6 +48,8 @@ export const FEATURE_RISKS: Record<FeatureName, string> = {
     "Terminal memberi akses shell penuh dengan hak akunmu, tanpa sandbox. Perintah agent di terminal berjalan tanpa batas dan bisa mengubah berkas di komputermu.",
   browser:
     "Browser memakai profil terpisah milik Jejak. Agent bisa membuka halaman dan melihat isinya lewat panel browser.",
+  android:
+    "Panel Android bisa mengendalikan emulator dan HP asli yang tersambung lewat adb, termasuk mengetuk, mengetik, dan mengambil tangkapan layar.",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -60,8 +67,9 @@ export function parseFeatureStatus(raw: unknown): FeatureStatus | undefined {
   if (!isRecord(raw)) return undefined;
   const terminal = stateFrom(raw.terminal);
   const browser = stateFrom(raw.browser);
-  if (terminal === undefined || browser === undefined) return undefined;
-  return { terminal, browser };
+  const android = stateFrom(raw.android);
+  if (terminal === undefined || browser === undefined || android === undefined) return undefined;
+  return { terminal, browser, android };
 }
 
 /** Pesan galat singkat dari galat API atau galat biasa. */

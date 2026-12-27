@@ -357,6 +357,7 @@ export function App() {
         append?: boolean;
         mention?: boolean;
         selection?: SelectionAction;
+        files?: File[];
       }
     | undefined
   >(undefined);
@@ -571,6 +572,15 @@ export function App() {
         nonce: draftNonceRef.current,
         mention: true,
       });
+    },
+    [selected],
+  );
+  // Berkas dari panel (mis. tangkapan layar Android) jadi lampiran, tanpa kirim.
+  const onAttach = useCallback(
+    (files: File[]): void => {
+      if (selected === undefined) return;
+      draftNonceRef.current += 1;
+      setDraft({ sessionId: selected.id, text: "", nonce: draftNonceRef.current, files });
     },
     [selected],
   );
@@ -1549,6 +1559,7 @@ export function App() {
                   onSessionChanged={() => void refresh()}
                   onQuote={onQuote}
                   onAddContext={onAddContext}
+                  onAttach={onAttach}
                   width={focusActive ? undefined : panelNow}
                   wide={wideActive}
                   onWideChange={openDesignWide}
