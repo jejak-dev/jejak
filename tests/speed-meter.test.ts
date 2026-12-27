@@ -20,7 +20,7 @@ const stop = stream({ type: "message_stop" });
 /** Satu panggilan teks: blok di `at`, `count` delta, ditutup di `end`. */
 function textCall(at: number, end: number, tokens: number, count = 10, ttft?: number): Step[] {
   const deltas: Step[] = Array.from({ length: count }, (_, i) => [
-    at + 1 + i * ((end - at - 2) / count),
+    at + 25 + i * ((end - at - 26) / count),
     text("kata ".repeat(Math.ceil(tokens / count))),
   ]);
   return [[at, start(ttft)], [at, block("text")], ...deltas, [end, usage(tokens)], [end, stop]];
@@ -50,8 +50,8 @@ const MEASURED: Step[] = [
 describe("createSpeedMeter", () => {
   test("urutan hasil ukur: hanya panggilan kedua yang dihitung, tunggu awal dari keduanya", () => {
     const speed = measure(MEASURED);
-    expect(speed).toEqual({ outputTokens: 162, genMs: 8160, calls: 1, ttftMs: 19873 });
-    expect((speed!.outputTokens * 1000) / speed!.genMs).toBeCloseTo(19.9, 1);
+    expect(speed).toEqual({ outputTokens: 161, genMs: 8160, calls: 1, ttftMs: 19873 });
+    expect((speed!.outputTokens * 1000) / speed!.genMs).toBeCloseTo(19.7, 1);
   });
 
   test("ttft ditambah jeda sampai blok pertama; tanpa ttft_ms field tak ada", () => {
@@ -59,6 +59,20 @@ describe("createSpeedMeter", () => {
     steps[0] = [900, start(200)];
     expect(measure(steps)?.ttftMs).toBe(300);
     expect(measure(textCall(1000, 3000, 40))).toEqual({ outputTokens: 40, genMs: 2000, calls: 1 });
+  });
+
+  test("awal jawaban yang ditahan provider lalu dikirim sekaligus tidak ikut dihitung", () => {
+    // Bentuk aliran DeepSeek lewat agregator: 200 huruf tiba di momen pertama.
+    const steps: Step[] = [
+      [3415, start(3415)],
+      [3415, block("thinking")],
+      [3415, delta({ type: "thinking_delta", thinking: "a".repeat(150) })],
+      [3420, delta({ type: "thinking_delta", thinking: "a".repeat(50) })],
+      ...Array.from({ length: 10 }, (_, i): Step => [3500 + i * 60, text("a".repeat(40))]),
+      [4115, usage(150)],
+      [4115, stop],
+    ];
+    expect(measure(steps)).toEqual({ outputTokens: 100, genMs: 700, calls: 1, ttftMs: 3415 });
   });
 
   test("kiriman sekaligus tidak dihitung", () => {
