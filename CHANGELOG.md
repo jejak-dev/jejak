@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.2.0-beta.13] - 2026-12-27
+
 ### Ditambahkan
 
 - Linux (.deb): pembaruan bisa dipasang dari dalam Jejak. Sistem meminta sandi lewat jendelanya sendiri; bila gagal, tersedia perintah terminal yang bisa disalin. Dari beta.12 atau yang lebih lama, versi ini masih perlu dipasang manual sekali.
