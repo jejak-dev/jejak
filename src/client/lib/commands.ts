@@ -51,6 +51,7 @@ export function fuzzyScore(query: string, label: string): number | undefined {
 
 export type CommandId =
   | "new-session"
+  | "open-attention"
   | "open-workspace"
   | "open-mcp"
   | "open-audit"
@@ -157,6 +158,13 @@ export function buildCommands({
     label: "Sembunyikan/Tampilkan sidebar",
     group: "aksi",
     run: "toggle-sidebar",
+  });
+  commands.push({
+    id: "open-attention",
+    label: "Buka yang perlu perhatian",
+    hint: "a",
+    group: "aksi",
+    run: "open-attention",
   });
   commands.push({ id: "focus-search", label: "Cari sesi", hint: "/", group: "aksi", run: "focus-search" });
   commands.push({

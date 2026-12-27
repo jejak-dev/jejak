@@ -1239,6 +1239,51 @@ describe("SessionManager durasi giliran", () => {
   });
 });
 
+describe("SessionManager lastResultAt", () => {
+  test("diisi saat result dan bertahan setelah manager dibuat ulang", async () => {
+    const path = join(dir, "sessions.db");
+    const waktu = "2026-02-03T04:05:06.000Z";
+    const first = new SqliteSessionStore(path);
+    const mgr = manager({
+      runner: scriptedRunner([{ type: "result", ok: true }]),
+      now: () => new Date(waktu),
+      store: first,
+    });
+    const info = await createOk(mgr);
+    await mgr.done(info.id);
+    expect(mgr.get(info.id)?.lastResultAt).toBe(waktu);
+    first.close();
+
+    const reopened = new SqliteSessionStore(path);
+    const restored = manager({ runner: scriptedRunner([]), store: reopened });
+    expect(restored.get(info.id)?.lastResultAt).toBe(waktu);
+    reopened.close();
+  });
+
+  test("restart di tengah giliran tidak mengisinya", async () => {
+    const path = join(dir, "sessions.db");
+    const first = new SqliteSessionStore(path);
+    const mgr = manager({
+      runner: {
+        async *run() {
+          yield { type: "session", sessionId: "sdk-putus" };
+          await new Promise(() => {});
+        },
+      },
+      store: first,
+    });
+    const info = await createOk(mgr);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const reopened = new SqliteSessionStore(path);
+    const restored = manager({ runner: scriptedRunner([]), store: reopened });
+    expect(restored.get(info.id)?.status).toBe("gagal");
+    expect(restored.get(info.id)?.lastResultAt).toBeUndefined();
+    reopened.close();
+    first.close();
+  });
+});
+
 describe("SessionManager + store", () => {
   function storePath(): string {
     return join(dir, "sessions.db");

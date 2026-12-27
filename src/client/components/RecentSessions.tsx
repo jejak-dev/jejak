@@ -1,4 +1,5 @@
 import type { SessionInfo } from "../../server/sessions/session-manager";
+import { ATTENTION_TEXT, type AttentionItem } from "../lib/attention";
 import { folderName, formatAgo, sessionHash } from "../lib/format";
 import { sortMobileSessions } from "../lib/mobile";
 import {
@@ -21,6 +22,8 @@ export interface RecentSessionsProps {
   variant?: "home" | "mobile";
   /** Pilihan proyek tersembunyi; bawaan dibaca dari localStorage. */
   projectView?: ProjectViewState;
+  /** Sesi yang perlu perhatian; hanya dipakai varian `mobile`. */
+  attention?: readonly AttentionItem[];
 }
 
 /**
@@ -33,15 +36,24 @@ export function RecentSessions({
   limit = 4,
   variant = "home",
   projectView,
+  attention = [],
 }: RecentSessionsProps) {
   const now = new Date();
   const mobile = variant === "mobile";
-  const aktif = filterHiddenProjectSessions(
-    filterSessions(sessions, ""),
-    projectView ?? loadProjectView(),
+  const reasons = new Map(
+    (mobile ? attention : []).map((item) => [item.session.id, item.reason]),
   );
+  const unread = new Set(
+    [...reasons].filter(([, reason]) => reason !== "menunggu").map(([id]) => id),
+  );
+  const semua = filterSessions(sessions, "");
+  const tampil = new Set(
+    filterHiddenProjectSessions(semua, projectView ?? loadProjectView()).map((s) => s.id),
+  );
+  // Sesi yang perlu perhatian tetap tampil walau proyeknya disembunyikan.
+  const aktif = semua.filter((session) => tampil.has(session.id) || reasons.has(session.id));
   const terbaru = mobile
-    ? sortMobileSessions(aktif)
+    ? sortMobileSessions(aktif, unread)
     : aktif
         .slice()
         .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
@@ -70,6 +82,7 @@ export function RecentSessions({
       <ul class="jk-home-recent-list">
         {terbaru.map((session) => {
           const label = dotLabel(session);
+          const reason = reasons.get(session.id);
           return (
             <li key={session.id}>
               <a
@@ -83,7 +96,14 @@ export function RecentSessions({
                   aria-label={label}
                   aria-hidden={label === undefined ? "true" : undefined}
                 />
-                <span class="jk-home-recent-name">{session.title}</span>
+                <span
+                  class={`jk-home-recent-name${unread.has(session.id) ? " jk-session-unread" : ""}`}
+                >
+                  {session.title}
+                </span>
+                {reason !== undefined && (
+                  <span class="jk-home-recent-reason">{ATTENTION_TEXT[reason]}</span>
+                )}
                 <span class="jk-home-recent-folder">{folderName(session.cwd)}</span>
                 <time class="jk-home-recent-time" dateTime={session.updatedAt}>
                   {formatAgo(session.updatedAt, now)}

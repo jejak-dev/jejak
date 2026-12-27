@@ -90,13 +90,15 @@ describe("Sidebar bersih: baris sesi", () => {
     expect(baris[1]?.getAttribute("title")).toContain("Sesi bypass");
   });
 
-  test("mode bypass merender titik dengan aria-label penjelas", () => {
+  test("mode bypass merender ikon perisai dengan aria-label penjelas", () => {
     const root = sidebar({});
     const bypass = findAll(root, (node) => berkelas(node, "jk-session-bypass"));
     expect(bypass).toHaveLength(1);
     expect(bypass[0]?.getAttribute("aria-label")).toBe(
       "Izin dilewati: agen menjalankan tool tanpa bertanya",
     );
+    // Ikon perisai redup, bukan titik kuning yang terbaca "butuh perhatian".
+    expect(findAll(bypass[0]!, (node) => berkelas(node, "jk-icon"))).toHaveLength(1);
   });
 });
 

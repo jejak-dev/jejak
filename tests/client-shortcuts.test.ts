@@ -52,7 +52,7 @@ describe("matchShortcut di luar input", () => {
   });
 
   test("tombol lain tidak memicu apa pun", () => {
-    expect(matchShortcut(key("a"))).toBe(undefined);
+    expect(matchShortcut(key("z"))).toBe(undefined);
     expect(matchShortcut(key("ArrowUp"))).toBe(undefined);
     expect(matchShortcut(key("k"))).toBe(undefined);
   });

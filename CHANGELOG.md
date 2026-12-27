@@ -8,6 +8,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ### Ditambahkan
 
+- Sidebar: bagian "Perlu perhatian" berisi sesi yang menunggu kamu, gagal, atau selesai dan belum dibuka (juga di daftar ponsel), dengan "Tandai dibaca", pintasan `a`, dan perintah palet. Penanda "izin dilewati" kini berupa ikon perisai.
 - Bilah teks terpilih: tombol "Salin MD" dan "Salin WA" menyalin potongan sebagai Markdown atau berformat WhatsApp.
 - Chat samping: tombol "Kirim ke chat utama" mengirim pertanyaan dan jawabannya sebagai acuan; pesan masuk antrean bila agent sedang bekerja.
 - Sidebar: proyek dapat dilipat dan disembunyikan; proyek tersembunyi tampil di bagian "Proyek tersembunyi" untuk ditampilkan lagi, dan pencarian sesi tetap mencakup semua proyek.

@@ -17,6 +17,7 @@ export type ShortcutAction =
   | "help"
   | "search"
   | "new-session"
+  | "attention"
   | "toggle-panel"
   | "toggle-sidebar"
   | "prev-session"
@@ -65,6 +66,7 @@ export const SHORTCUT_LIST: readonly { label: string; keys: string }[] = [
   { label: "Bantuan pintasan", keys: "?" },
   { label: "Cari sesi", keys: "/" },
   { label: "Sesi baru", keys: "n" },
+  { label: "Buka yang perlu perhatian", keys: "a" },
   { label: "Tampilkan/sembunyikan panel", keys: "p" },
   { label: "Sembunyikan/tampilkan sidebar", keys: "Ctrl B / ⌘B" },
   { label: "Sesi sebelumnya", keys: "Alt ↑" },
@@ -178,6 +180,9 @@ export function matchShortcut(event: KeyEventLike): ShortcutAction | undefined {
     case "n":
     case "N":
       return "new-session";
+    case "a":
+    case "A":
+      return "attention";
     case "p":
     case "P":
       return "toggle-panel";

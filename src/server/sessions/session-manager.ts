@@ -149,6 +149,8 @@ export interface SessionInfo {
   usage?: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; estimatedCostUsd?: number; sdkCostUsd?: number };
   /** Akumulasi lama eksekusi semua giliran sesi (ms). */
   durationMs?: number;
+  /** Waktu (ISO) event `result` terakhir; tak ada pada sesi lama. */
+  lastResultAt?: string;
   /** Tingkat anggaran terakhir; tidak ada bila tidak ada batas yang berlaku. */
   budget?: { session?: BudgetLevel; day?: BudgetLevel };
   /** Jumlah event yang mengandung rahasia; tidak ada bila 0. */
@@ -4757,6 +4759,10 @@ export class SessionManager {
       record.turnStartedAt = undefined;
       record.info.durationMs = (record.info.durationMs ?? 0) + durationMs;
       event = { ...event, durationMs, totalDurationMs: record.info.durationMs };
+    }
+    // Penutup buatan saat pemulihan bukan hasil giliran yang baru terjadi.
+    if (event.type === "result" && event.error !== RECOVERY_ERROR_MESSAGE) {
+      record.info.lastResultAt = this.now().toISOString();
     }
     event = this.withSandboxHint(record, event);
     const sanitized = sanitizeEventKeys(event, [

@@ -29,6 +29,7 @@ import { SelectionToolbar, type SelectionAction } from "./components/SelectionTo
 import { ReplyBar } from "./components/ReplyBar";
 import { dropAttachments } from "./components/useAttachments";
 import { dropSessionDrafts } from "./lib/drafts";
+import { useAttention } from "./lib/use-attention";
 import { GoalBar } from "./components/GoalBar";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { SessionHeader, Topbar } from "./components/SessionHeader";
@@ -226,6 +227,8 @@ export function App() {
   const selected = sessions.find((session) => session.id === selectedId);
   openSessionRef.current = selectedId ?? undefined;
   const timeline = useTimeline(api, selected);
+  const attention = useAttention(sessions, routeView === undefined ? selectedId : undefined);
+  const firstAttentionId = attention.items[0]?.session.id;
 
   const onOpenSession = useCallback(
     (id: string): void => {
@@ -748,6 +751,13 @@ export function App() {
         return;
       }
 
+      if (action === "attention") {
+        if (firstAttentionId === undefined) return;
+        event.preventDefault();
+        navigate(firstAttentionId);
+        return;
+      }
+
       if (action === "toggle-panel") {
         if (selected === undefined) return;
         event.preventDefault();
@@ -807,6 +817,7 @@ export function App() {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [
+    firstAttentionId,
     helpOpen,
     mobile,
     navigate,
@@ -853,6 +864,9 @@ export function App() {
         case "new-session":
           setPromptFocusTick(tick => tick + 1);
           navigate(undefined);
+          return;
+        case "open-attention":
+          if (firstAttentionId !== undefined) navigate(firstAttentionId);
           return;
         case "open-workspace":
           navigateToWorkspaces();
@@ -909,7 +923,7 @@ export function App() {
           return;
       }
     },
-    [api, mobile, wideMungkin, wideActive, selected, refresh, navigate, navigateToMcp, navigateToMemory, navigateToProviders, navigateToWorkspaces, navigateToAudit, navigateToInstruksi, navigateToSchedules, navigateToUsage, openGitPanel, openSecretsTab, openDesignWide, togglePanel, toggleSidebar],
+    [api, firstAttentionId, mobile, wideMungkin, wideActive, selected, refresh, navigate, navigateToMcp, navigateToMemory, navigateToProviders, navigateToWorkspaces, navigateToAudit, navigateToInstruksi, navigateToSchedules, navigateToUsage, openGitPanel, openSecretsTab, openDesignWide, togglePanel, toggleSidebar],
   );
 
   const commands = useMemo(
@@ -1267,6 +1281,8 @@ export function App() {
         usageActive={showingUsage}
         memoryProposed={memoryProposed}
         held={held}
+        attention={attention.items}
+        onMarkRead={attention.markAllRead}
         onCancelHeld={(id) => void onCancelHeld(id)}
         onDismissHeld={onDismissHeld}
         onRename={onRenameSession}
@@ -1607,6 +1623,7 @@ export function App() {
                 sessions={sessions}
                 variant={showingHome ? "mobile" : "home"}
                 projectView={projectView}
+                attention={attention.items}
               />
             </section>
           </>

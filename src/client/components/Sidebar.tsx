@@ -2,7 +2,8 @@ import { Fragment } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { SessionInfo } from "../../server/sessions/session-manager";
 import type { HeldPrompt } from "../lib/api";
-import { formatAgo, formatCost, groupSessions } from "../lib/format";
+import { ATTENTION_DOT, ATTENTION_TEXT, type AttentionItem } from "../lib/attention";
+import { folderName, formatAgo, formatCost, groupSessions } from "../lib/format";
 import { showsBypassMarker } from "../lib/permission-mode";
 import { canMutate, filterSessions, isArchived, splitArchived, validateTitle } from "../lib/sessions";
 import { draftKeys, subscribeDraftPresence } from "../lib/drafts";
@@ -44,6 +45,10 @@ export interface SidebarProps {
   memoryProposed?: number;
   /** Prompt tertahan yang tersimpan di server. */
   held?: HeldPrompt[];
+  /** Sesi yang perlu perhatian, sudah berurutan. */
+  attention?: readonly AttentionItem[];
+  /** Tandai semua yang gagal dan selesai sebagai sudah dibaca. */
+  onMarkRead?: () => void;
   /** Batalkan tahanan yang menunggu; isinya dipulihkan jadi draf. */
   onCancelHeld?: (id: string) => void;
   /** Tutup kartu tahanan yang tak menunggu apa pun. */
@@ -103,6 +108,9 @@ function potong(teks: string, maks: number): string {
   return `${bersih.slice(0, maks - 1)}…`;
 }
 
+/** Baris "Perlu perhatian" sebelum "N lainnya". */
+const ATTENTION_LIMIT = 5;
+
 type RowMode = "menu" | "rename" | "delete";
 
 /** Kunci localStorage untuk pilihan buka/tutup kelompok "Lainnya". */
@@ -145,6 +153,8 @@ export function Sidebar({
   usageActive = false,
   memoryProposed,
   held = [],
+  attention = [],
+  onMarkRead,
   onCancelHeld,
   onDismissHeld,
   onRename,
@@ -159,6 +169,10 @@ export function Sidebar({
 }: SidebarProps) {
   const now = new Date();
   const [query, setQuery] = useState("");
+  const [showAllAttention, setShowAllAttention] = useState(false);
+  const unread = new Set(
+    attention.filter((item) => item.reason !== "menunggu").map((item) => item.session.id),
+  );
   const [drafted, setDrafted] = useState(draftKeys);
   useEffect(() => {
     setDrafted(draftKeys());
@@ -501,7 +515,9 @@ export function Sidebar({
                 aria-label={label}
                 aria-hidden={label === undefined ? "true" : undefined}
               />
-              <span class="jk-session-title">{session.title}</span>
+              <span class={`jk-session-title${unread.has(session.id) ? " jk-session-unread" : ""}`}>
+                {session.title}
+              </span>
               {drafted.has(session.id) && session.id !== selectedId && (
                 <span class="jk-session-draft">Draf</span>
               )}
@@ -520,7 +536,9 @@ export function Sidebar({
                   title="Izin dilewati: agen menjalankan tool tanpa bertanya"
                   role="img"
                   aria-label="Izin dilewati: agen menjalankan tool tanpa bertanya"
-                />
+                >
+                  <Icon name="shield" size={12} />
+                </span>
               )}
             </button>
             {archived ? (
@@ -757,6 +775,44 @@ export function Sidebar({
                 }}
               />
             </div>
+          )}
+
+          {!searching && attention.length > 0 && (
+            <section class="jk-attention" aria-label="Perlu perhatian">
+              <div class="jk-attention-head">
+                <h2 class="jk-group-label">Perlu perhatian ({attention.length})</h2>
+                {unread.size > 0 && (
+                  <button type="button" class="jk-link-btn" onClick={() => onMarkRead?.()}>
+                    Tandai dibaca
+                  </button>
+                )}
+              </div>
+              <ul class="jk-session-items">
+                {(showAllAttention ? attention : attention.slice(0, ATTENTION_LIMIT)).map(
+                  ({ session, reason }) => (
+                    <li key={session.id}>
+                      <button
+                        type="button"
+                        class="jk-attention-row"
+                        onClick={() => onSelect(session.id)}
+                        title={session.title}
+                      >
+                        <span class={ATTENTION_DOT[reason]} aria-hidden="true" />
+                        <span class="jk-attention-title">{session.title}</span>
+                        <span class="jk-attention-meta">
+                          {folderName(session.cwd)} · {ATTENTION_TEXT[reason]}
+                        </span>
+                      </button>
+                    </li>
+                  ),
+                )}
+              </ul>
+              {!showAllAttention && attention.length > ATTENTION_LIMIT && (
+                <button type="button" class="jk-link-btn" onClick={() => setShowAllAttention(true)}>
+                  {attention.length - ATTENTION_LIMIT} lainnya
+                </button>
+              )}
+            </section>
           )}
 
           {sessions.length === 0 ? (

@@ -964,12 +964,74 @@ code {
 }
 
 .jk-session-bypass {
+  display: inline-flex;
   flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--warn);
+  color: var(--t3);
   margin-left: auto;
+}
+
+.jk-session-unread {
+  font-weight: 600;
+}
+
+/* Perlu perhatian */
+.jk-dot-new {
+  background: var(--t1) !important;
+}
+
+.jk-attention {
+  margin-bottom: 12px;
+}
+
+.jk-attention-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.jk-attention > .jk-link-btn,
+.jk-attention-head .jk-link-btn {
+  font-size: 12px;
+}
+
+.jk-attention-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--t1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.jk-attention-row:hover {
+  background: var(--hover);
+}
+
+.jk-attention-title,
+.jk-attention-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jk-attention-meta {
+  grid-column: 2;
+  font-size: 12px;
+  color: var(--t3);
+}
+
+.jk-home-recent-reason {
+  flex: none;
+  font-size: 12px;
+  color: var(--t3);
 }
 
 /* Prompt tertahan */
@@ -10799,17 +10861,13 @@ h2.jk-md-heading {
 
   /* Sidebar: baris sesi dan tombol sesi baru tetap nyaman disentuh. */
   .jk-new,
-  .jk-session-row {
+  .jk-session-row,
+  .jk-attention-row {
     min-height: 40px;
   }
 
   .jk-group-label {
     min-height: 24px;
-  }
-
-  .jk-session-bypass {
-    width: 8px;
-    height: 8px;
   }
 
   .jk-rail-btn {
@@ -11979,6 +12037,11 @@ h2.jk-md-heading {
     grid-area: folder;
     max-width: none;
     color: var(--t3);
+    font-size: var(--fs-small);
+  }
+
+  .jk-app[data-mobile] .jk-mobile-session-row .jk-home-recent-reason {
+    grid-column: 2 / -1;
     font-size: var(--fs-small);
   }
 

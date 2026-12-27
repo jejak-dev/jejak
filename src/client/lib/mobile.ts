@@ -39,16 +39,16 @@ export function mobileScreen(input: {
 }
 
 /**
- * Urutan daftar sesi di ponsel: sesi yang menunggu izin lebih dulu, lalu
- * yang paling baru diperbarui (sama dengan urutan sidebar).
+ * Urutan daftar sesi di ponsel: sesi yang menunggu izin lebih dulu, lalu yang
+ * belum dibuka, lalu yang paling baru diperbarui (sama dengan urutan sidebar).
  */
 export function sortMobileSessions<
-  T extends { updatedAt: string; pendingPermissions: number },
->(sessions: readonly T[]): T[] {
+  T extends { id?: string; updatedAt: string; pendingPermissions: number },
+>(sessions: readonly T[], unread: ReadonlySet<string> = new Set()): T[] {
+  const rank = (session: T): number =>
+    session.pendingPermissions > 0 ? 2 : unread.has(session.id ?? "") ? 1 : 0;
   return [...sessions].sort((a, b) => {
-    const aMenunggu = a.pendingPermissions > 0 ? 1 : 0;
-    const bMenunggu = b.pendingPermissions > 0 ? 1 : 0;
-    if (aMenunggu !== bMenunggu) return bMenunggu - aMenunggu;
+    if (rank(a) !== rank(b)) return rank(b) - rank(a);
     return a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0;
   });
 }
