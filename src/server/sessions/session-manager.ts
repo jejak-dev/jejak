@@ -4742,6 +4742,16 @@ export class SessionManager {
   }
 
   private append(record: SessionRecord, event: AgentEvent): void {
+    if (event.type === "error" || event.type === "result") {
+      // Giliran berakhir selagi teks mengalir (dihentikan, "Kirim sekarang",
+      // galat): potongannya disimpan sebagai teks supaya tidak hilang.
+      const partial = record.buffer
+        .map(({ event: item }) =>
+          item.type === "text_delta" && item.parentToolUseId === undefined ? item.text : "",
+        )
+        .join("");
+      if (partial.trim() !== "") this.append(record, { type: "text", text: partial });
+    }
     if (event.type === "result" && record.turnStartedAt !== undefined) {
       const durationMs = Math.max(0, this.now().getTime() - record.turnStartedAt);
       record.turnStartedAt = undefined;
@@ -4790,8 +4800,12 @@ export class SessionManager {
       this.notify(record);
       return;
     }
-    // Event nyata menggantikan delta yang sedang mengalir.
-    if (record.buffer.some((item) => item.event.type === "text_delta")) {
+    // Event nyata menggantikan delta yang sedang mengalir; pesan antrean yang
+    // masuk di tengahnya tidak, karena teksnya masih berlanjut.
+    if (
+      event.type !== "user_message" &&
+      record.buffer.some((item) => item.event.type === "text_delta")
+    ) {
       record.buffer = record.buffer.filter((item) => item.event.type !== "text_delta");
     }
 

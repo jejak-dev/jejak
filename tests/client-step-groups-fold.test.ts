@@ -183,3 +183,32 @@ describe("foldWork: ringkasan panjang sebelum langkah penutup", () => {
     expect(isiWork(blokWork(blocks))).toEqual(["tool", "text", "tool"]);
   });
 });
+
+describe("pesan antrean di tengah giliran", () => {
+  const sebelum = [text("Mulai"), tool("Read"), text("Key ini dibatasi ke DeepSeek"), tool("Bash")];
+
+  test("selama berjalan, teks sebelum pesan antrean tetap terbuka", () => {
+    const blocks = lipat([user, ...sebelum, user, tool("Edit")], true);
+    expect(blokWork(blocks)).toBeUndefined();
+    expect(kinds(blocks)).toEqual(["item", "item", "steps", "item", "steps", "item", "steps"]);
+  });
+
+  test("giliran yang sudah selesai sebelumnya tetap terlipat selama giliran baru berjalan", () => {
+    const blocks = lipat(
+      [text("A"), tool("Read"), text("Jawaban"), result, user, ...sebelum, user],
+      true,
+    );
+    expect(kinds(blocks).slice(0, 3)).toEqual(["work", "item", "item"]);
+    expect(blocks.filter((block) => block.kind === "work")).toHaveLength(1);
+  });
+
+  test("sesudah selesai, teks terakhir sebelum pesan antrean tetap terlihat", () => {
+    const blocks = lipat([user, ...sebelum, user, text("Siap."), result]);
+    expect(kinds(blocks)).toEqual(["item", "work", "item", "steps", "item", "item", "item"]);
+    expect(isiWork(blokWork(blocks))).toEqual(["text", "tool"]);
+    const tampil = blocks[2];
+    expect(tampil?.kind === "item" && tampil.item.kind === "text" && tampil.item.text).toBe(
+      "Key ini dibatasi ke DeepSeek",
+    );
+  });
+});

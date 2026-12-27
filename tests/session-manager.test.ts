@@ -222,6 +222,22 @@ describe("SessionManager status", () => {
     expect(mgr.interrupt(info.id)).toBe(false);
   });
 
+  test("teks yang masih mengalir saat giliran berhenti tersimpan, tidak hilang", async () => {
+    const mgr = manager({
+      runner: scriptedRunner([
+        { type: "text_delta", text: "Jawaban " },
+        { type: "text_delta", text: "setengah" },
+        { type: "error", message: "dibatalkan" },
+        { type: "result", ok: false, error: "dibatalkan" },
+      ]),
+    });
+    const info = await createOk(mgr);
+    await mgr.done(info.id);
+    const events = (await collect(mgr.events(info.id))).map((item) => item.event);
+    expect(events.map((event) => event.type)).toEqual(["text", "error", "result"]);
+    expect(events[0]).toMatchObject({ type: "text", text: "Jawaban setengah" });
+  });
+
   test("run tanpa result menambah error dan satu result", async () => {
     const mgr = manager({ runner: scriptedRunner([{ type: "text", text: "halo" }]) });
     const info = await createOk(mgr);

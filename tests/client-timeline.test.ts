@@ -445,6 +445,22 @@ describe("teks mengalir", () => {
     ]);
   });
 
+  test("pesan antrean di tengah aliran tidak memecah atau menggandakan teks", () => {
+    const items = reduceAll([
+      { type: "text_delta", text: "ha" },
+      { type: "user_message", text: "tambahan" },
+      { type: "text_delta", text: "lo" },
+    ]);
+    expect(items).toEqual([
+      { kind: "text", text: "halo", depth: 0, streaming: true },
+      { kind: "user", text: "tambahan" },
+    ]);
+    expect(reduceAll([{ type: "text", text: "halo dunia" }], items)).toEqual([
+      { kind: "text", text: "halo dunia", depth: 0 },
+      { kind: "user", text: "tambahan" },
+    ]);
+  });
+
   test("result dan error menghentikan status mengalir tanpa membuang teks", () => {
     const streaming = reduceAll([{ type: "text_delta", text: "setengah" }]);
     expect(reduceAll([{ type: "result", ok: false, error: "x" }], streaming)[0]).toEqual({

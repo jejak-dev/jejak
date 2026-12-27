@@ -127,6 +127,21 @@ function settleStreaming(items: TimelineItem[]): TimelineItem[] {
   });
 }
 
+/**
+ * Potongan yang masih mengalir di ujung timeline, atau -1. Pesan antrean bisa
+ * masuk selagi teks mengalir, jadi pesan pengguna di belakangnya dilewati.
+ */
+function streamingIndex(items: readonly TimelineItem[], depth: number): number {
+  let at = items.length - 1;
+  while (at >= 0 && items[at]?.kind === "user") at -= 1;
+  const item = items[at];
+  return item?.kind === "text" && item.streaming === true && item.depth === depth ? at : -1;
+}
+
+function replaceAt(items: readonly TimelineItem[], at: number, item: TimelineItem): TimelineItem[] {
+  return [...items.slice(0, at), item, ...items.slice(at + 1)];
+}
+
 function markRunningToolsFailed(items: TimelineItem[]): TimelineItem[] {
   return items.map((item) =>
     item.kind === "tool" && item.status === "berjalan" ? { ...item, status: "gagal" } : item,
@@ -144,22 +159,20 @@ export function reduceTimeline(
 
     case "text_delta": {
       const depth = depthOf(event.parentToolUseId);
-      const last = items[items.length - 1];
-      if (last !== undefined && last.kind === "text" && last.streaming === true && last.depth === depth) {
-        return [...items.slice(0, -1), { ...last, text: last.text + event.text }];
+      const at = streamingIndex(items, depth);
+      const open = items[at];
+      if (open?.kind === "text") {
+        return replaceAt(items, at, { ...open, text: open.text + event.text });
       }
       return [...items, { kind: "text", text: event.text, depth, streaming: true }];
     }
 
     case "text": {
       const depth = depthOf(event.parentToolUseId);
-      const last = items[items.length - 1];
       const final: TimelineItem = { kind: "text", text: event.text, depth };
       // Teks final menggantikan potongan yang sedang mengalir.
-      if (last !== undefined && last.kind === "text" && last.streaming === true) {
-        return [...items.slice(0, -1), final];
-      }
-      return [...items, final];
+      const at = streamingIndex(items, depth);
+      return at === -1 ? [...items, final] : replaceAt(items, at, final);
     }
 
     case "thinking":

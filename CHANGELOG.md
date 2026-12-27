@@ -14,6 +14,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ### Diperbaiki
 
+- Mengirim pesan antrean di tengah giliran tidak lagi menyembunyikan jawaban sebelumnya di balik "Bekerja", dan teks yang sedang mengalir saat giliran dihentikan kini tersimpan.
 - Aplikasi desktop mempertahankan pengaturan tampilan antar peluncuran dengan memakai ulang port server yang sama.
 - Chat samping: perintah tidak lagi bocor sebagai jawaban (alat tetap terdeklarasi tetapi selalu ditolak), status menjawab, selesai, dan dihentikan selalu terlihat beserta tombol "Hentikan", dan pertanyaan lanjutan ingat tanya-jawab samping sebelumnya.
 

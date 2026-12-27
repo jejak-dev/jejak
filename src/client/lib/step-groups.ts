@@ -64,26 +64,31 @@ function textLength(block: TimelineBlock): number {
 /**
  * Lipat satu segmen (deretan langkah dan teks) menjadi satu blok "Bekerja".
  * Teks terakhir segmen adalah jawaban akhir: ia tetap di luar blok.
+ *
+ * `cutOff`: segmen berhenti sebelum sempat menjawab (pesan antrean masuk di
+ * tengah giliran, dihentikan, atau galat). Teks terakhirnya tetap tampil walau
+ * disusul langkah; tanpa ini semua yang baru dibaca pengguna mendadak lenyap.
  */
-function foldSegment(blocks: TimelineBlock[], isTail: boolean, live: boolean): TimelineBlock[] {
+function foldSegment(blocks: TimelineBlock[], isTail: boolean, cutOff: boolean): TimelineBlock[] {
   const hasSteps = blocks.some((block) => block.kind === "steps");
   if (!hasSteps) return blocks;
 
   if (isTail) {
-    if (live) return blocks;
     const lastText = [...blocks].reverse().find((block) => block.kind === "item");
     const teks = lastText?.kind === "item" ? (lastText.item as TextItem) : undefined;
     if (teks?.streaming === true) return blocks;
   }
 
-  const last = blocks[blocks.length - 1] as TimelineBlock;
-  const endsWithText = last.kind === "item";
+  const lastTextAt = blocks.findLastIndex((block) => block.kind === "item");
+  const last = blocks[lastTextAt];
+  const keepsText =
+    last !== undefined && (lastTextAt === blocks.length - 1 || cutOff);
   // Ringkasan panjang yang disusul langkah kecil (mis. satu tool pencatat) tetap
   // terlihat; hanya narasi sebelumnya yang dilipat. Tanpa ini jawaban akhir
   // terkubur dan yang tampil cuma kalimat penutup setelah tool terakhir.
-  let cut = endsWithText ? blocks.length - 1 : blocks.length;
-  if (endsWithText && textLength(last) < LONG_TEXT) {
-    for (let i = blocks.length - 2; i >= 0; i--) {
+  let cut = keepsText ? lastTextAt : blocks.length;
+  if (keepsText && textLength(last) < LONG_TEXT) {
+    for (let i = lastTextAt - 1; i >= 0; i--) {
       const block = blocks[i] as TimelineBlock;
       if (block.kind === "item" && textLength(block) >= LONG_TEXT) {
         cut = i;
@@ -114,9 +119,19 @@ function foldSegment(blocks: TimelineBlock[], isTail: boolean, live: boolean): T
   return [{ kind: "work", items, index, steps }, ...rest];
 }
 
+/** Pembatas yang memotong giliran sebelum jawabannya selesai; kartu izin tidak. */
+function cutsTurn(block: TimelineBlock | undefined): boolean {
+  return (
+    block?.kind === "item" && block.item.kind !== "text" && block.item.kind !== "permission"
+  );
+}
+
 /**
  * Lipat seluruh proses kerja satu giliran jadi satu blok "Bekerja".
  * Sebaliknya `groupSteps`, fungsi ini tidak mengubah blok langkah biasa.
+ *
+ * Selama giliran berjalan (`live`), semua sejak hasil terakhir dibiarkan
+ * terbuka: pesan antrean atau kartu izin di tengahnya bukan akhir giliran.
  */
 export function foldWork(blocks: readonly TimelineBlock[], opts: { live: boolean }): TimelineBlock[] {
   type Part = { kind: "segment"; blocks: TimelineBlock[] } | { kind: "boundary"; block: TimelineBlock };
@@ -135,13 +150,30 @@ export function foldWork(blocks: readonly TimelineBlock[], opts: { live: boolean
   }
   if (current.length > 0) parts.push({ kind: "segment", blocks: current });
 
+  const liveFrom = opts.live
+    ? parts.findLastIndex(
+        (part) =>
+          part.kind === "boundary" && part.block.kind === "item" && part.block.item.kind === "result",
+      ) + 1
+    : parts.length;
   const out: TimelineBlock[] = [];
   parts.forEach((part, i) => {
     if (part.kind === "boundary") {
       out.push(part.block);
       return;
     }
-    out.push(...foldSegment(part.blocks, i === parts.length - 1, opts.live));
+    if (i >= liveFrom) {
+      out.push(...part.blocks);
+      return;
+    }
+    const next = parts[i + 1];
+    out.push(
+      ...foldSegment(
+        part.blocks,
+        i === parts.length - 1,
+        next?.kind === "boundary" && cutsTurn(next.block),
+      ),
+    );
   });
   return out;
 }
