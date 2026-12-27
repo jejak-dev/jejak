@@ -36,6 +36,7 @@ import { ConfirmDialog } from "./components/ConfirmDialog";
 import { SessionHeader, Topbar } from "./components/SessionHeader";
 import { ShortcutHelp } from "./components/ShortcutHelp";
 import { Sidebar } from "./components/Sidebar";
+import { usePendingJump, type SearchHitTarget } from "./lib/pending-jump";
 import { PaneResizer } from "./components/PaneResizer";
 import { Timeline } from "./components/Timeline";
 import { WorkspacePage } from "./components/WorkspacePage";
@@ -335,9 +336,11 @@ export function App() {
     { tab: PanelTab; nonce: number } | undefined
   >(undefined);
   // Permintaan lompat ke nomor urut event di timeline (dari tab Laporan).
-  const [jumpRequest, setJumpRequest] = useState<{ seq: number; nonce: number } | undefined>(
-    undefined,
-  );
+  const [jumpRequest, setJumpRequest] = useState<
+    { seq: number; nonce: number; terms?: string[] } | undefined
+  >(undefined);
+  // Naik terus: nonce yang terulang setelah dikosongkan tak memicu efek Timeline.
+  const jumpNonceRef = useRef(0);
   // Rencana yang dibuka di tab Rencana; dokumennya tak pernah tampil di chat.
   const [planFocus, setPlanFocus] = useState<string | undefined>(undefined);
   // Id rencana yang panelnya sudah dibuka otomatis; tak dibuka lagi dua kali.
@@ -672,7 +675,7 @@ export function App() {
   const onJumpToSeq = useCallback(
     (seq: number): void => {
       if (sempit) onPanelOpenChange(false);
-      setJumpRequest((current) => ({ seq, nonce: (current?.nonce ?? 0) + 1 }));
+      setJumpRequest({ seq, nonce: ++jumpNonceRef.current });
     },
     [sempit, onPanelOpenChange],
   );
@@ -682,6 +685,10 @@ export function App() {
     setPlanFocus(undefined);
     setJumpRequest(undefined);
   }, [selectedId]);
+
+  const openPendingHit = usePendingJump(selectedId, timeline, (hit) =>
+    setJumpRequest({ seq: hit.seq, terms: hit.terms, nonce: ++jumpNonceRef.current }),
+  );
 
   // Rencana baru yang menunggu keputusan membuka panel Rencana; sekali per id
   // saja, jadi panel tak reopened setelah pengguna menutupnya.
@@ -954,6 +961,22 @@ export function App() {
       navigate(id);
     },
     [navigate],
+  );
+
+  const searchSessions = useCallback(
+    (query: string, signal: AbortSignal) => api.searchSessions(query, signal),
+    [api],
+  );
+
+  const onOpenHit = useCallback(
+    (hit: SearchHitTarget): void => {
+      openPendingHit(hit);
+      setDrawerOpen(false);
+      // Di layar sempit panel menutupi chat.
+      if (sempit) onPanelOpenChange(false);
+      navigate(hit.sessionId);
+    },
+    [navigate, sempit, onPanelOpenChange, openPendingHit],
   );
 
   const onNew = useCallback((): void => {
@@ -1278,6 +1301,8 @@ export function App() {
             : selectedId
         }
         onSelect={onSelect}
+        searchSessions={searchSessions}
+        onOpenHit={onOpenHit}
         onNew={onNew}
         onNewInFolder={onNewInFolder}
         onClose={closeDrawer}

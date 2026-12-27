@@ -18,7 +18,7 @@ export type PermissionStatus =
 export type TimelineItem =
   | { kind: "user"; text: string; seq?: number; auto?: "goal"; at?: number }
   | { kind: "thinking"; text: string; depth: number }
-  | { kind: "text"; text: string; depth: number; streaming?: boolean }
+  | { kind: "text"; text: string; depth: number; streaming?: boolean; seq?: number }
   | {
       kind: "tool";
       id: string;
@@ -169,7 +169,12 @@ export function reduceTimeline(
 
     case "text": {
       const depth = depthOf(event.parentToolUseId);
-      const final: TimelineItem = { kind: "text", text: event.text, depth };
+      const final: TimelineItem = {
+        kind: "text",
+        text: event.text,
+        depth,
+        ...(options.seq === undefined ? {} : { seq: options.seq }),
+      };
       // Teks final menggantikan potongan yang sedang mengalir.
       const at = streamingIndex(items, depth);
       return at === -1 ? [...items, final] : replaceAt(items, at, final);

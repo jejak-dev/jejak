@@ -166,7 +166,7 @@ export function buildCommands({
     group: "aksi",
     run: "open-attention",
   });
-  commands.push({ id: "focus-search", label: "Cari sesi", hint: "/", group: "aksi", run: "focus-search" });
+  commands.push({ id: "focus-search", label: "Cari sesi atau isi chat", hint: "/", group: "aksi", run: "focus-search" });
   commands.push({
     id: "show-shortcuts",
     label: "Pintasan keyboard",

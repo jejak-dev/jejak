@@ -41,6 +41,7 @@ export interface AndroidDevice {
   kind: "emulator" | "fisik";
   state: "siap" | "belum-diizinkan" | "offline";
   avd?: string;
+  tablet?: true;
   owned: boolean;
 }
 
@@ -61,7 +62,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function deviceFrom(raw: unknown): AndroidDevice | undefined {
   if (!isRecord(raw)) return undefined;
-  const { serial, name, kind, state, avd, owned } = raw;
+  const { serial, name, kind, state, avd, tablet, owned } = raw;
   if (typeof serial !== "string" || typeof name !== "string") return undefined;
   if (kind !== "emulator" && kind !== "fisik") return undefined;
   if (state !== "siap" && state !== "belum-diizinkan" && state !== "offline") return undefined;
@@ -72,6 +73,7 @@ function deviceFrom(raw: unknown): AndroidDevice | undefined {
     state,
     owned: owned === true,
     ...(typeof avd === "string" ? { avd } : {}),
+    ...(tablet === true ? { tablet } : {}),
   };
 }
 

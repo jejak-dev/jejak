@@ -122,6 +122,16 @@ describe("AndroidTab", () => {
     t.lepas();
   });
 
+  test("tablet diberi label Tablet", async () => {
+    const t = pasang(
+      status({
+        devices: [{ serial: "P1", name: "Redmi Pad Pro", kind: "fisik", state: "siap", tablet: true, owned: false }],
+      }),
+    );
+    await tunggu(() => t.root.textContent.includes("Redmi Pad Pro · Tablet"));
+    t.lepas();
+  });
+
   test("belum diizinkan menjelaskan USB debugging", async () => {
     const t = pasang(
       status({

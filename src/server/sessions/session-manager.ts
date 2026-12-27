@@ -95,6 +95,7 @@ import type {
 } from "../team/team-tools";
 import { EFFORT_INVALID_MESSAGE, isEffortLevel, type EffortLevel } from "../agent/effort";
 import type { SessionStore, StoredSession } from "./session-store";
+import { searchTranscripts, type TranscriptSearchResponse } from "./transcript-search";
 
 export type SessionStatus = "berjalan" | "selesai" | "gagal" | "dibatalkan";
 
@@ -1930,6 +1931,22 @@ export class SessionManager {
   get(id: string): SessionInfo | undefined {
     const record = this.sessions.get(id);
     return record === undefined ? undefined : this.viewInfo(record);
+  }
+
+  /** Cari isi percakapan semua sesi, termasuk arsip; buffer hanya dibaca. */
+  searchTranscripts(
+    query: string,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<TranscriptSearchResponse> {
+    const sources = Array.from(this.sessions.values(), (record) => ({
+      sessionId: record.info.id,
+      prompt: record.info.prompt,
+      createdAt: record.info.createdAt,
+      updatedAt: record.info.updatedAt,
+      read: () =>
+        this.sessions.get(record.info.id) === record ? record.buffer.slice() : undefined,
+    }));
+    return searchTranscripts(sources, query, options);
   }
 
   /**

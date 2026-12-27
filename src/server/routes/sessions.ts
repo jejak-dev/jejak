@@ -178,6 +178,18 @@ function parseMessagesBody(body: unknown): string {
   return record.text;
 }
 
+function parseSearchBody(body: unknown): string {
+  const parsed = parseJsonBody(body);
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw invalid("Body permintaan harus berupa objek.");
+  }
+  const record = parsed as Record<string, unknown>;
+  if (typeof record.query !== "string") {
+    throw invalid("Field query harus berupa string.");
+  }
+  return record.query;
+}
+
 const MAX_ASIDE_HISTORY = 6;
 const MAX_ASIDE_HISTORY_CHARS = 12_000;
 
@@ -408,6 +420,19 @@ export function sessionRoutes(options: SessionRoutesOptions): Elysia {
             });
           }
           return jsonResponse(201, { session });
+        } catch (error) {
+          return errorResponse(error);
+        }
+      },
+      { parse: "text" },
+    )
+    // POST agar kueri tidak masuk URL; sengaja tanpa audit.
+    .post(
+      "/api/sessions/search",
+      async ({ body, request }) => {
+        try {
+          const query = parseSearchBody(body);
+          return jsonResponse(200, await manager.searchTranscripts(query, { signal: request.signal }));
         } catch (error) {
           return errorResponse(error);
         }

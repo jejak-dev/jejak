@@ -1,3 +1,4 @@
+import type { TranscriptSearchResponse } from "../../server/sessions/transcript-search";
 import type { EffortLevel } from "../../server/agent/effort";
 import type { AuditEntry, AuditSummary } from "../../server/audit/audit-store";
 import type { AuthStatus } from "./auth";
@@ -1123,6 +1124,8 @@ export interface ApiClient {
     query: string,
     options?: SearchFilesOptions,
   ): Promise<SearchResult>;
+  /** Cari isi percakapan semua sesi. */
+  searchSessions(query: string, signal?: AbortSignal): Promise<TranscriptSearchResponse>;
   saveFile(id: string, input: SaveFileInput): Promise<SaveFileResult>;
   getChanges(id: string, repo?: string): Promise<Changes>;
   gitStatus(id: string, repo?: string): Promise<GitStatus>;
@@ -1374,6 +1377,37 @@ function parseRetryAfter(raw: string | null): number | undefined {
   if (!/^\d+$/.test(trimmed)) return undefined;
   const value = Number(trimmed);
   return Number.isFinite(value) ? value : undefined;
+}
+
+function transcriptSearchFrom(payload: unknown): TranscriptSearchResponse {
+  const count = (value: unknown): boolean => typeof value === "number" && Number.isFinite(value);
+  const hit = (value: unknown): boolean => {
+    const role = field(value, "role");
+    const ranges = field(value, "ranges");
+    return (
+      count(field(value, "seq")) &&
+      (role === "user" || role === "agent") &&
+      typeof field(value, "snippet") === "string" &&
+      Array.isArray(ranges) &&
+      ranges.every((range) => Array.isArray(range) && range.length === 2 && range.every(count))
+    );
+  };
+  const session = (value: unknown): boolean => {
+    const hits = field(value, "hits");
+    return (
+      typeof field(value, "sessionId") === "string" &&
+      count(field(value, "lastSeq")) &&
+      count(field(value, "total")) &&
+      Array.isArray(hits) &&
+      hits.length > 0 &&
+      hits.every(hit)
+    );
+  };
+  const results = field(payload, "results");
+  if (!Array.isArray(results) || !results.every(session) || typeof field(payload, "truncated") !== "boolean") {
+    throw new ApiError("respons server tidak valid", 200);
+  }
+  return payload as TranscriptSearchResponse;
 }
 
 function sessionFrom(payload: unknown): SessionInfo {
@@ -4249,6 +4283,16 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const parsed = parseFeatureStatus(data);
       if (parsed === undefined) throw new ApiError("respons server tidak valid", 200);
       return parsed;
+    },
+
+    async searchSessions(query, signal) {
+      const data = await request(
+        "POST",
+        "/api/sessions/search",
+        { query },
+        signal === undefined ? {} : { signal },
+      );
+      return transcriptSearchFrom(data);
     },
 
     async gitCommitDraft(id, repo, signal) {

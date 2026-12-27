@@ -88,7 +88,7 @@ function errorText(caught: unknown): string {
 function deviceOptions(status: AndroidStatus): SelectOption[] {
   const devices = status.devices.map((device) => ({
     value: device.serial,
-    label: `${device.name} · ${device.kind === "emulator" ? "Emulator" : "HP"}`,
+    label: `${device.name} · ${device.kind === "emulator" ? "Emulator" : device.tablet === true ? "Tablet" : "HP"}`,
     ...(device.state === "siap"
       ? {}
       : { hint: device.state === "offline" ? "offline" : "belum diizinkan" }),
@@ -431,7 +431,7 @@ export function AndroidTab({
   else if (unauthorized) placeholder = UNAUTHORIZED_HINT;
   else if (options.length === 0) {
     placeholder =
-      "Tidak ada perangkat. Nyalakan emulator atau hubungkan HP dengan USB debugging.";
+      "Tidak ada perangkat. Nyalakan emulator atau hubungkan HP/tablet lewat USB. Bila sudah tercolok tapi belum muncul, nyalakan USB debugging di Opsi developer perangkat.";
   } else if (selected === undefined) placeholder = "Pilih perangkat.";
   else if (selected.state === "offline") placeholder = "Perangkat offline.";
 

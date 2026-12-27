@@ -64,7 +64,7 @@ export function panelTabShortcut(
 export const SHORTCUT_LIST: readonly { label: string; keys: string }[] = [
   { label: "Palette perintah", keys: "Ctrl K / ⌘K" },
   { label: "Bantuan pintasan", keys: "?" },
-  { label: "Cari sesi", keys: "/" },
+  { label: "Cari sesi atau isi chat", keys: "/" },
   { label: "Sesi baru", keys: "n" },
   { label: "Buka yang perlu perhatian", keys: "a" },
   { label: "Tampilkan/sembunyikan panel", keys: "p" },
