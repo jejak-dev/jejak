@@ -372,6 +372,8 @@ export interface TimelineState {
   context?: ContextState;
   /** Event sesi mentah (dengan nomor urut) untuk mundur percakapan. */
   events?: RewindEvent[];
+  /** Sesi pemilik isi ini; saat pindah sesi satu render masih memegang isi lama. */
+  sessionId?: string;
 }
 
 export interface TimelineController extends TimelineState {
@@ -443,7 +445,7 @@ export function useTimeline(api: ApiClient, session: SessionInfo | undefined): T
           error: undefined,
         }));
       } else {
-        setState({ items: initialItems, connection: "menyambung", events: [] });
+        setState({ items: initialItems, connection: "menyambung", events: [], sessionId: id });
       }
 
       // Event yang datang ditampung dulu; state diperbarui per batch, bukan

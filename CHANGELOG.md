@@ -8,6 +8,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ### Ditambahkan
 
+- Sidebar: kotak cari kini juga mencari isi percakapan semua sesi (termasuk arsip dan proyek tersembunyi); memilih cuplikan membuka sesinya dan melompat ke pesan itu dengan kata yang dicari disorot.
 - Pesan commit: gaya bisa dipilih di Pengaturan > Fitur (ikuti repo, Conventional Commits, gitmoji, ringkas, rinci, nomor tiket, atau templat sendiri) dengan contoh, bahasa, dan atribusi; tab Git punya tombol "Buat pesan" yang menyusun draf dari perubahan yang di-stage tanpa meng-commit.
 - Sidebar: bagian "Perlu perhatian" berisi sesi yang menunggu kamu, gagal, atau selesai dan belum dibuka (juga di daftar ponsel), dengan "Tandai dibaca", pintasan `a`, dan perintah palet. Penanda "izin dilewati" kini berupa ikon perisai.
 - Tab Android di panel kanan: layar emulator atau HP asli tampil dan bisa dikendalikan (sentuh, gulir, ketik, tombol sistem), emulator bisa dinyalakan dari daftar AVD, dan tangkapan layar bisa dilampirkan ke chat. Mati secara bawaan (Pengaturan > Fitur), memakai adb dan scrcpy yang terpasang.

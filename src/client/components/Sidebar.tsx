@@ -1,6 +1,7 @@
 import { Fragment } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { SessionInfo } from "../../server/sessions/session-manager";
+import { parseSearchQuery } from "../../server/sessions/transcript-search";
 import type { HeldPrompt } from "../lib/api";
 import { ATTENTION_DOT, ATTENTION_TEXT, type AttentionItem } from "../lib/attention";
 import { folderName, formatAgo, formatCost, groupSessions } from "../lib/format";
@@ -19,7 +20,10 @@ import {
   toggleProjectCollapsed,
   type ProjectViewState,
 } from "../lib/project-view";
+import { useTranscriptSearch, type SearchSessions } from "../lib/transcript-search";
+import type { SearchHitTarget } from "../lib/pending-jump";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { FoundSessions, visibleFound } from "./FoundSessions";
 import { Icon } from "./Icon";
 import { GoalMark } from "./GoalBar";
 
@@ -28,6 +32,10 @@ export interface SidebarProps {
   sessions: SessionInfo[];
   selectedId?: string;
   onSelect: (id: string) => void;
+  /** Pencarian isi percakapan; tanpa ini kotak cari hanya mencocokkan judul. */
+  searchSessions?: SearchSessions;
+  /** Buka sesi lalu lompat ke pesan yang cocok. */
+  onOpenHit?: (hit: SearchHitTarget) => void;
   onNew: () => void;
   /** Buka beranda dengan folder kerja grup sudah terisi. */
   onNewInFolder?: (cwd: string) => void;
@@ -139,6 +147,8 @@ export function Sidebar({
   sessions,
   selectedId,
   onSelect,
+  searchSessions,
+  onOpenHit,
   onNew,
   onNewInFolder,
   onClose,
@@ -169,6 +179,18 @@ export function Sidebar({
 }: SidebarProps) {
   const now = new Date();
   const [query, setQuery] = useState("");
+  const contentSearch = useTranscriptSearch(searchSessions, query);
+  const found = visibleFound(contentSearch, sessions);
+  // Judul dan isi sama-sama kosong baru bisa dipastikan setelah pencarian isi selesai.
+  const contentPending =
+    contentSearch.status === "idle" &&
+    searchSessions !== undefined &&
+    parseSearchQuery(query).length > 0;
+  const contentEmpty =
+    found.length === 0 &&
+    !contentPending &&
+    contentSearch.status !== "mencari" &&
+    contentSearch.status !== "galat";
   const [showAllAttention, setShowAllAttention] = useState(false);
   const unread = new Set(
     attention.filter((item) => item.reason !== "menunggu").map((item) => item.session.id),
@@ -763,7 +785,7 @@ export function Sidebar({
                 id="jk-session-search"
                 class="jk-input"
                 type="search"
-                placeholder="Cari sesi"
+                placeholder="Cari sesi atau isi chat"
                 aria-label="Cari sesi"
                 value={query}
                 onInput={(event) => setQuery((event.currentTarget as HTMLInputElement).value)}
@@ -818,7 +840,8 @@ export function Sidebar({
           {sessions.length === 0 ? (
             <p class="jk-empty-line">Belum ada sesi.</p>
           ) : groups.length === 0 ? (
-            archivedVisible.length === 0 && <p class="jk-empty-line">Tidak ada sesi yang cocok.</p>
+            archivedVisible.length === 0 &&
+            contentEmpty && <p class="jk-empty-line">Tidak ada sesi yang cocok.</p>
           ) : (
             visibleGroups.map((group) => {
               const collapsed = !searching && collapsedKeys.has(group.cwd);
@@ -939,6 +962,15 @@ export function Sidebar({
               <summary>Diarsipkan ({archivedVisible.length})</summary>
               <ul class="jk-session-items">{archivedVisible.map((session) => renderRow(session, true))}</ul>
             </details>
+          )}
+
+          {searching && (
+            <FoundSessions
+              state={contentSearch}
+              found={found}
+              dotClass={dotClass}
+              onOpenHit={(hit) => onOpenHit?.(hit)}
+            />
           )}
         </nav>
 

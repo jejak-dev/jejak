@@ -1087,6 +1087,69 @@ code {
   border-color: var(--line-2);
 }
 
+/* Hasil pencarian isi percakapan */
+
+.jk-found {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.jk-found-session {
+  min-width: 0;
+}
+
+.jk-found-hit {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 8px 3px 22px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--t2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+
+.jk-found-hit:hover {
+  background: var(--hover);
+}
+
+.jk-found-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.jk-found-role {
+  color: var(--t3);
+}
+
+.jk-found .jk-link-btn {
+  padding-left: 22px;
+  font-size: 12px;
+}
+
+.jk-found-note {
+  margin: 0;
+  padding: 0 8px;
+  color: var(--t3);
+  font-size: 12px;
+}
+
+::highlight(jk-cari) {
+  background-color: color-mix(in srgb, var(--link) 30%, transparent);
+}
+
 .jk-session-line {
   display: flex;
   align-items: center;
@@ -10965,7 +11028,9 @@ h2.jk-md-heading {
   /* Sidebar: baris sesi dan tombol sesi baru tetap nyaman disentuh. */
   .jk-new,
   .jk-session-row,
-  .jk-attention-row {
+  .jk-attention-row,
+  .jk-found-hit,
+  .jk-found .jk-link-btn {
     min-height: 40px;
   }
 

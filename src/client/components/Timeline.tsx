@@ -24,7 +24,9 @@ import { SpeakButton } from "./SpeakButton";
 import { TeamItemView } from "./TeamItem";
 import { cleanMarkdownForSpeech } from "../lib/speech-out";
 import { useSpeechOut } from "../lib/use-speech-out";
-import { nearestSeqTarget, type ReportCardData } from "../lib/report";
+import type { ReportCardData } from "../lib/report";
+import { findJumpTarget } from "../lib/pending-jump";
+import { revealTerms } from "../lib/find-in-element";
 import { activeTurn, turnEntries } from "../lib/turn-nav";
 import { TurnNav } from "./TurnNav";
 
@@ -60,8 +62,11 @@ export interface TimelineProps {
   reportCard?: ReportCardData;
   /** Buka tab Laporan di panel. */
   onOpenReport?: () => void;
-  /** Permintaan lompat dan sorot item terdekat dengan seq <= target. */
-  jumpRequest?: { seq: number; nonce: number };
+  /**
+   * Permintaan lompat dan sorot item terdekat dengan seq <= target. `terms` ada
+   * pada lompatan dari pencarian isi: kata itu dicari dan disorot di pesannya.
+   */
+  jumpRequest?: { seq: number; nonce: number; terms?: readonly string[] };
   /** Waktu sesi dibuat (ms epoch), untuk pesan pertama di navigasi pesan. */
   startedAt?: number;
 }
@@ -373,11 +378,20 @@ export function Timeline({
   const streamingNow = lastItem?.kind === "text" && lastItem.streaming === true;
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [pinned, setPinned] = useState(true);
+  // Dibaca efek "tempel ke bawah": lompatan di render yang sama belum terlihat lewat `pinned`.
+  const pinnedRef = useRef(true);
+  const stick = (value: boolean): void => {
+    pinnedRef.current = value;
+    setPinned(value);
+  };
+  const clearTermsRef = useRef<(() => void) | undefined>(undefined);
   const jumpFlashRef = useRef<{ el: HTMLElement; timer: ReturnType<typeof setTimeout> } | undefined>(
     undefined,
   );
 
   const clearJumpFlash = (): void => {
+    clearTermsRef.current?.();
+    clearTermsRef.current = undefined;
     const active = jumpFlashRef.current;
     if (active === undefined) return;
     clearTimeout(active.timer);
@@ -392,19 +406,8 @@ export function Timeline({
     if (jumpRequest === undefined) return;
     const root = scrollRef.current;
     if (root === null) return;
-    const bySeq = new Map<number, HTMLElement>();
-    const seqs: number[] = [];
-    for (const element of root.querySelectorAll<HTMLElement>("[data-seq]")) {
-      const raw = element.dataset.seq;
-      if (raw === undefined || raw === "") continue;
-      const value = Number(raw);
-      if (!Number.isFinite(value)) continue;
-      seqs.push(value);
-      bySeq.set(value, element);
-    }
-    const matched = nearestSeqTarget(seqs, jumpRequest.seq);
-    if (matched === undefined) return;
-    const target = bySeq.get(matched);
+    const terms = jumpRequest.terms;
+    const target = findJumpTarget(root, jumpRequest.seq, terms !== undefined);
     if (target === undefined) return;
 
     let parent: HTMLElement | null = target.parentElement;
@@ -413,10 +416,11 @@ export function Timeline({
       parent = parent.parentElement;
     }
 
-    setPinned(false);
-    target.scrollIntoView({ block: "center" });
-
+    stick(false);
     clearJumpFlash();
+    if (terms === undefined) target.scrollIntoView({ block: "center" });
+    else clearTermsRef.current = revealTerms(root, target, terms);
+
     void target.offsetWidth;
     target.classList.add("jk-jump-flash");
     const timer = setTimeout(() => {
@@ -478,7 +482,7 @@ export function Timeline({
 
   useEffect(() => {
     const element = scrollRef.current;
-    if (element === null || !pinned) return;
+    if (element === null || !pinned || !pinnedRef.current) return;
     element.scrollTop = element.scrollHeight;
   }, [items, pinned]);
 
@@ -522,7 +526,7 @@ export function Timeline({
     const root = scrollRef.current;
     const target = root?.querySelector<HTMLElement>(`[data-turn="${turn}"]`);
     if (target === null || target === undefined) return;
-    setPinned(false);
+    stick(false);
     target.scrollIntoView({ block: "start" });
     setCurrentTurn(turn);
   };
@@ -531,7 +535,7 @@ export function Timeline({
     const element = scrollRef.current;
     if (element === null) return;
     const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
-    setPinned(distance <= PIN_THRESHOLD_PX);
+    stick(distance <= PIN_THRESHOLD_PX);
     updateCurrentTurn();
   };
 
@@ -575,7 +579,7 @@ export function Timeline({
     const element = scrollRef.current;
     if (element === null) return;
     element.scrollTop = element.scrollHeight;
-    setPinned(true);
+    stick(true);
   };
 
   const renderStep = (item: StepItem, index: number) => {
@@ -679,7 +683,7 @@ export function Timeline({
   /** Teks agen, dipakai di luar blok "Bekerja" maupun di dalamnya. */
   const renderText = (item: TextItem, index: number): VNode => {
     const speaking = speech.activeKey === `${sessionId ?? "local"}:text:${index}`;
-    const signature = [sessionId, cwd, speech.supported, speaking, item.depth, item.streaming, item.text];
+    const signature = [sessionId, cwd, speech.supported, speaking, item.depth, item.streaming, item.text, item.seq];
     const cached = textCache.current.get(index);
     // vnode yang sama membuat Preact melewati seluruh isinya: tanpa ini tiap
     // potongan teks baru menggambar ulang semua pesan lama di sesi panjang.
@@ -707,6 +711,7 @@ export function Timeline({
         class={`jk-text${item.streaming === true ? " jk-text-streaming" : ""}`}
         key={index}
         style={depthStyle(item.depth)}
+        {...(item.seq === undefined ? {} : { "data-seq": item.seq })}
       >
         <Markdown text={item.text} actions={speakAction} />
         {sessionId !== undefined && media.length > 0 && (
