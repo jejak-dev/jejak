@@ -6,6 +6,8 @@ import {
   withMaxRetries,
   createSdkRunner,
   modelIdentityNote,
+  ASIDE_APPEND_NOTE,
+  ASIDE_DENY_REASON,
   BACKGROUND_APPEND_NOTE,
   PLAN_MODE_APPEND_NOTE,
   SANDBOX_APPEND_NOTE,
@@ -1558,4 +1560,117 @@ test("giliran bertool diberi catatan bahwa tugas latar mati saat giliran berakhi
   const appendSampingan = (sampingan?.systemPrompt as Record<string, unknown> | undefined)
     ?.append as string;
   expect(appendSampingan).not.toContain(BACKGROUND_APPEND_NOTE);
+});
+
+async function optionsFor(overrides: Partial<RunInput>): Promise<Record<string, unknown>> {
+  let received: Record<string, unknown> = {};
+  const sdk = fakeSdk({ messages: [RESULT_OK], onOptions: (options) => (received = options ?? {}) });
+  await collect(createSdkRunner({ load: async () => sdk.module, baseEnv: {} }).run(baseInput(overrides)));
+  return received;
+}
+
+type Hook = (input: unknown) => Promise<unknown>;
+
+function preHooks(options: Record<string, unknown>): Hook[] {
+  const hooks = options.hooks as { PreToolUse?: { hooks: Hook[] }[] } | undefined;
+  return (hooks?.PreToolUse ?? []).flatMap((matcher) => matcher.hooks);
+}
+
+const DENIED = {
+  hookSpecificOutput: {
+    hookEventName: "PreToolUse",
+    permissionDecision: "deny",
+    permissionDecisionReason: ASIDE_DENY_REASON,
+  },
+};
+
+test("denyTools: alat tetap terdeklarasi, hook selalu menolak, maksimal 4 giliran", async () => {
+  const options = await optionsFor({ denyTools: true });
+
+  expect("tools" in options).toBe(false);
+  expect(options.maxTurns).toBe(4);
+  expect(options.permissionMode).toBe("dontAsk");
+  const hooks = preHooks(options);
+  expect(hooks).toHaveLength(1);
+  const hostile = new Proxy({}, { get: () => { throw new Error("rusak"); } });
+  for (const input of [
+    { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "id" } },
+    { hook_event_name: "PreToolUse", tool_name: "Read", agent_id: "a1" },
+    undefined,
+    hostile,
+  ]) {
+    expect(await hooks[0]!(input)).toEqual(DENIED);
+  }
+});
+
+test("denyTools digabung dengan hook rahasia yang sudah ada", async () => {
+  const options = await optionsFor({ denyTools: true, secretGuard: () => undefined });
+  const hooks = preHooks(options);
+  expect(hooks).toHaveLength(2);
+  expect(await hooks[1]!({ hook_event_name: "PreToolUse", tool_name: "Read" })).toEqual(DENIED);
+});
+
+test("denyTools memaksa dontAsk apa pun mode inputnya", async () => {
+  for (const permissionMode of [undefined, "default", "plan", "bypassPermissions"] as const) {
+    const options = await optionsFor({ denyTools: true, permissionMode });
+    expect(options.permissionMode).toBe("dontAsk");
+    expect("allowDangerouslySkipPermissions" in options).toBe(false);
+  }
+});
+
+test("denyTools mengalahkan requestPermission yang mengizinkan dan bypassPermissions", async () => {
+  let asked = 0;
+  const options = await optionsFor({
+    denyTools: true,
+    permissionMode: "bypassPermissions",
+    requestPermission: async () => {
+      asked += 1;
+      return { behavior: "allow" };
+    },
+  });
+
+  expect(options.permissionMode).toBe("dontAsk");
+  expect("allowDangerouslySkipPermissions" in options).toBe(false);
+  const canUseTool = options.canUseTool as (name: string, input: unknown) => Promise<unknown>;
+  expect(await canUseTool("Bash", {})).toEqual({ behavior: "deny", message: ASIDE_DENY_REASON });
+  expect(asked).toBe(0);
+});
+
+test("denyTools: hook tetap aktif walau pengaturan meminta semua hook dimatikan", async () => {
+  const options = await optionsFor({
+    denyTools: true,
+    claude: { userSettings: false, hooksEnabled: false },
+  });
+  expect(options.settings).toEqual({ disableAllHooks: false });
+});
+
+test("denyTools tanpa MCP, allowedTools, saran, dan catatan plan", async () => {
+  const options = await optionsFor({
+    ...memoryInput({
+      mcpServers: [{ name: "luar", transport: "stdio", command: "x", args: [], env: {} }],
+    }),
+    denyTools: true,
+    permissionMode: "plan",
+  });
+
+  expect("mcpServers" in options).toBe(false);
+  expect("allowedTools" in options).toBe(false);
+  expect("promptSuggestions" in options).toBe(false);
+  const append = (options.systemPrompt as { append: string }).append;
+  expect(append).toContain(ASIDE_APPEND_NOTE);
+  expect(append).toContain("pencarian web");
+  expect(append).not.toContain(BACKGROUND_APPEND_NOTE);
+  expect(append).not.toContain(PLAN_MODE_APPEND_NOTE);
+});
+
+test("hasil error_max_turns ditandai maxTurns", async () => {
+  const sdk = fakeSdk({
+    messages: [{ type: "result", subtype: "error_max_turns", is_error: true, num_turns: 4 }],
+  });
+  const events = await collect(
+    createSdkRunner({ load: async () => sdk.module, baseEnv: {} }).run(
+      baseInput({ denyTools: true }),
+    ),
+  );
+  expect(events.at(-1)).toMatchObject({ type: "result", ok: false, maxTurns: true });
 });

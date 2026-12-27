@@ -466,10 +466,39 @@ const CHECKPOINT_TIMEOUT_MS = 30_000;
 /** Batas waktu satu pertanyaan sampingan (`/btw`). */
 const ASIDE_TIMEOUT_MS = 120_000;
 
+/** Satu pasang tanya-jawab samping sebelumnya. */
+export interface AsideExchange {
+  question: string;
+  answer: string;
+}
+
 /** Opsi pertanyaan sampingan: potongan jawaban mengalir dan pembatalan dari klien. */
 export interface AsideOptions {
   onDelta?: (text: string) => void;
   signal?: AbortSignal;
+  /** Tanya-jawab samping sebelumnya sebagai konteks pertanyaan lanjutan. */
+  history?: readonly AsideExchange[];
+}
+
+export interface AsideResult {
+  answer: string;
+  /** Model mencoba memakai alat atau kehabisan langkah sebelum selesai menjawab. */
+  incomplete?: true;
+}
+
+/**
+ * Prompt pertanyaan samping; tanpa riwayat persis pertanyaannya. Awalan `/`
+ * dinetralkan: SDK menjalankannya sebagai perintah kustom, dan baris `!bash` di
+ * dalam perintah itu berjalan sebelum hook penolak alat.
+ */
+function asidePrompt(question: string, history: readonly AsideExchange[] | undefined): string {
+  if (history === undefined || history.length === 0) {
+    return question.trimStart().startsWith("/") ? `Pertanyaan samping: ${question}` : question;
+  }
+  const pairs = history
+    .map((item) => `Tanya: ${item.question}\nJawab: ${item.answer}`)
+    .join("\n\n");
+  return `Tanya-jawab samping sebelumnya (konteks):\n\n${pairs}\n\nPertanyaan samping sekarang:\n${question}`;
 }
 
 const MAX_QUEUED_MESSAGES = 5;
@@ -3230,7 +3259,7 @@ export class SessionManager {
     id: string,
     question: unknown,
     options: AsideOptions = {},
-  ): Promise<{ answer: string }> {
+  ): Promise<AsideResult> {
     const record = this.sessions.get(id);
     if (record === undefined) {
       throw new SessionError(`Sesi "${id}" tidak ditemukan.`, "tidak-ditemukan");
@@ -3273,21 +3302,32 @@ export class SessionManager {
 
     const parts: string[] = [];
     let failure: string | undefined;
+    let triedTool = false;
+    let textAfterTool = false;
+    let outOfTurns = false;
     try {
       for await (const event of this.runner.run({
-        prompt: text,
+        prompt: asidePrompt(text, options.history),
         cwd: record.info.cwd,
         provider,
-        permissionMode: "plan",
+        permissionMode: "default",
         ...(record.info.effort === undefined ? {} : { effort: record.info.effort }),
         resumeSessionId: record.sdkSessionId,
         fork: true,
-        noTools: true,
+        denyTools: true,
         signal: controller.signal,
       })) {
         // Event `session` dari fork diabaikan; `sdkSessionId` sesi asal tetap.
         if (event.type === "text") {
           parts.push(event.text);
+          if (event.parentToolUseId === undefined && event.text.trim() !== "") {
+            textAfterTool = true;
+          }
+        } else if (event.type === "tool_call") {
+          if (event.parentToolUseId === undefined) {
+            triedTool = true;
+            textAfterTool = false;
+          }
         } else if (event.type === "text_delta") {
           // Potongan teks hanya untuk tampilan mengalir; jawaban akhir tetap
           // dari blok `text` utuh. Delta milik subagent diabaikan.
@@ -3297,11 +3337,13 @@ export class SessionManager {
         } else if (event.type === "error") {
           failure = event.message;
         } else if (event.type === "result" && !event.ok) {
+          if (event.maxTurns === true) outOfTurns = true;
           failure = event.error ?? "gagal menjawab pertanyaan";
         }
       }
     } catch (error) {
-      throw new SessionError(errorMessage(error), "tidak-valid");
+      // SDK bisa melempar setelah hasil "batas giliran"; teksnya tetap dipakai.
+      if (!outOfTurns) throw new SessionError(errorMessage(error), "tidak-valid");
     } finally {
       clearTimeout(timer);
       external?.removeEventListener("abort", onExternalAbort);
@@ -3316,16 +3358,16 @@ export class SessionManager {
         "tidak-valid",
       );
     }
-    if (failure !== undefined) {
-      throw new SessionError(failure, "tidak-valid");
-    }
-
     // Tiap event `text` adalah satu blok utuh; pisahkan blok dengan paragraf baru.
     const answer = parts
       .map((part) => part.trim())
       .filter((part) => part !== "")
       .join("\n\n");
-    return { answer };
+    if (failure !== undefined && !(outOfTurns && answer !== "")) {
+      throw new SessionError(failure, "tidak-valid");
+    }
+    const incomplete = outOfTurns || (triedTool && !textAfterTool);
+    return incomplete ? { answer, incomplete: true } : { answer };
   }
 
   /**

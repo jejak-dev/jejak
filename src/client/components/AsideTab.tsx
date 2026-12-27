@@ -5,11 +5,15 @@ import {
   asideBusy,
   asideThread,
   clearAside,
+  asideUsable,
   formatAsideTime,
+  sendAsideToMain,
   splitAsideQuote,
+  stopAside,
   subscribeAside,
   type AsideEntry,
 } from "../lib/aside-thread";
+import { formatElapsed } from "../lib/background-tasks";
 import { cleanMarkdownForSpeech } from "../lib/speech-out";
 import { useDictation } from "../lib/use-dictation";
 import { useSpeechOut } from "../lib/use-speech-out";
@@ -19,10 +23,13 @@ import { Markdown } from "./Markdown";
 import { SpeakButton } from "./SpeakButton";
 
 export interface AsideTabProps {
-  api: Pick<ApiClient, "streamSideQuestion">;
+  /** Tanpa `sendMessage`, tombol "Kirim ke chat utama" tidak ditampilkan. */
+  api: Pick<ApiClient, "streamSideQuestion"> & Partial<Pick<ApiClient, "sendMessage">>;
   sessionId: string;
   /** False untuk sesi agent eksternal: chat samping tidak tersedia. */
   enabled: boolean;
+  /** Dipanggil setelah jawaban terkirim ke chat utama, untuk menyegarkan sesi. */
+  onSent?: () => void;
 }
 
 const MAX_TEXTAREA_PX = 6 * 21;
@@ -48,7 +55,8 @@ export function useAsideThread(sessionId: string): readonly AsideEntry[] {
  * Tab Samping: tanya-jawab dari salinan percakapan sesi tanpa mengganggu
  * giliran yang berjalan. Jawaban tampil mengalir.
  */
-export function AsideTab({ api, sessionId, enabled }: AsideTabProps) {
+export function AsideTab({ api, sessionId, enabled, onSent }: AsideTabProps) {
+  const { sendMessage } = api;
   const thread = useAsideThread(sessionId);
   const speech = useSpeechOut();
   const [draft, setDraft] = useState("");
@@ -111,6 +119,15 @@ export function AsideTab({ api, sessionId, enabled }: AsideTabProps) {
     return () => clearInterval(timer);
   }, [thread.length]);
 
+  // Penghitung lama berjalan hanya hidup selama ada yang dijawab.
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    if (!busy) return;
+    setClock(Date.now());
+    const timer = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [busy]);
+
   if (!enabled) {
     return (
       <div class="jk-panel-body">
@@ -140,7 +157,14 @@ export function AsideTab({ api, sessionId, enabled }: AsideTabProps) {
             const parts = splitAsideQuote(entry.question);
             const quoteFirstLine = parts.quote?.split("\n")[0] ?? "";
             const timeLabel = formatAsideTime(entry.createdAt, now);
-            const finished = entry.status === "selesai";
+            const answering = entry.status === "menjawab";
+            const ended = entry.status === "selesai" || entry.status === "dihentikan";
+            const endLabel = ended
+              ? `${entry.status === "selesai" ? "Selesai" : "Dihentikan"}${
+                  entry.durationMs === undefined ? "" : ` · ${formatElapsed(entry.durationMs)}`
+                }`
+              : "";
+            const sendable = asideUsable(entry);
             return (
               <div class="jk-aside-entry" key={entry.id}>
                 {parts.quote !== undefined && (
@@ -154,13 +178,14 @@ export function AsideTab({ api, sessionId, enabled }: AsideTabProps) {
                 )}
                 {entry.answer !== "" && (
                   <div
-                    class={`jk-aside-answer${finished ? "" : " jk-aside-answer-pending"}`}
+                    class={`jk-aside-answer${ended ? "" : " jk-aside-answer-pending"}`}
                   >
                     <Markdown
                       text={entry.answer}
                       actions={
-                        finished ? (
+                        ended ? (
                           <>
+                            <span class="jk-aside-done">{endLabel}</span>
                             {speech.supported &&
                               cleanMarkdownForSpeech(entry.answer) !== "" && (
                                 <SpeakButton
@@ -184,8 +209,54 @@ export function AsideTab({ api, sessionId, enabled }: AsideTabProps) {
                     />
                   </div>
                 )}
-                {entry.status === "menjawab" && entry.answer === "" && (
-                  <p class="jk-note">Membaca percakapan sesi…</p>
+                {answering && (
+                  <p class="jk-aside-status">
+                    <span class="jk-dot jk-dot-run" aria-hidden="true" />
+                    <span>{entry.answer === "" ? "Membaca percakapan sesi…" : "Menjawab…"}</span>
+                    <span class="jk-aside-elapsed" aria-hidden="true">
+                      {formatElapsed(clock - Date.parse(entry.createdAt))}
+                    </span>
+                    <button type="button" class="jk-link-btn" onClick={() => stopAside(sessionId)}>
+                      Hentikan
+                    </button>
+                  </p>
+                )}
+                {entry.status === "selesai" && entry.answer === "" && (
+                  <p class="jk-aside-status">Selesai tanpa jawaban. Coba tanyakan lagi.</p>
+                )}
+                {entry.status === "dihentikan" && entry.answer === "" && (
+                  <p class="jk-aside-status">{endLabel}</p>
+                )}
+                {entry.incomplete === true && (
+                  <p class="jk-note">
+                    Jawaban mungkin belum lengkap: model mencoba memakai alat, padahal chat
+                    samping tidak bisa. Ajukan di kolom pesan utama bila perlu dikerjakan.
+                  </p>
+                )}
+                {sendable && sendMessage !== undefined && (
+                  <div class="jk-aside-send">
+                    {entry.send === "terkirim" || entry.send === "antre" ? (
+                      <span class="jk-note">
+                        {entry.send === "terkirim"
+                          ? "Terkirim ke chat utama"
+                          : "Masuk antrean chat utama"}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        class="jk-link-btn"
+                        disabled={entry.send === "mengirim"}
+                        onClick={() => void sendAsideToMain({ sendMessage }, sessionId, entry.id, onSent)}
+                      >
+                        {entry.send === "mengirim" ? "Mengirim…" : "Kirim ke chat utama"}
+                      </button>
+                    )}
+                    {entry.send === "gagal" && (
+                      <span class="jk-error-line" role="alert">
+                        {entry.sendError}
+                      </span>
+                    )}
+                  </div>
                 )}
                 {entry.status === "gagal" && (
                   <p class="jk-error-line" role="alert">

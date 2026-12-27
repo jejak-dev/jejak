@@ -216,6 +216,7 @@ function mapResult(
     }
   }
 
+  if (subtype === "error_max_turns") event.maxTurns = true;
   if (typeof message.total_cost_usd === "number") event.costUsd = message.total_cost_usd;
   if (typeof message.num_turns === "number") event.numTurns = message.num_turns;
 

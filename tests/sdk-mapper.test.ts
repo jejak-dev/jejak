@@ -340,6 +340,7 @@ test("result gagal error_max_turns memakai errors bila ada", () => {
       type: "result",
       ok: false,
       error: "melebihi batas; coba lagi",
+      maxTurns: true,
       inputTokens: 10,
     },
   ]);

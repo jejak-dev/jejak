@@ -10,6 +10,7 @@ import type { RepoSelectionStore } from "../files/repo-selection";
 import {
   HARNESS_MODEL_RE,
   SessionError,
+  type AsideExchange,
   type CreateSessionInput,
   type SessionInfo,
   type SessionManager,
@@ -177,7 +178,31 @@ function parseMessagesBody(body: unknown): string {
   return record.text;
 }
 
-function parseBtwBody(body: unknown): string {
+const MAX_ASIDE_HISTORY = 6;
+const MAX_ASIDE_HISTORY_CHARS = 12_000;
+
+function parseAsideHistory(value: unknown): AsideExchange[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) throw invalid("Field history harus berupa array.");
+  if (value.length > MAX_ASIDE_HISTORY) {
+    throw invalid(`Field history maksimal ${MAX_ASIDE_HISTORY} entri.`);
+  }
+  let total = 0;
+  const history = value.map((item: unknown) => {
+    const entry = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+    if (typeof entry.question !== "string" || typeof entry.answer !== "string") {
+      throw invalid("Tiap entri history harus berisi question dan answer berupa string.");
+    }
+    total += entry.question.length + entry.answer.length;
+    return { question: entry.question, answer: entry.answer };
+  });
+  if (total > MAX_ASIDE_HISTORY_CHARS) {
+    throw invalid(`Field history maksimal ${MAX_ASIDE_HISTORY_CHARS} karakter.`);
+  }
+  return history;
+}
+
+function parseBtwBody(body: unknown): { question: string; history?: AsideExchange[] } {
   const parsed = parseJsonBody(body);
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw invalid("Body permintaan harus berupa objek.");
@@ -186,7 +211,8 @@ function parseBtwBody(body: unknown): string {
   if (typeof record.question !== "string") {
     throw invalid("Field question harus berupa string.");
   }
-  return record.question;
+  const history = parseAsideHistory(record.history);
+  return { question: record.question, ...(history === undefined ? {} : { history }) };
 }
 
 function parseUpdateBody(body: unknown): {
@@ -538,9 +564,9 @@ export function sessionRoutes(options: SessionRoutesOptions): Elysia {
       "/api/sessions/:id/btw",
       async ({ params, body }) => {
         try {
-          const question = parseBtwBody(body);
-          const result = await manager.askAside(params.id, question);
-          return jsonResponse(200, { answer: result.answer });
+          const { question, history } = parseBtwBody(body);
+          const result = await manager.askAside(params.id, question, { history });
+          return jsonResponse(200, result);
         } catch (error) {
           return errorResponse(error);
         }
@@ -551,9 +577,9 @@ export function sessionRoutes(options: SessionRoutesOptions): Elysia {
       "/api/sessions/:id/btw/stream",
       ({ params, body, request }) => {
         // Galat yang bisa diketahui sebelum model dipanggil tetap jadi status HTTP.
-        let question: string;
+        let parsed: ReturnType<typeof parseBtwBody>;
         try {
-          question = parseBtwBody(body);
+          parsed = parseBtwBody(body);
           if (manager.get(params.id) === undefined) {
             throw new SessionError(`Sesi "${params.id}" tidak ditemukan.`, "tidak-ditemukan");
           }
@@ -591,11 +617,12 @@ export function sessionRoutes(options: SessionRoutesOptions): Elysia {
             keepAlive = setInterval(() => write(""), KEEP_ALIVE_MS);
             void (async () => {
               try {
-                const result = await manager.askAside(params.id, question, {
+                const result = await manager.askAside(params.id, parsed.question, {
+                  history: parsed.history,
                   signal: abort.signal,
                   onDelta: (text) => send({ type: "delta", text }),
                 });
-                send({ type: "done", answer: result.answer });
+                send({ type: "done", ...result });
               } catch (error) {
                 send({
                   type: "error",

@@ -127,9 +127,27 @@ describe("SessionManager.askAside", () => {
     const input = seen[seen.length - 1];
     expect(input?.resumeSessionId).toBe("mock-session");
     expect(input?.fork).toBe(true);
-    expect(input?.noTools).toBe(true);
-    expect(input?.permissionMode).toBe("plan");
+    expect(input?.denyTools).toBe(true);
+    expect(input?.noTools).toBeUndefined();
+    expect(input?.permissionMode).toBe("default");
     expect(input?.cwd).toBe(dir);
+  });
+
+  test("awalan garis miring tidak dikirim sebagai perintah kustom", async () => {
+    const seen: RunInput[] = [];
+    const mgr = manager({
+      runner: recordingRunner(
+        [
+          { type: "session", sessionId: "mock-session" },
+          { type: "text", text: "jawab" },
+          { type: "result", ok: true },
+        ],
+        seen,
+      ),
+    });
+    const info = await createOk(mgr);
+    await mgr.askAside(info.id, "/deploy sekarang");
+    expect(seen[seen.length - 1]?.prompt).toBe("Pertanyaan samping: /deploy sekarang");
   });
 
   test("event session dari fork diabaikan dan teks delta tidak dihitung", async () => {
@@ -314,5 +332,75 @@ describe("SessionManager.askAside: aliran dan pembatalan", () => {
     await expect(
       mgr.askAside(info.id, "tes", { signal: controller.signal }),
     ).rejects.toMatchObject({ message: "Pertanyaan sampingan dibatalkan." });
+  });
+});
+
+describe("SessionManager.askAside: riwayat samping dan jawaban belum lengkap", () => {
+  const SESSION: AgentEvent = { type: "session", sessionId: "mock-session" };
+  const TOOL: AgentEvent = { type: "tool_call", id: "t1", name: "Bash", input: {} };
+
+  async function ask(events: AgentEvent[]) {
+    const mgr = manager({ runner: scriptedRunner([SESSION, ...events]) });
+    const info = await createOk(mgr);
+    return mgr.askAside(info.id, "apa?");
+  }
+
+  test("tanpa riwayat prompt persis pertanyaan; dengan riwayat disusun sebagai konteks", async () => {
+    const seen: RunInput[] = [];
+    const mgr = manager({
+      runner: recordingRunner([SESSION, { type: "text", text: "ok" }, { type: "result", ok: true }], seen),
+    });
+    const info = await createOk(mgr);
+
+    await mgr.askAside(info.id, "gimana?", { history: [] });
+    expect(seen.at(-1)?.prompt).toBe("gimana?");
+
+    await mgr.askAside(info.id, "gimana?", { history: [{ question: "A atau B?", answer: "A." }] });
+    expect(seen.at(-1)?.prompt).toBe(
+      "Tanya-jawab samping sebelumnya (konteks):\n\nTanya: A atau B?\nJawab: A.\n\nPertanyaan samping sekarang:\ngimana?",
+    );
+  });
+
+  test("alat tanpa teks sesudahnya menandai belum lengkap", async () => {
+    expect(
+      await ask([{ type: "text", text: "Saya cek." }, TOOL, { type: "result", ok: true }]),
+    ).toEqual({ answer: "Saya cek.", incomplete: true });
+  });
+
+  test("teks sesudah alat dan alat milik subagent tidak menandai belum lengkap", async () => {
+    expect(
+      await ask([TOOL, { type: "text", text: "Jawaban." }, { type: "result", ok: true }]),
+    ).toEqual({ answer: "Jawaban." });
+    expect(
+      await ask([
+        { type: "text", text: "Jawaban." },
+        { ...TOOL, parentToolUseId: "induk" },
+        { type: "result", ok: true },
+      ]),
+    ).toEqual({ answer: "Jawaban." });
+  });
+
+  test("batas giliran dengan teks mengembalikan teksnya; tanpa teks tetap galat", async () => {
+    const limit: AgentEvent = { type: "result", ok: false, error: "batas", maxTurns: true };
+    expect(await ask([{ type: "text", text: "Separuh." }, limit])).toEqual({
+      answer: "Separuh.",
+      incomplete: true,
+    });
+    await expect(ask([TOOL, limit])).rejects.toThrow("batas");
+  });
+
+  test("lemparan SDK sesudah batas giliran tidak membuang teks", async () => {
+    const mgr = manager({
+      runner: {
+        async *run() {
+          yield SESSION;
+          yield { type: "text", text: "Separuh." };
+          yield { type: "result", ok: false, error: "batas", maxTurns: true };
+          throw new Error("Reached maximum number of turns");
+        },
+      },
+    });
+    const info = await createOk(mgr);
+    expect(await mgr.askAside(info.id, "apa?")).toEqual({ answer: "Separuh.", incomplete: true });
   });
 });

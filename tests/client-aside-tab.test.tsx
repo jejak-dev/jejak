@@ -46,6 +46,90 @@ describe("AsideTab", () => {
     cleanupDom = undefined;
   });
 
+  test("status menjawab, Hentikan, lalu Dihentikan tanpa galat", async () => {
+    cleanupDom = installDom();
+    let signal: AbortSignal | undefined;
+    const api = {
+      streamSideQuestion: (
+        _id: string,
+        _q: string,
+        _delta: (text: string) => void,
+        abort?: AbortSignal,
+      ) => {
+        signal = abort;
+        return new Promise<{ answer: string }>(() => {});
+      },
+    };
+    const root = mount(h(AsideTab, { api, sessionId: SESSION_ID, enabled: true }));
+    mountedRoot = root;
+    await flushEffects();
+    void askAside(api, SESSION_ID, "Lama?");
+    await flushEffects();
+
+    expect(root.textContent).toContain("Membaca percakapan sesi…");
+    expect(find(root, (n) => hasClass(n, "jk-dot-run"))).toBeDefined();
+    const elapsed = find(root, (n) => hasClass(n, "jk-aside-elapsed"));
+    expect(elapsed?.textContent).toBe("0 dtk");
+    expect(elapsed?.getAttribute("aria-hidden")).toBe("true");
+
+    fire(find(root, (n) => n.localName === "button" && n.textContent === "Hentikan")!, "click");
+    await flushEffects();
+
+    expect(signal?.aborted).toBe(true);
+    expect(root.textContent).toContain("Dihentikan · 0 dtk");
+    expect(find(root, (n) => hasClass(n, "jk-dot-run"))).toBeUndefined();
+    expect(findByAttr(root, "role", "alert")).toBeUndefined();
+  });
+
+  test("jawaban selesai, tanpa jawaban, belum lengkap, dan Kirim ke chat utama", async () => {
+    cleanupDom = installDom();
+    const sent: string[] = [];
+    let refreshed = 0;
+    const api = {
+      streamSideQuestion: async () => ({ answer: "" }),
+      sendMessage: async (_id: string, text: string) => {
+        sent.push(text);
+        return { queued: true };
+      },
+    };
+    const root = mount(
+      h(AsideTab, { api, sessionId: SESSION_ID, enabled: true, onSent: () => (refreshed += 1) }),
+    );
+    mountedRoot = root;
+    await flushEffects();
+    const sendButton = (): FakeNode | undefined =>
+      find(root, (n) => n.localName === "button" && n.textContent === "Kirim ke chat utama");
+
+    await askAside(api, SESSION_ID, "Kosong?");
+    await flushEffects();
+    expect(root.textContent).toContain("Selesai tanpa jawaban. Coba tanyakan lagi.");
+    expect(sendButton()).toBeUndefined();
+
+    await askAside(
+      { streamSideQuestion: async () => ({ answer: "Separuh", incomplete: true as const }) },
+      SESSION_ID,
+      "Cari di web?",
+    );
+    await flushEffects();
+    expect(root.textContent).toContain("Jawaban mungkin belum lengkap");
+    expect(sendButton()).toBeUndefined();
+
+    await askAside(
+      { streamSideQuestion: async () => ({ answer: "Pakai A." }) },
+      SESSION_ID,
+      "Mana?",
+    );
+    await flushEffects();
+    expect(root.textContent).toContain("Selesai · 0 dtk");
+    fire(sendButton()!, "click");
+    await flushEffects();
+
+    expect(sent).toHaveLength(1);
+    expect(refreshed).toBe(1);
+    expect(root.textContent).toContain("Masuk antrean chat utama");
+    expect(sendButton()).toBeUndefined();
+  });
+
   test("sesi agent eksternal menampilkan catatan tidak tersedia", async () => {
     cleanupDom = installDom();
     const root = mount(

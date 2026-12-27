@@ -9,11 +9,13 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 ### Ditambahkan
 
 - Bilah teks terpilih: tombol "Salin MD" dan "Salin WA" menyalin potongan sebagai Markdown atau berformat WhatsApp.
+- Chat samping: tombol "Kirim ke chat utama" mengirim pertanyaan dan jawabannya sebagai acuan; pesan masuk antrean bila agent sedang bekerja.
 - Sidebar: proyek dapat dilipat dan disembunyikan; proyek tersembunyi tampil di bagian "Proyek tersembunyi" untuk ditampilkan lagi, dan pencarian sesi tetap mencakup semua proyek.
 
 ### Diperbaiki
 
 - Aplikasi desktop mempertahankan pengaturan tampilan antar peluncuran dengan memakai ulang port server yang sama.
+- Chat samping: perintah tidak lagi bocor sebagai jawaban (alat tetap terdeklarasi tetapi selalu ditolak), status menjawab, selesai, dan dihentikan selalu terlihat beserta tombol "Hentikan", dan pertanyaan lanjutan ingat tanya-jawab samping sebelumnya.
 
 ## [0.2.0-beta.10] - 2026-12-27
 

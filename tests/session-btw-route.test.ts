@@ -267,3 +267,70 @@ describe("POST /api/sessions/:id/btw/stream", () => {
     expect(parseLines(await res.text())).toEqual([{ type: "error", message: "kuota habis" }]);
   });
 });
+
+describe("POST /api/sessions/:id/btw: history dan incomplete", () => {
+  async function setup() {
+    const prompts: string[] = [];
+    const runner: AgentRunner = {
+      async *run(input) {
+        if (input.fork === true) {
+          prompts.push(input.prompt);
+          yield { type: "text", text: "Saya cek." };
+          yield { type: "tool_call", id: "t1", name: "Bash", input: {} };
+          yield { type: "result", ok: true };
+          return;
+        }
+        yield { type: "session", sessionId: "mock-session" };
+        yield { type: "result", ok: true };
+      },
+    };
+    const manager = new SessionManager({
+      runner,
+      resolveProvider: async () => ({ profileId: "lokal", apiKey: KEY }),
+    });
+    const server = makeApp({ sessions: manager });
+    const id = await createSession(server);
+    await manager.done(id);
+    return { server, id, prompts };
+  }
+
+  test("history dan incomplete diteruskan di kedua route", async () => {
+    const { server, id, prompts } = await setup();
+    const body = { question: "gimana?", history: [{ question: "q", answer: "a" }] };
+
+    const res = await req(server, "POST", `/api/sessions/${id}/btw`, { body });
+    expect(await res.json()).toEqual({ answer: "Saya cek.", incomplete: true });
+
+    const stream = await req(server, "POST", `/api/sessions/${id}/btw/stream`, { body });
+    const lines = (await stream.text()).split("\n").filter((line) => line !== "");
+    expect(JSON.parse(lines.at(-1)!)).toEqual({
+      type: "done",
+      answer: "Saya cek.",
+      incomplete: true,
+    });
+    expect(prompts).toHaveLength(2);
+    for (const prompt of prompts) expect(prompt).toContain("Tanya: q\nJawab: a");
+  });
+
+  test("history yang tidak valid ditolak 400", async () => {
+    const { server, id, prompts } = await setup();
+    const pair = { question: "q", answer: "a" };
+    const invalid: unknown[] = [
+      "teks",
+      [null],
+      [{ question: "q" }],
+      [{ question: 1, answer: "a" }],
+      Array.from({ length: 7 }, () => pair),
+      [{ question: "q", answer: "x".repeat(12_000) }],
+    ];
+    for (const history of invalid) {
+      for (const path of ["btw", "btw/stream"]) {
+        const res = await req(server, "POST", `/api/sessions/${id}/${path}`, {
+          body: { question: "gimana?", history },
+        });
+        expect(res.status).toBe(400);
+      }
+    }
+    expect(prompts).toEqual([]);
+  });
+});

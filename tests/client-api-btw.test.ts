@@ -123,3 +123,31 @@ describe("streamSideQuestion", () => {
     });
   });
 });
+
+describe("history dan incomplete", () => {
+  const history = [{ question: "q", answer: "a" }];
+
+  test("askSideQuestion mengirim history dan meneruskan incomplete", async () => {
+    const { fetch, calls } = fakeFetch(() => jsonResponse({ answer: "x", incomplete: true }));
+    const api = createApiClient({ fetch });
+
+    expect(await api.askSideQuestion("s_1", "apa?", history)).toEqual({
+      answer: "x",
+      incomplete: true,
+    });
+    expect(calls[0]?.init.body).toBe(JSON.stringify({ question: "apa?", history }));
+  });
+
+  test("streamSideQuestion mengirim history dan meneruskan incomplete", async () => {
+    const { fetch, calls } = fakeFetch(
+      () => new Response('{"type":"done","answer":"x","incomplete":true}\n'),
+    );
+    const api = createApiClient({ fetch });
+
+    expect(await api.streamSideQuestion("s_1", "apa?", () => {}, undefined, history)).toEqual({
+      answer: "x",
+      incomplete: true,
+    });
+    expect(calls[0]?.init.body).toBe(JSON.stringify({ question: "apa?", history }));
+  });
+});

@@ -195,7 +195,14 @@ export const BACKGROUND_APPEND_NOTE =
 
 /** Catatan system prompt untuk giliran pertanyaan sampingan (`/btw`). */
 export const ASIDE_APPEND_NOTE =
-  "Pertanyaan ini adalah pertanyaan sampingan: jawab singkat berdasarkan percakapan yang ada, tanpa memakai tool.";
+  "Pertanyaan ini adalah pertanyaan sampingan: jawab singkat berdasarkan percakapan yang ada, tanpa memakai tool. Di giliran ini tidak ada alat apa pun, termasuk pencarian web dan menjalankan perintah, jadi jangan menulis pemanggilan alat atau perintah seolah dijalankan. Bila butuh informasi di luar percakapan, katakan terus terang lalu jawab sebisanya. Jawab dalam bahasa pengguna dengan kalimat lengkap.";
+
+/** Alasan penolakan alat untuk giliran `denyTools`. */
+export const ASIDE_DENY_REASON =
+  "Chat samping tidak bisa memakai alat. Jawab dari percakapan yang ada dengan kalimat biasa.";
+
+/** Batas langkah giliran `denyTools`: cukup untuk pulih dari panggilan alat yang ditolak. */
+const ASIDE_MAX_TURNS = 4;
 
 /**
  * Catatan system prompt untuk mode plan.
@@ -320,6 +327,20 @@ function preToolUseHook(
       // Kebijakan tidak boleh membuat sesi macet.
       return {};
     }
+  };
+}
+
+/**
+ * Hook `PreToolUse` giliran `denyTools`: batas keamanan chat samping. Tidak
+ * membaca input sama sekali, jadi tak ada jalur galat yang bisa meloloskan alat.
+ */
+async function denyAllToolsHook(): Promise<unknown> {
+  return {
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+      permissionDecisionReason: ASIDE_DENY_REASON,
+    },
   };
 }
 
@@ -690,7 +711,10 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
       // Tanpa `noTools` perilaku lama persis; dengan `noTools`, giliran ini
       // adalah pertanyaan sampingan yang tidak boleh memakai tool.
       const noTools = input.noTools === true;
-      if (noTools) {
+      // `denyTools`: alat tetap terdeklarasi tetapi setiap pemakaiannya ditolak.
+      const denyTools = input.denyTools === true;
+      const aside = noTools || denyTools;
+      if (aside) {
         append = `${append} ${ASIDE_APPEND_NOTE}`;
       } else {
         append = `${append} ${BACKGROUND_APPEND_NOTE}`;
@@ -702,7 +726,7 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
         append = `${append} ${modelIdentityNote(identityModel)}`;
       }
       // Mode plan: dokumen rencana ditulis penuh di ExitPlanMode, chat ringkas.
-      if (input.permissionMode === "plan") {
+      if (input.permissionMode === "plan" && !denyTools) {
         append = `${append} ${PLAN_MODE_APPEND_NOTE}`;
       }
 
@@ -719,7 +743,9 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
           mergeCommandEnv(buildSdkEnv(baseEnv, input.provider), input.commandEnv),
           input.maxRetries,
         ),
-        permissionMode: input.permissionMode ?? "default",
+        // "dontAsk" menolak alat tanpa bertanya (lapis di luar hook dan canUseTool)
+        // tanpa memancing perilaku mode plan seperti menulis berkas rencana.
+        permissionMode: denyTools ? "dontAsk" : (input.permissionMode ?? "default"),
         abortController,
         includePartialMessages: true,
         settingSources: customSystemPrompt === undefined ? ["project"] : [],
@@ -736,7 +762,7 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
       // Saran prompt berikutnya: dikirim SDK setelah pesan `result`.
       // Tidak dipakai saat memakai system prompt kustom (narator) atau tanpa tool.
       const wantSuggestions =
-        customSystemPrompt === undefined && !noTools && promptSuggestionsEnabled(baseEnv);
+        customSystemPrompt === undefined && !aside && promptSuggestionsEnabled(baseEnv);
       if (wantSuggestions) {
         sdkOptions.promptSuggestions = true;
       }
@@ -747,7 +773,7 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
       const allowedTools = allowedToolsFor(input);
       const memoryServers: Record<string, unknown> = {};
       const hasMemoryServer =
-        !noTools &&
+        !aside &&
         memory !== undefined &&
         memory.url !== undefined &&
         memory.token !== undefined &&
@@ -761,7 +787,7 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
         };
       }
       // Tanpa tool, server MCP memory maupun eksternal tidak dipasang.
-      const external = noTools ? undefined : externalMcpServers(input.mcpServers);
+      const external = aside ? undefined : externalMcpServers(input.mcpServers);
       if (hasMemoryServer || external !== undefined) {
         sdkOptions.mcpServers = external === undefined
           ? memoryServers
@@ -773,6 +799,12 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
       if (noTools) {
         // Daftar kosong mematikan semua tool bawaan SDK.
         sdkOptions.tools = [];
+      }
+      if (denyTools) {
+        sdkOptions.maxTurns = ASIDE_MAX_TURNS;
+        // Pengaturan proyek tidak boleh mematikan hook penolak di bawah.
+        const settings = isRecord(sdkOptions.settings) ? sdkOptions.settings : {};
+        sdkOptions.settings = { ...settings, disableAllHooks: false };
       }
       if (input.provider.model !== undefined) {
         sdkOptions.model = input.provider.model;
@@ -800,7 +832,7 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
       if (directories.length > 0) {
         sdkOptions.additionalDirectories = directories;
       }
-      if (input.permissionMode === "bypassPermissions") {
+      if (input.permissionMode === "bypassPermissions" && !denyTools) {
         sdkOptions.allowDangerouslySkipPermissions = true;
       }
 
@@ -820,6 +852,15 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
           PreToolUse: Array.isArray(existingPre) ? [...existingPre, ours] : [ours],
         };
       }
+      if (denyTools) {
+        const existingHooks = isRecord(sdkOptions.hooks) ? sdkOptions.hooks : {};
+        const existingPre = existingHooks.PreToolUse;
+        const ours = { hooks: [denyAllToolsHook] };
+        sdkOptions.hooks = {
+          ...existingHooks,
+          PreToolUse: Array.isArray(existingPre) ? [...existingPre, ours] : [ours],
+        };
+      }
       if (commandEnv !== undefined) {
         const existingHooks = isRecord(sdkOptions.hooks) ? sdkOptions.hooks : {};
         const existingPost = existingHooks.PostToolUse;
@@ -832,7 +873,12 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
 
       // Add canUseTool handler if requestPermission is provided
       const requestPermission = input.requestPermission;
-      if (requestPermission !== undefined) {
+      if (denyTools) {
+        sdkOptions.canUseTool = async () => ({
+          behavior: "deny" as const,
+          message: ASIDE_DENY_REASON,
+        });
+      } else if (requestPermission !== undefined) {
         sdkOptions.canUseTool = async (
           toolName: string,
           toolInput: unknown,

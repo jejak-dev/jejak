@@ -1931,6 +1931,24 @@ code {
   display: none;
 }
 
+.jk-aside-status,
+.jk-aside-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--t3);
+  font-size: 12px;
+}
+
+.jk-aside-answer .jk-md-foot .jk-md-actions > .jk-aside-done {
+  order: 3;
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--t3);
+}
+
 .jk-aside-answer .jk-md-table-wrap {
   max-width: 100%;
   overflow-x: auto;
@@ -2008,7 +2026,7 @@ code {
 }
 
 .jk-aside-answer .jk-md-foot .jk-md-actions > .jk-aside-time {
-  order: 3;
+  order: 4;
   margin-left: 4px;
   font-size: 12px;
   color: var(--t3);

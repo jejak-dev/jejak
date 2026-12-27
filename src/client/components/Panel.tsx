@@ -331,7 +331,14 @@ function PanelTabBody(props: PanelTabBodyProps) {
   }
   if (tab === "rahasia") return <SecretsTab api={api} sessionId={sessionId} />;
   if (tab === "aside") {
-    return <AsideTab api={api} sessionId={sessionId} enabled={session?.harness === undefined} />;
+    return (
+      <AsideTab
+        api={api}
+        sessionId={sessionId}
+        enabled={session?.harness === undefined}
+        onSent={onSessionChanged}
+      />
+    );
   }
   if (tab === "perf") return <PerfTab api={api} active={open} />;
   if (tab === "design") {

@@ -106,6 +106,23 @@ import {
 } from "./acp-agents";
 
 export type AuditEntryItem = AuditEntry;
+/** Satu pasang tanya-jawab samping sebelumnya. */
+export interface SideExchange {
+  question: string;
+  answer: string;
+}
+export interface SideAnswer {
+  answer: string;
+  incomplete?: true;
+}
+
+function sideQuestionBody(question: string, history: readonly SideExchange[] | undefined) {
+  return history === undefined || history.length === 0 ? { question } : { question, history };
+}
+
+function sideAnswer(answer: string, incomplete: unknown): SideAnswer {
+  return incomplete === true ? { answer, incomplete: true } : { answer };
+}
 export type AuditSummaryResult = AuditSummary;
 
 export type { GoalView };
@@ -985,7 +1002,11 @@ export interface ApiClient {
   /** Hentikan satu tugas latar (hanya saat giliran berjalan). */
   stopBackgroundTask(id: string, taskId: string): Promise<{ ok: true }>;
   /** Pertanyaan sampingan dari salinan percakapan sesi (tidak masuk riwayat). */
-  askSideQuestion(id: string, question: string): Promise<{ answer: string }>;
+  askSideQuestion(
+    id: string,
+    question: string,
+    history?: readonly SideExchange[],
+  ): Promise<SideAnswer>;
   /**
    * Pertanyaan sampingan yang jawabannya mengalir: `onDelta` dipanggil per
    * potongan teks, lalu janji selesai dengan jawaban akhir.
@@ -995,7 +1016,8 @@ export interface ApiClient {
     question: string,
     onDelta: (text: string) => void,
     signal?: AbortSignal,
-  ): Promise<{ answer: string }>;
+    history?: readonly SideExchange[],
+  ): Promise<SideAnswer>;
   /** Mundur percakapan ke pesan pengguna; mengembalikan teks pesan yang dibuang. */
   rewindConversation(id: string, eventSeq: number): Promise<{ text: string }>;
   uploadAttachment(file: {
@@ -2986,16 +3008,16 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return { ok: true as const };
     },
 
-    async askSideQuestion(id, question) {
+    async askSideQuestion(id, question, history) {
       const data = await request(
         "POST",
         `/api/sessions/${encodeURIComponent(id)}/btw`,
-        { question },
+        sideQuestionBody(question, history),
       );
-      return { answer: String(field(data, "answer") ?? "") };
+      return sideAnswer(String(field(data, "answer") ?? ""), field(data, "incomplete"));
     },
 
-    async streamSideQuestion(id, question, onDelta, signal) {
+    async streamSideQuestion(id, question, onDelta, signal, history) {
       let response: Response;
       try {
         response = await doFetch(
@@ -3003,7 +3025,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ question }),
+            body: JSON.stringify(sideQuestionBody(question, history)),
             ...(signal === undefined ? {} : { signal }),
           },
         );
@@ -3032,6 +3054,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const decoder = new TextDecoder();
       let buffer = "";
       let answer: string | undefined;
+      let incomplete: unknown;
       let failure: string | undefined;
       const handle = (line: string): void => {
         if (line.trim() === "") return;
@@ -3047,6 +3070,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           if (typeof text === "string") onDelta(text);
         } else if (type === "done") {
           answer = String(field(item, "answer") ?? "");
+          incomplete = field(item, "incomplete");
         } else if (type === "error") {
           const message = field(item, "message");
           failure = typeof message === "string" && message !== "" ? message : "gagal menjawab pertanyaan sampingan";
@@ -3070,7 +3094,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }
       if (failure !== undefined) throw new ApiError(failure, 200);
       if (answer === undefined) throw new ApiError("jawaban sampingan tidak lengkap", 200);
-      return { answer };
+      return sideAnswer(answer, incomplete);
     },
 
     async rewindConversation(id, eventSeq) {

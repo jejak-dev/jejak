@@ -25,6 +25,8 @@ export type AgentEvent =
       cacheWriteTokens?: number;
       estimatedCostUsd?: number;
       numTurns?: number;
+      /** Giliran berakhir galat karena batas langkah (`error_max_turns`). */
+      maxTurns?: boolean;
       /** Ukuran konteks (token) pada panggilan model terakhir giliran ini. */
       contextTokens?: number;
       /** `contextTokens` adalah perkiraan (usage per pesan tak bisa dipercaya). */
@@ -169,6 +171,12 @@ export interface RunInput {
   resumeAt?: string;
   /** Tanpa tool sama sekali (tool bawaan, MCP memory, dan MCP eksternal). */
   noTools?: boolean;
+  /**
+   * Alat tetap terdeklarasi tetapi semua pemakaiannya ditolak (chat samping):
+   * riwayat yang di-fork berisi pemakaian alat, dan tanpa deklarasi sebagian
+   * model menulis panggilan alat sebagai teks jawaban.
+   */
+  denyTools?: boolean;
   /**
    * System prompt kustom pengganti preset `claude_code` bawaan (mis. narator).
    * Tanpa field ini runner tetap memakai preset bawaan seperti biasa.
