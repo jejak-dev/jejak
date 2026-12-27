@@ -12,4 +12,7 @@ describe("chromeArgs", () => {
     expect(args).toContain("--headless=new");
     expect(args).toContain("--user-data-dir=/tmp/p");
   });
+  test("skala 2x dipasang di tingkat proses supaya frame screencast tajam", () => {
+    expect(chromeArgs("/tmp/p")).toContain("--force-device-scale-factor=2");
+  });
 });

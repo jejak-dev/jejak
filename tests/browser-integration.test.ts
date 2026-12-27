@@ -80,13 +80,37 @@ const HALAMAN_KEDUA = `<!doctype html>
 <html><head><meta charset="utf-8" /><title>jejak-dua</title></head>
 <body><h1>kedua</h1></body></html>`;
 
+const HALAMAN_BERGERAK = `<!doctype html>
+<html><head><meta charset="utf-8" /><title>jejak-gerak</title>
+<style>@keyframes g { to { transform: translateX(300px); } } #k { width: 80px; height: 80px; background: teal; animation: g 1s linear infinite alternate; }</style>
+</head><body><div id="k"></div></body></html>`;
+
+/** Ukuran piksel asli gambar JPEG (dibaca dari penanda SOF). */
+function ukuranJpeg(base64: string): { width: number; height: number } {
+  const isi = Buffer.from(base64, "base64");
+  let i = 2;
+  while (i + 9 < isi.length) {
+    const penanda = isi.readUInt8(i + 1);
+    if (penanda >= 0xc0 && penanda <= 0xc3) {
+      return { width: isi.readUInt16BE(i + 7), height: isi.readUInt16BE(i + 5) };
+    }
+    i += 2 + isi.readUInt16BE(i + 2);
+  }
+  throw new Error("bukan JPEG");
+}
+
 /** Server lokal untuk uji integrasi. */
 function jalankanServer(): { port: number; stop: () => void } {
   const server = Bun.serve({
     port: 0,
     fetch: (request) => {
       const url = new URL(request.url);
-      const body = url.pathname === "/kedua" ? HALAMAN_KEDUA : HALAMAN;
+      const body =
+        url.pathname === "/kedua"
+          ? HALAMAN_KEDUA
+          : url.pathname === "/gerak"
+            ? HALAMAN_BERGERAK
+            : HALAMAN;
       return new Response(body, {
         headers: { "content-type": "text/html; charset=utf-8" },
       });
@@ -317,6 +341,41 @@ describe("integrasi browser (Chrome nyata)", () => {
           expect(hidup(pid)).toBe(false);
         }
         expect(manager.state().status).toBe("mati");
+      } finally {
+        await manager.close();
+        server.stop();
+        await removeTemp(dir);
+      }
+    },
+  );
+
+  test.skipIf(!boleh)(
+    "frame halaman bergerak dua kali ukuran tampilan; gambar untuk agent tetap ukuran logis",
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), "jejak-browser-integrasi-"));
+      const server = jalankanServer();
+      const manager = new BrowserManager({
+        env: { JEJAK_HOME: dir, JEJAK_CHROME_PATH: chrome },
+        platform: process.platform,
+        exists: existsSync,
+      });
+      try {
+        await manager.ensure();
+        await manager.setViewport(700, 500);
+        await manager.navigate(`http://localhost:${server.port}/gerak`);
+        await tungguSelesai(manager);
+        const frames: BrowserFrame[] = [];
+        const lepas = manager.subscribe((frame) => {
+          frames.push(frame);
+        });
+        // Jauh lebih banyak dari detak pengaman, jadi pasti frame screencast.
+        await tungguSyarat(() => frames.length > 20, 5_000);
+        lepas();
+        for (const frame of frames.slice(-10)) {
+          expect(ukuranJpeg(frame.data)).toEqual({ width: 1400, height: 1000 });
+        }
+        const gambar = await manager.screenshotForAgent();
+        expect(ukuranJpeg(gambar.data)).toEqual({ width: 700, height: 500 });
       } finally {
         await manager.close();
         server.stop();

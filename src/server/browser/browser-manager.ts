@@ -802,6 +802,9 @@ export function chromeArgs(profileDir: string): string[] {
     // sehingga situs http (IP, jaringan kantor) gagal dibuka.
     "--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,HttpsFirstModeV2ForEngagedSites",
     "--headless=new",
+    // Screencast mengabaikan skala emulasi dan selalu mengirim frame 1x; hanya
+    // skala tingkat proses yang membuat frame bergerak ikut tajam.
+    `--force-device-scale-factor=${DEVICE_SCALE_FACTOR}`,
     "--window-size=1280,800",
     "about:blank",
   ];

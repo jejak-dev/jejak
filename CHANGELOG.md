@@ -16,6 +16,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ### Diperbaiki
 
+- Browser: halaman yang bergerak (gulir, animasi) kini setajam layar Retina; sebelumnya frame bergerak dikirim setengah resolusi dan baru tajam setelah diam 2 detik.
 - Teks yang belum terkirim di kolom balasan, chat samping, dan prompt sesi baru tidak lagi hilang saat pindah sesi, memuat ulang, atau membuka ulang aplikasi; baris sesi yang punya draf ditandai "Draf".
 - Mengirim pesan antrean di tengah giliran tidak lagi menyembunyikan jawaban sebelumnya di balik "Bekerja", dan teks yang sedang mengalir saat giliran dihentikan kini tersimpan.
 - Aplikasi desktop mempertahankan pengaturan tampilan antar peluncuran dengan memakai ulang port server yang sama.
