@@ -82,6 +82,26 @@ describe("rute /api/usage", () => {
     expect(body.sessions).toEqual({});
   });
 
+  test("menyertakan kecepatan untuk rentang yang sama, tanpa perlu data biaya", async () => {
+    const speed = { sessionId: "s_1", profileId: "p_1", outputTokens: 100, genMs: 2000 };
+    ledger.recordSpeed({ ...speed, ts: new Date().toISOString(), model: "lokal-a" });
+    ledger.recordSpeed({
+      ...speed,
+      ts: new Date(Date.now() - 20 * 86_400_000).toISOString(),
+      model: "lama",
+    });
+    const app = makeApp();
+
+    const res = await get(app, "/api/usage?days=7");
+    const body = (await res.json()) as {
+      summary: { turns: number };
+      speed: Array<{ model: string; tokensPerSecond: number }>;
+    };
+    expect(body.summary.turns).toBe(0);
+    expect(body.speed).toMatchObject([{ model: "lokal-a", tokensPerSecond: 50 }]);
+    expect(body.speed).toHaveLength(1);
+  });
+
   test("tanpa parameter days memakai tiga puluh hari", async () => {
     const app = makeApp();
 

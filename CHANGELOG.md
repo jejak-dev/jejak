@@ -10,6 +10,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 - Panel: tab Terminal dan Berkas bisa dibuka lebih dari satu lewat menu "+" ("Terminal baru", "Berkas baru"). Berkas yang dibuka, pencarian, suntingan yang belum disimpan, dan layar terminal tetap ada saat pindah tab.
 - Perintah dari tab Perintah berjalan di tab Terminal baru, sehingga terminal yang sedang dipakai tidak terganggu.
+- Kecepatan model: tiap jawaban menampilkan token per detik (hanya waktu model menulis), dan halaman Pemakaian membandingkannya per provider dan model, termasuk model tanpa tarif.
 
 ### Diperbaiki
 

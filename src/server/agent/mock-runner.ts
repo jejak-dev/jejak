@@ -15,6 +15,7 @@ const DEFAULT_SCRIPT: AgentEvent[] = [
     costUsd: 0,
     inputTokens: 12,
     outputTokens: 24,
+    speed: { outputTokens: 24, genMs: 1200, calls: 1, ttftMs: 400 },
     contextTokens: 38_000,
     contextWindow: 200_000,
     cacheReadTokens: 100,

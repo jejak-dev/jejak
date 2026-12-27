@@ -64,6 +64,30 @@ export interface UsageSummary {
   bySession: UsageSessionBucket[];
 }
 
+export interface SpeedEntry {
+  ts: string;
+  sessionId: string;
+  profileId: string;
+  model?: string;
+  outputTokens: number;
+  genMs: number;
+  ttftMs?: number;
+}
+
+export interface UsageSpeedBucket {
+  profileId: string;
+  /** `null` bila model tidak diketahui (bawaan profil). */
+  model: string | null;
+  /** Total token dibagi total waktu menulis (berbobot). */
+  tokensPerSecond: number;
+  /** Rata-rata tunggu awal (ms); `null` bila tak pernah dilaporkan. */
+  ttftMs: number | null;
+  turns: number;
+  outputTokens: number;
+  /** ISO giliran terakhir dalam rentang. */
+  lastTs: string;
+}
+
 export interface UsageSummarizeOptions {
   /** Batas bawah rentang (ISO, inklusif). */
   sinceIso: string;
@@ -83,6 +107,10 @@ export interface UsageLedger {
   sumForSession(id: string): number;
   /** Ringkasan pemakaian dalam rentang; hanya membaca. */
   summarize(options: UsageSummarizeOptions): UsageSummary;
+  /** Catat kecepatan satu giliran; juga untuk model tanpa tarif. */
+  recordSpeed(entry: SpeedEntry): void;
+  /** Kecepatan per profil dan model, tercepat dulu. */
+  summarizeSpeed(options: UsageSummarizeOptions): UsageSpeedBucket[];
   prune(days?: number): void;
   close(): void;
 }
@@ -120,6 +148,16 @@ interface UsageProfileRow extends UsageAggRow {
 
 interface UsageSessionRow extends UsageAggRow {
   session_id: string | null;
+  last_ts: string | null;
+}
+
+interface UsageSpeedRow {
+  profile_id: string;
+  model: string | null;
+  tokens_per_second: number | null;
+  ttft_ms: number | null;
+  turns: number | null;
+  output_tokens: number | null;
   last_ts: string | null;
 }
 
@@ -249,6 +287,9 @@ export class SqliteUsageLedger implements UsageLedger {
   private readonly stmtByModel: Statement;
   private readonly stmtByProfile: Statement;
   private readonly stmtBySession: Statement;
+  private readonly stmtInsertSpeed: Statement;
+  private readonly stmtSpeed: Statement;
+  private readonly stmtDeleteOldSpeed: Statement;
   private closed = false;
 
   constructor(path: string, options: { retentionDays?: number } = {}) {
@@ -285,6 +326,20 @@ export class SqliteUsageLedger implements UsageLedger {
     );
     this.db.run("CREATE INDEX IF NOT EXISTS usage_ts ON usage (ts)");
     this.db.run("CREATE INDEX IF NOT EXISTS usage_session ON usage (session_id)");
+    // Terpisah dari `usage`: baris di sana dihitung sebagai "Giliran" bertarif.
+    this.db.run(
+      `CREATE TABLE IF NOT EXISTS speed (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         ts TEXT NOT NULL,
+         session_id TEXT NOT NULL,
+         profile_id TEXT NOT NULL,
+         model TEXT,
+         output_tokens INTEGER NOT NULL,
+         gen_ms INTEGER NOT NULL,
+         ttft_ms INTEGER
+       )`,
+    );
+    this.db.run("CREATE INDEX IF NOT EXISTS speed_ts ON speed (ts)");
 
     this.stmtInsert = this.db.prepare(
       `INSERT INTO usage (ts, session_id, profile_id, model, cost_usd, input_tokens, output_tokens)
@@ -297,6 +352,24 @@ export class SqliteUsageLedger implements UsageLedger {
       "SELECT COALESCE(SUM(cost_usd), 0) AS total FROM usage WHERE session_id = ?",
     );
     this.stmtDeleteOld = this.db.prepare("DELETE FROM usage WHERE ts < ?");
+    this.stmtInsertSpeed = this.db.prepare(
+      `INSERT INTO speed (ts, session_id, profile_id, model, output_tokens, gen_ms, ttft_ms)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    this.stmtSpeed = this.db.prepare(
+      `SELECT profile_id,
+              model,
+              SUM(output_tokens) * 1000.0 / SUM(gen_ms) AS tokens_per_second,
+              AVG(ttft_ms) AS ttft_ms,
+              COUNT(*) AS turns,
+              SUM(output_tokens) AS output_tokens,
+              MAX(ts) AS last_ts
+         FROM speed
+        WHERE ts >= ? AND ts < ?
+        GROUP BY profile_id, model
+        ORDER BY tokens_per_second DESC, profile_id ASC, model ASC`,
+    );
+    this.stmtDeleteOldSpeed = this.db.prepare("DELETE FROM speed WHERE ts < ?");
 
     // Kueri ringkasan: agregasi di SQL, bukan memuat semua baris ke memori.
     this.stmtTotal = this.db.prepare(
@@ -412,6 +485,59 @@ export class SqliteUsageLedger implements UsageLedger {
     }
   }
 
+  recordSpeed(entry: SpeedEntry): void {
+    try {
+      if (this.closed) return;
+      const record = entry as Partial<SpeedEntry> | null | undefined;
+      if (typeof record !== "object" || record === null) return;
+      if (typeof record.ts !== "string" || record.ts === "") return;
+      if (typeof record.sessionId !== "string" || record.sessionId === "") return;
+      if (typeof record.profileId !== "string" || record.profileId === "") return;
+      const { outputTokens, genMs, ttftMs } = record;
+      if (typeof outputTokens !== "number" || !Number.isFinite(outputTokens) || outputTokens < 1) {
+        return;
+      }
+      if (typeof genMs !== "number" || !Number.isFinite(genMs) || genMs < 1) return;
+      this.stmtInsertSpeed.run(
+        record.ts,
+        record.sessionId,
+        record.profileId,
+        typeof record.model === "string" && record.model !== "" ? record.model : null,
+        Math.floor(outputTokens),
+        Math.round(genMs),
+        typeof ttftMs === "number" && Number.isFinite(ttftMs) && ttftMs >= 0
+          ? Math.round(ttftMs)
+          : null,
+      );
+    } catch {
+      // Pencatatan kecepatan tidak boleh menggagalkan sesi.
+    }
+  }
+
+  summarizeSpeed(options: UsageSummarizeOptions): UsageSpeedBucket[] {
+    try {
+      if (this.closed) return [];
+      const sinceIso = options.sinceIso;
+      if (typeof sinceIso !== "string" || sinceIso === "") return [];
+      const untilIso =
+        typeof options.untilIso === "string" && options.untilIso !== ""
+          ? options.untilIso
+          : new Date().toISOString();
+      const rows = this.stmtSpeed.all(sinceIso, untilIso) as UsageSpeedRow[];
+      return rows.map((row) => ({
+        profileId: row.profile_id,
+        model: row.model,
+        tokensPerSecond: num(row.tokens_per_second),
+        ttftMs: row.ttft_ms === null ? null : Math.round(row.ttft_ms),
+        turns: num(row.turns),
+        outputTokens: num(row.output_tokens),
+        lastTs: row.last_ts ?? "",
+      }));
+    } catch {
+      return [];
+    }
+  }
+
   sumSince(isoTs: string): number {
     try {
       if (this.closed) return 0;
@@ -520,6 +646,7 @@ export class SqliteUsageLedger implements UsageLedger {
         Number.isFinite(days) && days >= 1 ? Math.floor(days) : this.retentionDays;
       const cutoff = new Date(Date.now() - effective * DAY_MS).toISOString();
       this.stmtDeleteOld.run(cutoff);
+      this.stmtDeleteOldSpeed.run(cutoff);
     } catch {
       // Pemangkasan tidak boleh menggagalkan pembukaan/pembacaan.
     }

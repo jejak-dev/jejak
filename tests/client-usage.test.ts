@@ -4,7 +4,9 @@ import { ApiError, createApiClient, type UsageResponse } from "../src/client/lib
 import {
   barHeights,
   formatCost,
+  formatSpeed,
   formatTokensShort,
+  turnSpeed,
   groupUsageSessions,
   rangeLabel,
   shareOf,
@@ -175,6 +177,7 @@ const RESPONSE: UsageResponse = {
       },
     ],
   },
+  speed: [],
   retentionDays: 90,
   sessions: { s_1: "Sesi pertama" },
 };
@@ -234,7 +237,7 @@ describe("UsageBody", () => {
     expect(textOf(vnode)).toContain("Per model");
     expect(textOf(vnode)).toContain("Sesi teratas");
     expect(textOf(vnode)).toContain(
-      "Biaya dihitung dari tarif model yang dikenal. Model tanpa tarif (mis. DeepSeek, MiniMax) tidak dicatat di sini",
+      "Biaya dihitung dari tarif model yang dikenal. Model tanpa tarif (mis. DeepSeek, MiniMax) tidak masuk hitungan biaya",
     );
     expect(textOf(vnode)).toContain("angka itu hanya perkiraan SDK.");
   });
@@ -257,7 +260,7 @@ describe("UsageBody", () => {
     const vnode = UsageBody({ data: kosong, sessions: [] }) as VNode;
 
     expect(textOf(vnode)).toContain(
-      "Belum ada pemakaian yang tercatat dalam rentang ini. Sesi dengan model tanpa tarif tidak ikut dicatat.",
+      "Belum ada biaya yang tercatat dalam rentang ini. Sesi dengan model tanpa tarif tidak masuk hitungan biaya.",
     );
     expect(byTag(vnode, "table")).toHaveLength(0);
   });
@@ -331,6 +334,91 @@ describe("groupUsageSessions", () => {
         childCount: 0,
         members: [item],
       })),
+    );
+  });
+});
+
+/* ---------- Kecepatan ---------- */
+
+describe("formatSpeed dan turnSpeed", () => {
+  test("bulat, satu desimal di bawah 10, kosong bila tak valid", () => {
+    expect(formatSpeed(42.4)).toBe("42 tok/dtk");
+    expect(formatSpeed(8.44)).toBe("8.4 tok/dtk");
+    expect(formatSpeed(9.97)).toBe("10 tok/dtk");
+    for (const value of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, undefined]) {
+      expect(formatSpeed(value)).toBe("");
+    }
+  });
+
+  test("token per detik satu giliran", () => {
+    expect(turnSpeed({ outputTokens: 162, genMs: 8160 })).toBeCloseTo(19.85, 1);
+    expect(turnSpeed({ outputTokens: 10, genMs: 0 })).toBeUndefined();
+    expect(turnSpeed(undefined)).toBeUndefined();
+  });
+});
+
+const SPEED_ROW = {
+  profileId: "ollama",
+  model: "qwen",
+  tokensPerSecond: 40,
+  ttftMs: 400,
+  turns: 3,
+  outputTokens: 900,
+  lastTs: "2026-11-02T10:00:00.000Z",
+};
+
+describe("api.getUsage kecepatan", () => {
+  async function speedOf(speed: unknown) {
+    const { fetch } = fakeFetch(() => jsonResponse({ ...RESPONSE, speed }));
+    return (await createApiClient({ fetch }).getUsage(30)).speed;
+  }
+
+  test("server lama tanpa field menghasilkan daftar kosong", async () => {
+    expect(await speedOf(undefined)).toEqual([]);
+  });
+
+  test("baris tak valid dibuang", async () => {
+    const rows = await speedOf([
+      SPEED_ROW,
+      null,
+      { ...SPEED_ROW, profileId: 1 },
+      { ...SPEED_ROW, tokensPerSecond: 0 },
+      { ...SPEED_ROW, turns: "3" },
+      { ...SPEED_ROW, model: null, ttftMs: null },
+    ]);
+    expect(rows).toEqual([SPEED_ROW, { ...SPEED_ROW, model: null, ttftMs: null }]);
+  });
+});
+
+describe("UsageBody kecepatan", () => {
+  const speed = [
+    SPEED_ROW,
+    { ...SPEED_ROW, model: null, tokensPerSecond: 10, ttftMs: null },
+  ];
+
+  test("tampil juga saat tak ada data biaya", () => {
+    const data: UsageResponse = {
+      ...RESPONSE,
+      speed,
+      summary: { ...RESPONSE.summary, turns: 0, byModel: [], byProfile: [], bySession: [] },
+    };
+    const vnode = UsageBody({ data, sessions: [] }) as VNode;
+
+    expect(byTag(vnode, "table")).toHaveLength(1);
+    const isi = textOf(vnode);
+    expect(isi).toContain("Kecepatan model");
+    expect(isi).toContain("40 tok/dtk");
+    expect(isi).toContain("0.4 dtk");
+    expect(isi).toContain("(bawaan)");
+    expect(isi).toContain("agent eksternal (ACP) tidak ikut dihitung.");
+    const bars = findNodes(vnode, (node) => propsOf(node).class === "jk-usage-bar");
+    expect(bars.map((bar) => propsOf(bar).style)).toEqual([{ width: "100%" }, { width: "25%" }]);
+  });
+
+  test("kosong memberi tahu kapan terisi", () => {
+    const vnode = UsageBody({ data: RESPONSE, sessions: [] }) as VNode;
+    expect(textOf(vnode)).toContain(
+      "Belum ada data kecepatan. Terisi mulai jawaban berikutnya.",
     );
   });
 });

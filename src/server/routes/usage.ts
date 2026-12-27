@@ -95,7 +95,9 @@ export function usageRoutes(options: UsageRoutesOptions = {}): Elysia {
         }
       }
 
-      return { days, summary, retentionDays, sessions };
+      const speed = ledger.summarizeSpeed({ sinceIso, untilIso });
+
+      return { days, summary, speed, retentionDays, sessions };
     } catch {
       return jsonResponse(500, { error: "Gagal membaca ringkasan pemakaian." });
     }

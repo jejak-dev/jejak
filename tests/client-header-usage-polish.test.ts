@@ -165,14 +165,14 @@ describe("catatan usage", () => {
   test("catatan biaya menyebut model tanpa tarif dan sifat perkiraan SDK", () => {
     expect(usagePage).toContain("Biaya dihitung dari tarif model yang dikenal");
     expect(usagePage).toContain(
-      "Model tanpa tarif (mis. DeepSeek, MiniMax) tidak dicatat di sini",
+      "Model tanpa tarif (mis. DeepSeek, MiniMax) tidak masuk hitungan biaya",
     );
     expect(usagePage).toContain("angka itu hanya perkiraan SDK.");
   });
 
   test("pesan kosong menyebut sesi tanpa tarif", () => {
     expect(usagePage).toContain(
-      "Belum ada pemakaian yang tercatat dalam rentang ini. Sesi dengan model tanpa tarif tidak ikut dicatat.",
+      "Belum ada biaya yang tercatat dalam rentang ini. Sesi dengan model tanpa tarif tidak masuk hitungan biaya.",
     );
   });
 });

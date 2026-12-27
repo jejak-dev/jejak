@@ -13,6 +13,25 @@ export function formatCost(usd: number): string {
   return `$${usd.toFixed(2)}`;
 }
 
+/** Kecepatan menulis: `42 tok/dtk`; di bawah 10 satu desimal; tak valid -> `""`. */
+export function formatSpeed(tokensPerSecond: number | undefined): string {
+  if (tokensPerSecond === undefined || !Number.isFinite(tokensPerSecond) || tokensPerSecond <= 0) {
+    return "";
+  }
+  const tenth = Math.round(tokensPerSecond * 10) / 10;
+  const text = tenth < 10 ? tenth.toFixed(1) : String(Math.round(tokensPerSecond));
+  return `${text} tok/dtk`;
+}
+
+/** Token per detik satu giliran; `undefined` bila tak bisa dihitung. */
+export function turnSpeed(
+  speed: { outputTokens: number; genMs: number } | undefined,
+): number | undefined {
+  if (speed === undefined) return undefined;
+  const value = (speed.outputTokens * 1000) / speed.genMs;
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
 /** Token ringkas: `950`, `1.2k`, `3.4M`. */
 export function formatTokensShort(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return "0";

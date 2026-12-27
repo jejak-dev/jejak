@@ -374,6 +374,11 @@ interface SessionRecord {
   permissionTimeoutMs: number;
   price?: ModelPrice;
   resolved?: ResolvedProvider;
+  /**
+   * Profil/model yang benar-benar menjalankan giliran ini (bisa profil cadangan),
+   * untuk catatan kecepatan. `reportedModel` berasal dari event `session`.
+   */
+  turnProvider?: { profileId: string; model?: string; reportedModel?: string };
   sdkSessionId?: string;
   /**
    * Jangkar mundur percakapan yang menunggu giliran berikutnya; hilang setelah
@@ -1074,6 +1079,34 @@ export class SessionManager {
       return readFileSync(absPath, "utf8");
     } catch {
       return undefined;
+    }
+  }
+
+  /**
+   * Catat kecepatan model satu giliran, termasuk model tanpa tarif (di luar
+   * `applyBudget`). Galat ditelan agar tidak menggagalkan giliran.
+   */
+  private recordSpeed(
+    record: SessionRecord,
+    event: Extract<AgentEvent, { type: "result" }>,
+  ): void {
+    const ledger = this.budgetLedger;
+    const speed = event.speed;
+    const used = record.turnProvider;
+    if (ledger === undefined || speed === undefined || used === undefined) return;
+    try {
+      const model = used.model ?? used.reportedModel;
+      ledger.recordSpeed({
+        ts: this.now().toISOString(),
+        sessionId: record.info.id,
+        profileId: used.profileId,
+        ...(model === undefined ? {} : { model }),
+        outputTokens: speed.outputTokens,
+        genMs: speed.genMs,
+        ...(speed.ttftMs === undefined ? {} : { ttftMs: speed.ttftMs }),
+      });
+    } catch {
+      // Pencatatan kecepatan tidak boleh menggagalkan sesi.
     }
   }
 
@@ -4056,6 +4089,7 @@ export class SessionManager {
     }
 
     record.turnActive = true;
+    record.turnProvider = { profileId: provider.profileId, model: provider.model };
     try {
       if (!useFallback) {
         await this.runPlain(record, input);
@@ -4064,6 +4098,7 @@ export class SessionManager {
       }
     } finally {
       record.turnActive = false;
+      record.turnProvider = undefined;
       try {
         closeMemory?.();
       } catch {
@@ -4364,6 +4399,9 @@ export class SessionManager {
     event: Extract<AgentEvent, { type: "session" }>,
   ): void {
     const sessionId = event.sessionId;
+    if (record.turnProvider !== undefined && event.model !== undefined) {
+      record.turnProvider.reportedModel = event.model;
+    }
     if (record.info.harness !== undefined && event.model !== undefined) {
       const label = event.modelLabel;
       if (
@@ -4719,6 +4757,8 @@ export class SessionManager {
 
     const originalKey = provider.apiKey;
     const originalPrice = provider.price;
+    const originalTurnProvider = record.turnProvider;
+    record.turnProvider = { profileId: fallbackProvider.profileId, model: fallbackProvider.model };
     record.apiKey = fallbackProvider.apiKey;
     if (fallbackProvider.price === undefined) {
       delete record.price;
@@ -4732,6 +4772,7 @@ export class SessionManager {
       if (retry.kind === "gagal") this.replayFailure(record, retry.failure);
     } finally {
       record.apiKey = originalKey;
+      record.turnProvider = originalTurnProvider;
       if (originalPrice === undefined) {
         delete record.price;
       } else {
@@ -4917,6 +4958,7 @@ export class SessionManager {
         }
       }
       this.applyBudget(record, event);
+      this.recordSpeed(record, event);
     }
 
     this.persistSession(record);

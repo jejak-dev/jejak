@@ -230,6 +230,12 @@ describe("SessionManager anggaran", () => {
       summarize() {
         throw new Error("ledger rusak");
       },
+      recordSpeed() {
+        throw new Error("ledger rusak");
+      },
+      summarizeSpeed() {
+        throw new Error("ledger rusak");
+      },
       prune() {},
       close() {},
     };

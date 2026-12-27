@@ -4,6 +4,7 @@ import {
   PERMISSION_STOPPED_MESSAGE,
   type AgentEvent,
 } from "../../server/agent/events";
+import type { TurnSpeed } from "../../server/agent/speed-meter";
 
 export type ToolStatus = "berjalan" | "selesai" | "gagal";
 
@@ -60,6 +61,7 @@ export type TimelineItem =
       contextWindow?: number;
       durationMs?: number;
       totalDurationMs?: number;
+      speed?: TurnSpeed;
     };
 
 const MAX_SUMMARY = 80;
@@ -311,6 +313,7 @@ export function reduceTimeline(
       if (event.contextWindow !== undefined) result.contextWindow = event.contextWindow;
       if (event.durationMs !== undefined) result.durationMs = event.durationMs;
       if (event.totalDurationMs !== undefined) result.totalDurationMs = event.totalDurationMs;
+      if (event.speed !== undefined) result.speed = event.speed;
 
       const closed = markRunningToolsFailed(settleStreaming([...items]));
       if (closed.at(-1)?.kind === "result") {

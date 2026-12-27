@@ -475,3 +475,13 @@ describe("teks mengalir", () => {
     });
   });
 });
+
+describe("kecepatan di item result", () => {
+  test("speed diteruskan; tanpa speed field tak ada", () => {
+    const speed = { outputTokens: 162, genMs: 8160, calls: 1 };
+    expect(reduceAll([{ type: "result", ok: true, speed }])).toEqual([
+      { kind: "result", ok: true, speed },
+    ]);
+    expect(reduceAll([{ type: "result", ok: true }])).toEqual([{ kind: "result", ok: true }]);
+  });
+});

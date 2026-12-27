@@ -86,6 +86,7 @@ import type {
   UsageModelBucket,
   UsageProfileBucket,
   UsageSessionBucket,
+  UsageSpeedBucket,
   UsageSummary,
 } from "../../server/budget/usage-ledger";
 import type {
@@ -152,6 +153,7 @@ export type {
   UsageModelBucket,
   UsageProfileBucket,
   UsageSessionBucket,
+  UsageSpeedBucket,
   UsageSummary,
 };
 
@@ -159,6 +161,8 @@ export type {
 export interface UsageResponse {
   days: number;
   summary: UsageSummary;
+  /** Kecepatan per profil dan model, tercepat dulu; kosong dari server lama. */
+  speed: UsageSpeedBucket[];
   /** Lama retensi pemakaian dalam hari. */
   retentionDays: number;
   /** Judul sesi per id sesi. */
@@ -1585,6 +1589,33 @@ function auditSummaryFrom(payload: unknown): AuditSummaryResult {
   return payload as unknown as AuditSummaryResult;
 }
 
+/** Baris kecepatan yang valid saja; server lama tanpa field -> kosong. */
+function usageSpeedFrom(value: unknown): UsageSpeedBucket[] {
+  if (!Array.isArray(value)) return [];
+  const rows: UsageSpeedBucket[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    const { profileId, model, tokensPerSecond, ttftMs, turns, outputTokens, lastTs } = item;
+    if (typeof profileId !== "string" || profileId === "") continue;
+    if (model !== null && typeof model !== "string") continue;
+    if (typeof tokensPerSecond !== "number" || !Number.isFinite(tokensPerSecond)) continue;
+    if (tokensPerSecond <= 0) continue;
+    if (typeof turns !== "number" || !Number.isFinite(turns)) continue;
+    if (typeof outputTokens !== "number" || !Number.isFinite(outputTokens)) continue;
+    if (typeof lastTs !== "string") continue;
+    rows.push({
+      profileId,
+      model,
+      tokensPerSecond,
+      ttftMs: typeof ttftMs === "number" && Number.isFinite(ttftMs) && ttftMs >= 0 ? ttftMs : null,
+      turns,
+      outputTokens,
+      lastTs,
+    });
+  }
+  return rows;
+}
+
 function usageResponseFrom(payload: unknown): UsageResponse {
   if (!isRecord(payload)) throw invalidResponse();
   const { days, summary, retentionDays, sessions } = payload;
@@ -1602,6 +1633,7 @@ function usageResponseFrom(payload: unknown): UsageResponse {
     days,
     retentionDays,
     summary: summary as unknown as UsageSummary,
+    speed: usageSpeedFrom(payload.speed),
     sessions: Object.fromEntries(
       Object.entries(sessions).filter(
         (entry): entry is [string, string] => typeof entry[1] === "string",

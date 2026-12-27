@@ -1,5 +1,6 @@
 import type { EffortLevel } from "./effort";
 import type { ResolvedProvider } from "../provider";
+import type { TurnSpeed } from "./speed-meter";
 import type { CommitStyleSettings } from "../../shared/commit-style";
 
 export type PermissionMode = "default" | "acceptEdits" | "plan" | "bypassPermissions";
@@ -43,6 +44,8 @@ export type AgentEvent =
       durationMs?: number;
       /** Jumlah durasi semua giliran sesi sampai dan termasuk giliran ini. */
       totalDurationMs?: number;
+      /** Kecepatan model menulis pada giliran ini; tak ada bila tak terukur. */
+      speed?: TurnSpeed;
     }
   | { type: "error"; message: string }
   | {

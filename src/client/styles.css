@@ -8635,6 +8635,14 @@ h2.jk-md-heading {
   color: var(--t1);
 }
 
+.jk-usage-speed-panel {
+  margin-top: 18px;
+}
+
+.jk-usage-speed th {
+  font-size: 12px;
+}
+
 .jk-usage-foot {
   margin: 16px 0 0;
   color: var(--t3);
@@ -8654,6 +8662,18 @@ h2.jk-md-heading {
 
   .jk-usage-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Lima kolom harus muat di layar 375px. */
+  .jk-usage-speed th,
+  .jk-usage-speed td {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+
+  .jk-usage-speed th {
+    letter-spacing: 0;
+    text-transform: none;
   }
 }
 

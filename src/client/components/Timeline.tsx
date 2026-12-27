@@ -10,6 +10,7 @@ import { foldWork, groupSteps, stepsStatus, summarizeSteps, workTitle, type Step
 import { clipContent, diffCopyText, toolView, type ToolView } from "../lib/tool-view";
 import { formatCost, formatCount } from "../lib/format";
 import { formatElapsed } from "../lib/background-tasks";
+import { formatSpeed, turnSpeed } from "../lib/usage";
 import { attachmentUrl, splitAttachments } from "../lib/attachments";
 import { extractMedia, mediaFromToolInput } from "../lib/media";
 import { AttachmentImages } from "./AttachmentParts";
@@ -854,6 +855,13 @@ export function Timeline({
                       </span>
                       {item.durationMs !== undefined && (
                         <span title="Lama eksekusi prompt ini">{formatElapsed(item.durationMs)}</span>
+                      )}
+                      {formatSpeed(turnSpeed(item.speed)) !== "" && item.speed !== undefined && (
+                        <span
+                          title={`Kecepatan model menulis: ${item.speed.outputTokens} token dalam ${(item.speed.genMs / 1000).toFixed(1)} dtk. Tidak termasuk waktu tunggu awal dan menjalankan alat.`}
+                        >
+                          {formatSpeed(turnSpeed(item.speed))}
+                        </span>
                       )}
                       {item === lastResult && item.totalDurationMs !== undefined && (
                         <span title="Jumlah lama eksekusi semua prompt di sesi ini">

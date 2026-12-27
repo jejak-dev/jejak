@@ -23,6 +23,7 @@ import {
   type SdkQuery,
   type SdkSlashCommand,
 } from "../sdk/sdk-loader";
+import { createSpeedMeter } from "./speed-meter";
 import type {
   AgentRunner,
   CommandInfo,
@@ -1005,7 +1006,10 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
         // sesungguhnya tak muncul dalam batas waktu, input ditutup.
         let skippedEmptyResult = false;
         let producedContent = false;
+        // Satu meter per run: hasil perantara yang dilewati tetap terhitung.
+        const speedMeter = createSpeedMeter();
         for await (const message of query) {
+          speedMeter.observe(message, performance.now());
           if (graceTimer !== undefined) {
             clearTimeout(graceTimer);
             graceTimer = undefined;
@@ -1064,6 +1068,8 @@ export function createSdkRunner(options: SdkRunnerOptions = {}): AgentRunner {
                 steerInput.close();
               }
               sawResult = true;
+              const speed = speedMeter.result();
+              if (speed !== undefined) event.speed = speed;
               // Jendela dari profil menang atas tebakan SDK (SDK memakai 200 rb untuk model non-Claude).
               const window = input.provider.contextWindow ?? contextWindowOf(message);
               if (window !== undefined) event.contextWindow = window;

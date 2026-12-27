@@ -4,6 +4,7 @@ import { ApiError, type ApiClient, type UsageResponse } from "../lib/api";
 import {
   barHeights,
   formatCost,
+  formatSpeed,
   formatTokensShort,
   groupUsageSessions,
   rangeLabel,
@@ -19,7 +20,10 @@ const RANGES = [7, 30, 90] as const;
 type UsageRange = (typeof RANGES)[number];
 
 const NOTE =
-  "Biaya dihitung dari tarif model yang dikenal. Model tanpa tarif (mis. DeepSeek, MiniMax) tidak dicatat di sini, jadi angka \"SDK $\" di sesi bisa berbeda; angka itu hanya perkiraan SDK.";
+  "Biaya dihitung dari tarif model yang dikenal. Model tanpa tarif (mis. DeepSeek, MiniMax) tidak masuk hitungan biaya, jadi angka \"SDK $\" di sesi bisa berbeda; angka itu hanya perkiraan SDK.";
+
+const SPEED_NOTE =
+  "Kecepatan dihitung hanya saat model sedang menulis. Jawaban yang dikirim sekaligus dan agent eksternal (ACP) tidak ikut dihitung.";
 
 const CHART_MAX_PX = 120;
 
@@ -59,6 +63,55 @@ export function UsageError({ message, onRetry }: { message: string; onRetry: () 
         Coba lagi
       </button>
     </div>
+  );
+}
+
+/** Perbandingan kecepatan per profil dan model; tampil juga tanpa data biaya. */
+function SpeedPanel({ rows }: { rows: UsageResponse["speed"] }) {
+  const fastest = rows.reduce((max, row) => Math.max(max, row.tokensPerSecond), 0);
+  return (
+    <section class="jk-usage-panel jk-usage-speed-panel">
+      <h3 class="jk-usage-panel-title">Kecepatan model</h3>
+      {rows.length === 0 ? (
+        <p class="jk-note">Belum ada data kecepatan. Terisi mulai jawaban berikutnya.</p>
+      ) : (
+        <table class="jk-usage-table jk-usage-speed">
+          <thead>
+            <tr>
+              <th scope="col">Provider</th>
+              <th scope="col">Model</th>
+              <th scope="col">Kecepatan</th>
+              <th scope="col">Tunggu awal</th>
+              <th scope="col">Giliran</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={JSON.stringify([row.profileId, row.model])}>
+                <td>
+                  <span class="jk-usage-name">{row.profileId}</span>
+                </td>
+                <td>
+                  <span class="jk-usage-name">{row.model || "(bawaan)"}</span>
+                  <span
+                    class="jk-usage-bar"
+                    style={{
+                      width: `${Math.round(shareOf(row.tokensPerSecond, fastest) * 100)}%`,
+                    }}
+                  />
+                </td>
+                <td class="jk-usage-num">{formatSpeed(row.tokensPerSecond)}</td>
+                <td class="jk-usage-num">
+                  {row.ttftMs === null ? "-" : `${(row.ttftMs / 1000).toFixed(1)} dtk`}
+                </td>
+                <td class="jk-usage-num">{row.turns}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p class="jk-usage-foot">{SPEED_NOTE}</p>
+    </section>
   );
 }
 
@@ -140,7 +193,7 @@ export function UsageBody({ data, sessions }: UsageBodyProps) {
 
       {empty ? (
         <p class="jk-note">
-          Belum ada pemakaian yang tercatat dalam rentang ini. Sesi dengan model tanpa tarif tidak ikut dicatat.
+          Belum ada biaya yang tercatat dalam rentang ini. Sesi dengan model tanpa tarif tidak masuk hitungan biaya.
         </p>
       ) : (
         <>
@@ -307,6 +360,8 @@ export function UsageBody({ data, sessions }: UsageBodyProps) {
           </section>
         </>
       )}
+
+      <SpeedPanel rows={data.speed} />
 
       <p class="jk-usage-foot">{NOTE}</p>
     </>

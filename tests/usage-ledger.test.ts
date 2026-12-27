@@ -10,6 +10,7 @@ import {
 } from "../src/server/budget/usage-ledger";
 import { removeTempSync } from "./helpers/temp";
 import { izin } from "./helpers/platform";
+import { Database } from "bun:sqlite";
 
 const stores: UsageLedger[] = [];
 const dirs: string[] = [];
@@ -121,5 +122,80 @@ describe("SqliteUsageLedger", () => {
 
     expect(defaultUsageLedger({ JEJAK_HOME: dir, JEJAK_PERSIST: "0" })).toBeUndefined();
     expect(defaultUsageLedger({ JEJAK_HOME: dir, JEJAK_BUDGET: "0" })).toBeUndefined();
+  });
+});
+
+describe("kecepatan", () => {
+  const RANGE = { sinceIso: "2000-01-01T00:00:00.000Z", untilIso: "2100-01-01T00:00:00.000Z" };
+  const entry = (over: Record<string, unknown> = {}) => ({
+    ts: new Date().toISOString(),
+    sessionId: "s_1",
+    profileId: "p",
+    model: "m",
+    outputTokens: 100,
+    genMs: 1000,
+    ...over,
+  });
+
+  test("agregasi berbobot, ttft rata-rata, urut tercepat", () => {
+    const store = open();
+    store.recordSpeed(entry({ ttftMs: 100 }));
+    store.recordSpeed(entry({ outputTokens: 900, genMs: 3000, ttftMs: 301 }));
+    store.recordSpeed(entry({ model: undefined, outputTokens: 500 }));
+
+    const rows = store.summarizeSpeed(RANGE);
+    expect(rows).toMatchObject([
+      { model: null, tokensPerSecond: 500, ttftMs: null, turns: 1 },
+      { model: "m", tokensPerSecond: 250, ttftMs: 201, turns: 2, outputTokens: 1000 },
+    ]);
+    expect(store.summarize(RANGE).turns).toBe(0);
+  });
+
+  test("rentang dan prune", () => {
+    const store = open(":memory:", 3650);
+    store.recordSpeed(entry({ ts: "2020-01-01T00:00:00.000Z", model: "lama" }));
+    store.recordSpeed(entry());
+    expect(store.summarizeSpeed(RANGE)).toHaveLength(2);
+    expect(
+      store.summarizeSpeed({ ...RANGE, sinceIso: "2024-01-01T00:00:00.000Z" }).map((r) => r.model),
+    ).toEqual(["m"]);
+    store.prune(30);
+    expect(store.summarizeSpeed(RANGE).map((r) => r.model)).toEqual(["m"]);
+  });
+
+  test("entri tak valid diabaikan tanpa melempar", () => {
+    const store = open();
+    for (const bad of [
+      null,
+      entry({ ts: "" }),
+      entry({ sessionId: 1 }),
+      entry({ profileId: "" }),
+      entry({ outputTokens: 0 }),
+      entry({ genMs: 0 }),
+      entry({ genMs: Number.NaN }),
+    ]) {
+      expect(() => store.recordSpeed(bad as never)).not.toThrow();
+    }
+    expect(store.summarizeSpeed(RANGE)).toEqual([]);
+    store.close();
+    expect(() => store.recordSpeed(entry())).not.toThrow();
+    expect(store.summarizeSpeed(RANGE)).toEqual([]);
+  });
+
+  test("usage.db lama tanpa tabel speed terbuka normal", () => {
+    const path = join(tempDir(), "usage.db");
+    const old = new Database(path);
+    old.run(
+      "CREATE TABLE usage (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, session_id TEXT NOT NULL, profile_id TEXT NOT NULL, model TEXT, cost_usd REAL NOT NULL, input_tokens INTEGER, output_tokens INTEGER)",
+    );
+    old.run("INSERT INTO usage (ts, session_id, profile_id, cost_usd) VALUES (?, 's', 'p', 1)", [
+      new Date().toISOString(),
+    ]);
+    old.close();
+
+    const store = open(path);
+    store.recordSpeed(entry());
+    expect(store.sumForSession("s")).toBe(1);
+    expect(store.summarizeSpeed(RANGE)).toHaveLength(1);
   });
 });
