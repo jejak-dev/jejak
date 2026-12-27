@@ -6,6 +6,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- Bilah teks terpilih: tombol "Salin MD" dan "Salin WA" menyalin potongan sebagai Markdown atau berformat WhatsApp.
+
 ## [0.2.0-beta.10] - 2026-12-27
 
 ### Ditambahkan

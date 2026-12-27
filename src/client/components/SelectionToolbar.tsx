@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { copyText } from "../lib/clipboard";
 import { getRecognitionCtor, type RecognitionHost } from "../lib/dictation";
 import { toolbarPlacement } from "../lib/selection";
+import { formatSelectionRange, type SelectionFormat } from "../lib/selection-format";
 import { Icon } from "./Icon";
 
 export type SelectionAction = "sampingan" | "kutip" | "dikte";
@@ -11,6 +13,18 @@ export interface SelectionToolbarProps {
   /** Pertanyaan sampingan tersedia (bukan sesi agent eksternal). */
   aside: boolean;
   onAction: (action: SelectionAction, text: string) => void;
+}
+
+export interface CopyFeedback {
+  format: SelectionFormat;
+  message: string;
+}
+
+const COPY_FEEDBACK_MS = 1000;
+
+function closestWithin(node: Node, selector: string): Element | null {
+  const element = node.nodeType === 1 ? (node as Element) : node.parentElement;
+  return element?.closest(selector) ?? null;
 }
 
 interface Picked {
@@ -37,10 +51,14 @@ export function SelectionToolbarView({
   aside,
   dictation,
   onPick,
+  onCopy,
+  copyFeedback,
 }: {
   aside: boolean;
   dictation: boolean;
   onPick: (action: SelectionAction) => void;
+  onCopy?: (format: SelectionFormat) => void;
+  copyFeedback?: CopyFeedback | undefined;
 }) {
   return (
     <>
@@ -51,6 +69,28 @@ export function SelectionToolbarView({
       )}
       <button type="button" class="jk-selbar-btn" onClick={() => onPick("kutip")}>
         Kutip
+      </button>
+      <button
+        type="button"
+        class="jk-selbar-btn"
+        title="Salin sebagai Markdown"
+        aria-label="Salin sebagai Markdown"
+        onClick={() => onCopy?.("markdown")}
+      >
+        <span aria-live="polite">
+          {copyFeedback?.format === "markdown" ? copyFeedback.message : "Salin MD"}
+        </span>
+      </button>
+      <button
+        type="button"
+        class="jk-selbar-btn"
+        title="Salin dengan format WhatsApp"
+        aria-label="Salin dengan format WhatsApp"
+        onClick={() => onCopy?.("whatsapp")}
+      >
+        <span aria-live="polite">
+          {copyFeedback?.format === "whatsapp" ? copyFeedback.message : "Salin WA"}
+        </span>
       </button>
       {dictation && (
         <button
@@ -71,7 +111,32 @@ export function SelectionToolbarView({
 export function SelectionToolbar({ within, aside, onAction }: SelectionToolbarProps) {
   const [picked, setPicked] = useState<Picked | undefined>(undefined);
   const [position, setPosition] = useState<{ top: number; left: number } | undefined>(undefined);
+  const [copyFeedback, setCopyFeedback] = useState<CopyFeedback | undefined>(undefined);
   const barRef = useRef<HTMLDivElement | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const copySelection = (format: SelectionFormat): void => {
+    const selection = window.getSelection();
+    if (selection === null || selection.rangeCount === 0) return;
+    const range = selection.getRangeAt(0);
+    const boundary = closestWithin(range.commonAncestorContainer, within);
+    const text = formatSelectionRange(range, boundary, format);
+    void copyText(text).then((ok) => {
+      setCopyFeedback({ format, message: ok ? "Disalin" : "Gagal menyalin" });
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        setCopyFeedback(undefined);
+        window.getSelection()?.removeAllRanges();
+        setPicked(undefined);
+      }, COPY_FEEDBACK_MS);
+    });
+  };
 
   useEffect(() => {
     // Bilah baru muncul setelah tombol mouse dilepas, bukan selagi menyeret.
@@ -152,6 +217,8 @@ export function SelectionToolbar({ within, aside, onAction }: SelectionToolbarPr
           setPicked(undefined);
           onAction(action, text);
         }}
+        onCopy={copySelection}
+        copyFeedback={copyFeedback}
       />
     </div>
   );

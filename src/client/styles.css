@@ -10272,6 +10272,9 @@ h2.jk-md-heading {
   position: fixed;
   z-index: 60;
   display: flex;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  box-sizing: border-box;
   max-width: calc(100vw - 16px);
   padding: 4px;
   border: 1px solid var(--line);
@@ -10298,6 +10301,18 @@ h2.jk-md-heading {
 .jk-selbar-btn + .jk-selbar-btn {
   border-left: 1px solid var(--line);
   border-radius: 0 8px 8px 0;
+}
+
+/* Bilah yang membungkus ke baris kedua: pemisah antar baris dirapikan. */
+@media (max-width: 480px) {
+  .jk-selbar {
+    gap: 2px;
+  }
+
+  .jk-selbar-btn + .jk-selbar-btn {
+    border-left: 0;
+    border-radius: 8px;
+  }
 }
 
 .jk-selbar-btn:hover,
