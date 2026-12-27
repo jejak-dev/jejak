@@ -9,17 +9,14 @@ import {
   browserClose,
   browserCloseTab,
   browserForward,
-  browserFrameUrl,
   browserNavigate,
   browserNewTab,
   browserReload,
   browserRenderPlan,
-  browserSendInput,
   browserSetViewport,
   browserStop,
   browserView,
   activeTab,
-  clampViewportSize,
   cobaLayarPenuh,
   copySelectionToClipboard,
   devicePixelRatioOf,
@@ -30,6 +27,12 @@ import {
   parseBrowserEvent,
   parseBrowserState,
   textEvent,
+  bacaUkuranTampilan,
+  decodeBrowserFrame,
+  permintaanSama,
+  permintaanViewport,
+  simpanUkuranTampilan,
+  FrameDecoder,
   InputBatcher,
   type BrowserActionResult,
   type BrowserCanvasRect,
@@ -38,7 +41,10 @@ import {
   type BrowserRenderPlan,
   type BrowserStateInfo,
   type BrowserViewportInfo,
+  type PermintaanViewport,
+  type UkuranTampilan,
 } from "../lib/browser";
+import { browserInputWsUrl, connectBrowserInput } from "../lib/browser-input-socket";
 import { BrowserAgentChip } from "./BrowserAgentChip";
 import { BrowserTabStrip } from "./BrowserTabStrip";
 import { BrowserToolbar } from "./BrowserToolbar";
@@ -54,6 +60,9 @@ const PESAN_SALIN_GAGAL = "Gagal menyalin teks dari browser";
 
 /** Jeda diam sebelum ukuran tampilan dikirim (ms). */
 const VIEWPORT_DEBOUNCE_MS = 250;
+
+/** Lebar area di bawah ini membuat toolbar memakai label pendek (px). */
+const LEBAR_SEMPIT = 480;
 
 /** Ukuran tampilan cadangan bila server belum melapor. */
 const VIEWPORT_BAWAAN: BrowserViewportInfo = { width: 1280, height: 800 };
@@ -85,9 +94,14 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
   const [galat, setGalat] = useState<string | undefined>(undefined);
   const [fitur, setFitur] = useState<FeatureState | undefined>(undefined);
   const [state, setState] = useState<BrowserStateInfo | undefined>(undefined);
-  const [frame, setFrame] = useState<BrowserFrameInfo | undefined>(undefined);
-  /** Sudah ada frame? (dipakai untuk memount kanvas) */
-  const adaFrame = frame !== undefined;
+  /** Sudah ada frame? Isinya disimpan di ref supaya frame tak merender ulang tab. */
+  const [adaFrame, setAdaFrame] = useState(false);
+  /** Preset ukuran tampilan pilihan pengguna. */
+  const [ukuran, setUkuran] = useState<UkuranTampilan>(() => bacaUkuranTampilan());
+  const ukuranRef = useRef(ukuran);
+  ukuranRef.current = ukuran;
+  /** Panel sempit? (label pemilih ukuran dipendekkan). */
+  const [sempit, setSempit] = useState(false);
   /** Ukuran tampilan halaman menurut server. */
   const viewport = state?.viewport;
   /** Apakah kolom URL sedang disunting (pengguna fokus)? */
@@ -116,11 +130,16 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
   /** Galat yang sudah ditampilkan (tak diulang). */
   const galatTampil = useRef(new Set<string>());
   /** Ukuran tampilan terakhir yang dikirim ke server. */
-  const viewportTerkirim = useRef<BrowserViewportInfo | undefined>(undefined);
+  const viewportTerkirim = useRef<PermintaanViewport | undefined>(undefined);
   /** Frame terakhir yang gambarnya sudah terpasang; dipakai menggambar ulang. */
-  const gambarRef = useRef<{ gambar: HTMLImageElement; bingkai: BrowserFrameInfo } | undefined>(
-    undefined,
-  );
+  const gambarRef = useRef<
+    { gambar: ImageBitmap | HTMLImageElement; bingkai: BrowserFrameInfo } | undefined
+  >(undefined);
+  const decoderRef = useRef<FrameDecoder<ImageBitmap | HTMLImageElement> | undefined>(undefined);
+  /** Ukur ulang area dan kirim ukuran tampilan bila berubah. */
+  const ukurRef = useRef<() => void>(() => {});
+  /** Bentuk kursor terakhir dari halaman. */
+  const kursorRef = useRef("default");
   /** Rencana gambar terakhir; dipakai memetakan koordinat klik. */
   const rencanaRef = useRef<BrowserRenderPlan | undefined>(undefined);
   /** Apakah klik kanan terakhir sudah terkirim lewat pointerdown? */
@@ -137,21 +156,33 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
     setGalatInput(pesan);
   }, []);
 
-  // Pengumpul input: event dikirim per batch ke server.
+  /** Pasang bentuk kursor ke kanvas tanpa merender ulang. */
+  const pasangKursor = useCallback((kursor: string): void => {
+    if (canvasRef.current !== null) canvasRef.current.style.cursor = kursor;
+  }, []);
+
+  // Pengumpul input dan soketnya. Tak disambung saat browser dimatikan.
+  const mati = status === 503;
   useEffect(() => {
-    const batcher = new InputBatcher({
-      send: (events: BrowserInputEvent[]) => {
-        void browserSendInput(events).then((ok) => {
-          if (!ok) tampilGalat(PESAN_INPUT_GAGAL);
-        });
+    if (mati) return;
+    const socket = connectBrowserInput({
+      url: browserInputWsUrl(),
+      onCursor: (kursor) => {
+        kursorRef.current = kursor;
+        pasangKursor(kursor);
       },
+      onError: () => tampilGalat(PESAN_INPUT_GAGAL),
+    });
+    const batcher = new InputBatcher({
+      send: (events: BrowserInputEvent[]) => socket.send(events),
     });
     batcherRef.current = batcher;
     return () => {
       batcher.dispose();
+      socket.close();
       batcherRef.current = undefined;
     };
-  }, [tampilGalat]);
+  }, [mati, tampilGalat, pasangKursor]);
 
   // Aliran SSE: state lalu frame. Ditutup saat komponen dilepas atau tab diganti.
   useEffect(() => {
@@ -198,7 +229,7 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
             // State baru menggantikan seluruh state lama (tab, viewport, dialog).
             setState(parsed.state);
           } else {
-            setFrame(parsed.frame);
+            decoderRef.current?.masuk(parsed.frame);
           }
         }
         streamAktif.current = false;
@@ -231,14 +262,25 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
     );
     const lebar = Math.max(1, Math.round(view.clientWidth));
     const tinggi = Math.max(1, Math.round(view.clientHeight));
-    const rencana = browserRenderPlan(tersimpan.bingkai, { width: lebar, height: tinggi }, dpr);
+    const rencana = browserRenderPlan(tersimpan.bingkai, { width: lebar, height: tinggi }, dpr, {
+      preset: ukuranRef.current,
+    });
     rencanaRef.current = rencana;
     const bitmap = browserBitmapSize({ width: lebar, height: tinggi }, dpr);
     if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
     if (canvas.height !== bitmap.height) canvas.height = bitmap.height;
     const context = canvas.getContext("2d");
     if (context === null) return;
-    context.clearRect(0, 0, canvas.width, canvas.height);
+    const { draw } = rencana;
+    // Gambar yang menutup seluruh kanvas tak perlu dibersihkan dulu.
+    if (
+      draw.offsetX > 0 ||
+      draw.offsetY > 0 ||
+      draw.width < canvas.width ||
+      draw.height < canvas.height
+    ) {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+    }
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = "high";
     context.drawImage(
@@ -250,21 +292,30 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
     );
   }, []);
 
-  // Gambar frame terakhir ke kanvas.
+  // Dekoder frame. Dibuat sebelum efek aliran SSE yang memberinya frame.
   useEffect(() => {
-    if (frame === undefined) return;
-    const image = new Image();
-    image.onload = (): void => {
-      gambarRef.current = { gambar: image, bingkai: frame };
-      gambarKeKanvas();
+    const decoder = new FrameDecoder<ImageBitmap | HTMLImageElement>({
+      decode: decodeBrowserFrame,
+      tampil: (gambar, bingkai) => {
+        gambarRef.current = { gambar, bingkai };
+        setAdaFrame(true);
+        gambarKeKanvas();
+      },
+      buang: (gambar) => {
+        if ("close" in gambar) gambar.close();
+      },
+    });
+    decoderRef.current = decoder;
+    return () => {
+      decoder.reset();
+      gambarRef.current = undefined;
+      decoderRef.current = undefined;
     };
-    image.src = browserFrameUrl(frame.data);
-  }, [frame, gambarKeKanvas]);
+  }, [gambarKeKanvas]);
 
-  // Ukuran tampilan 1:1: ukuran halaman disamakan dengan ukuran area layar
-  // sehingga halaman dirender 1:1 dan memenuhi seluruh tinggi panel.
-  // Area layarnya yang diamati (bukan kanvas) tak bergantung pada frame,
-  // jadi tak ada lingkaran umpan balik.
+  // Ukuran tampilan mengikuti preset dan area layar. Area layarnya yang
+  // diamati (bukan kanvas) tak bergantung pada frame, jadi tak ada lingkaran
+  // umpan balik.
   useEffect(() => {
     const view = viewRef.current;
     if (view === null) return;
@@ -274,17 +325,20 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
       const lebar = Math.round(view.clientWidth);
       const tinggi = Math.round(view.clientHeight);
       if (lebar <= 0 || tinggi <= 0) return;
+      setSempit(lebar < LEBAR_SEMPIT);
       // Gambar ulang supaya isi kanvas ikut ukuran area yang baru.
       gambarKeKanvas();
       // Ukuran diklem sama seperti server supaya koordinat klik tetap pas.
-      const ukuran = clampViewportSize(lebar, tinggi);
-      const sebelum = viewportTerkirim.current;
-      if (sebelum !== undefined && sebelum.width === ukuran.width && sebelum.height === ukuran.height) {
-        return;
-      }
-      viewportTerkirim.current = ukuran;
-      void browserSetViewport(ukuran.width, ukuran.height);
+      const minta = permintaanViewport(
+        ukuranRef.current,
+        { width: lebar, height: tinggi },
+        devicePixelRatioOf(window.devicePixelRatio),
+      );
+      if (permintaanSama(viewportTerkirim.current, minta)) return;
+      viewportTerkirim.current = minta;
+      void browserSetViewport(minta.width, minta.height, undefined, minta.pixelWidth);
     };
+    ukurRef.current = ukur;
     const observer = new ResizeObserver(() => {
       // Gambar ulang seketika supaya isi layar tak teregang selagi menunggu.
       gambarKeKanvas();
@@ -295,9 +349,10 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
     ukur();
     return () => {
       observer.disconnect();
+      ukurRef.current = () => {};
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [adaFrame, gambarKeKanvas]);
+  }, [adaFrame, ukuran, gambarKeKanvas]);
 
   // Rasio piksel layar bisa berubah (jendela dipindah antarlayar); kanvas
   // digambar ulang supaya ukuran bitmanya ikut rasio terbaru.
@@ -307,6 +362,8 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
     const onUbah = (): void => {
       pasang();
       gambarKeKanvas();
+      // Lebar bitmap berubah bersama rasio, jadi server diberi tahu lagi.
+      ukurRef.current();
     };
     const pasang = (): void => {
       const dpr = devicePixelRatioOf(window.devicePixelRatio);
@@ -399,7 +456,10 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
     const ok = await jalankan(browserClose);
     if (!ok) return;
     setState(undefined);
-    setFrame(undefined);
+    decoderRef.current?.reset();
+    gambarRef.current = undefined;
+    rencanaRef.current = undefined;
+    setAdaFrame(false);
     setDitutup(true);
   }, [jalankan]);
 
@@ -565,7 +625,12 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
     batcher.push(kirim);
   };
 
-  const view = browserView({ status, message: galat, adaFrame: frame !== undefined, state });
+  const gantiUkuran = (nilai: UkuranTampilan): void => {
+    setUkuran(nilai);
+    simpanUkuranTampilan(nilai);
+  };
+
+  const view = browserView({ status, message: galat, adaFrame, state });
   const dialog = dialogLabel(state?.lastDialog);
 
   if (view.kind === "mati") {
@@ -609,6 +674,9 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
         fullscreen={layarPenuh}
         maximized={maximized}
         onFullscreen={toggleLayarPenuh}
+        ukuran={ukuran}
+        onUkuran={gantiUkuran}
+        sempit={sempit}
       />
       <BrowserTabStrip
         tabs={state?.tabs ?? []}
@@ -630,7 +698,7 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
       {dialog !== "" && <p class="jk-note">{dialog}</p>}
       <BrowserAgentChip agent={state?.agent} />
       <div class="jk-browser-view" ref={viewRef}>
-        {frame === undefined ? (
+        {!adaFrame ? (
           <p class="jk-note jk-browser-waiting" role="status">
             {ditutup ? "Browser ditutup." : "Menunggu frame pertama…"}
           </p>
@@ -645,6 +713,8 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
             onPointerDown={onPointerDown}
             onPointerUp={onPointerUp}
             onPointerMove={onPointerMove}
+            onPointerEnter={() => pasangKursor(kursorRef.current)}
+            onPointerLeave={() => pasangKursor("default")}
             onWheel={onWheel}
             onContextMenu={onContextMenu}
             onKeyDown={onKeyDown}
@@ -658,7 +728,7 @@ export function BrowserTab({ api, onToggleMaximize, maximized }: BrowserTabProps
             Memproses…
           </p>
         )}
-        {!fokus && frame !== undefined && (
+        {!fokus && adaFrame && (
           <p class="jk-browser-overlay jk-browser-hint">Klik layar untuk mengendalikan</p>
         )}
       </div>

@@ -1,5 +1,13 @@
 import { Icon } from "./Icon";
-import { statusLabel, type BrowserStateInfo, type FullscreenPath } from "../lib/browser";
+import {
+  UKURAN_TAMPILAN,
+  parseUkuranTampilan,
+  statusLabel,
+  type BrowserStateInfo,
+  type FullscreenPath,
+  type UkuranTampilan,
+} from "../lib/browser";
+import { Select } from "./Select";
 
 export interface BrowserToolbarProps {
   /** State browser terakhir (dari server). */
@@ -28,6 +36,12 @@ export interface BrowserToolbarProps {
   maximized?: boolean;
   /** Masuk atau keluar layar penuh, atau memperbesar jendela panel. */
   onFullscreen?: () => void;
+  /** Preset ukuran tampilan yang dipakai. */
+  ukuran?: UkuranTampilan;
+  /** Ganti preset; tanpa ini pemilih ukuran disembunyikan. */
+  onUkuran?: (ukuran: UkuranTampilan) => void;
+  /** Panel sempit: pemicu pemilih memakai label pendek. */
+  sempit?: boolean;
 }
 
 /**
@@ -58,6 +72,8 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
       : ditekan
         ? "Keluar layar penuh"
         : "Layar penuh";
+  const pilihan =
+    UKURAN_TAMPILAN.find((item) => item.value === props.ukuran) ?? UKURAN_TAMPILAN[0]!;
   return (
     <div class="jk-browser-toolbar">
       <button
@@ -126,6 +142,22 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
           props.onUrlSubmit?.();
         }}
       />
+      {props.onUkuran !== undefined && (
+        <span
+          class={`jk-browser-size${props.sempit === true ? " jk-browser-size-short" : ""}`}
+          style={{ "--jk-short": `"${pilihan.pendek}"` }}
+          title={pilihan.label}
+        >
+          <Select
+            size="compact"
+            align="end"
+            ariaLabel="Ukuran tampilan"
+            value={pilihan.value}
+            options={UKURAN_TAMPILAN}
+            onChange={(nilai) => props.onUkuran?.(parseUkuranTampilan(nilai))}
+          />
+        </span>
+      )}
       {jalur !== undefined && (
         <button
           type="button"

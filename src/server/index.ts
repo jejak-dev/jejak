@@ -128,7 +128,8 @@ import { androidWebsocket } from "./android/android-ws";
 import { muxWebsocket } from "./websocket-mux";
 import { TerminalManager } from "./terminal/terminal-manager";
 import { maybeUpgradeTerminal, terminalWebsocket } from "./terminal/terminal-ws";
-import { browserRoutes } from "./routes/browser";
+import { browserRoutes, maybeUpgradeBrowser } from "./routes/browser";
+import { browserInputWebsocket } from "./browser/browser-input-ws";
 import { BrowserManager } from "./browser/browser-manager";
 import { runnerRoutes } from "./routes/runner";
 import { RunnerService } from "./runner/runner-service";
@@ -1186,13 +1187,18 @@ export function createApp(options: CreateAppOptions = {}) {
   return result;
 }
 
-/** Upgrade WebSocket terminal, lalu Android. */
+/** Upgrade WebSocket terminal, Android, lalu input browser. */
 function maybeUpgradeSockets(
   request: Request,
   response: Response,
   server: Parameters<typeof maybeUpgradeTerminal>[2],
 ): Response | undefined {
-  return maybeUpgradeAndroid(request, maybeUpgradeTerminal(request, response, server), server);
+  const lanjut = maybeUpgradeAndroid(
+    request,
+    maybeUpgradeTerminal(request, response, server),
+    server,
+  );
+  return maybeUpgradeBrowser(request, lanjut, server);
 }
 
 function mcpUrlFor(host: string, port: number, secure: boolean): string {
@@ -1263,6 +1269,9 @@ export function startServer(options: ServeOptions = {}): ServeHandle {
   const androidManager = (): AndroidManager | undefined =>
     (holder.app as unknown as { featureGates?: FeatureGates } | undefined)?.featureGates
       ?.android.get();
+  const browserManager = (): BrowserManager | undefined =>
+    (holder.app as unknown as { featureGates?: FeatureGates } | undefined)?.featureGates
+      ?.browser.get();
   // Penyimpanan sandi dan jaringan dipakai bersama oleh aplikasi dan manajer.
   const passwordStore = defaultPasswordStore(process.env);
   const networkStore = defaultNetworkStore(process.env);
@@ -1283,6 +1292,7 @@ export function startServer(options: ServeOptions = {}): ServeHandle {
   const websocket = muxWebsocket(
     terminalWebsocket(terminalManager),
     androidWebsocket(androidManager, audit),
+    browserInputWebsocket(browserManager),
   );
   const tunnelTokenStore = defaultTunnelTokenStore(process.env);
   const tunnel: TunnelManager | undefined =

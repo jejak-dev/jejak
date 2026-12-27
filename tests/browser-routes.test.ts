@@ -117,8 +117,13 @@ class BrowserPalsu {
     return this.keadaan;
   }
 
-  async setViewport(width: unknown, height: unknown): Promise<BrowserState> {
-    this.dipanggil.push(`setViewport:${String(width)}x${String(height)}`);
+  async setViewport(
+    width: unknown,
+    height: unknown,
+    pixelWidth?: number,
+  ): Promise<BrowserState> {
+    const batas = pixelWidth === undefined ? "" : `@${pixelWidth}`;
+    this.dipanggil.push(`setViewport:${String(width)}x${String(height)}${batas}`);
     this.keadaan = {
       ...this.keadaan,
       viewport: { width: Number(width), height: Number(height) },
@@ -403,6 +408,14 @@ describe("rute navigasi, tampilan, input, dan salin", () => {
     expect(kurang.status).toBe(400);
     const asing = await req("POST", "/api/browser/viewport", { width: 800, height: 600, zoom: 2 });
     expect(asing.status).toBe(400);
+    const ukuran = { width: 800, height: 600 };
+    const batas = await req("POST", "/api/browser/viewport", { ...ukuran, pixelWidth: 700 });
+    expect(batas.status).toBe(200);
+    expect(browser.dipanggil).toContain("setViewport:800x600@700");
+    for (const pixelWidth of [0, -1, "700", null]) {
+      const res = await req("POST", "/api/browser/viewport", { ...ukuran, pixelWidth });
+      expect(res.status).toBe(400);
+    }
     audit.close();
   });
 

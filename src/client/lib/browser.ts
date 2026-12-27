@@ -347,14 +347,20 @@ export function browserBitmapSize(
  * `dpr` adalah rasio piksel layar. Ukuran gambar dalam kanvas dihitung dalam
  * piksel bitmap (piksel CSS dikali `dpr`) supaya isi kanvas tetap tajam di
  * layar Retina; ukuran halaman tetap memakai piksel CSS halaman.
+ *
+ * Preset selain "panel" meniru perangkat: gambar tak pernah diperbesar dan
+ * menempel di atas area.
  */
 export function browserRenderPlan(
   frame: { width: number; height: number },
   box: BrowserBoxSize,
   dpr = 1,
+  opsi: { preset?: UkuranTampilan } = {},
 ): BrowserRenderPlan {
   const rasio = devicePixelRatioOf(dpr);
-  const viewport = clampViewportSize(box.width, box.height);
+  const preset = opsi.preset ?? "panel";
+  const tetap = preset !== "panel";
+  const viewport = viewportUntuk(preset, box);
   const pageWidth = frame.width > 0 ? frame.width : viewport.width;
   const pageHeight = frame.height > 0 ? frame.height : viewport.height;
   const boxWidth = box.width > 0 ? box.width : pageWidth;
@@ -363,12 +369,13 @@ export function browserRenderPlan(
   const skala = Math.min(
     pageWidth > 0 ? boxWidth / pageWidth : 1,
     pageHeight > 0 ? boxHeight / pageHeight : 1,
+    tetap ? 1 : Number.POSITIVE_INFINITY,
   );
   const width = Math.max(1, Math.round(pageWidth * skala));
   const height = Math.max(1, Math.round(pageHeight * skala));
   // Huruf (sisa ruang) dihitung dalam piksel CSS lalu dibulatkan.
   const offsetX = Math.round((boxWidth - width) / 2);
-  const offsetY = Math.round((boxHeight - height) / 2);
+  const offsetY = tetap ? 0 : Math.round((boxHeight - height) / 2);
   return {
     viewport,
     page: { width: pageWidth, height: pageHeight },
@@ -890,13 +897,16 @@ export function textEvent(text: string): BrowserTextEvent | undefined {
 
 /** Opsi batcher input browser. */
 export interface InputBatcherOptions {
-  /** Fungsi kirim satu batch event (tanpa awaited). */
-  send: (events: BrowserInputEvent[]) => void;
+  /**
+   * Kirim satu batch event. Bila mengembalikan janji, batch dianggap belum
+   * dijawab sampai janji selesai (kendali aliran).
+   */
+  send: (events: BrowserInputEvent[]) => unknown;
   /** Sumber waktu (ms) untuk penghitung laju. */
   now?: () => number;
   /** Penjadwac tunda; mengembalikan fungsi pembatal. */
   schedule?: (callback: () => void, delayMs: number) => () => void;
-  /** Jeda antar batch (ms). */
+  /** Jeda antar batch event kontinu (ms). */
   intervalMs?: number;
   /** Batas event per batch. */
   maxBatch?: number;
@@ -904,12 +914,21 @@ export interface InputBatcherOptions {
   maxPerSecond?: number;
 }
 
-/** Jeda antar batch (ms). */
-const INPUT_INTERVAL_MS = 16;
+/**
+ * Jeda antar batch event kontinu (ms).
+ *
+ * Setengah frame: timer peramban sering telat beberapa milidetik, jadi jeda
+ * satu frame penuh membuat gulir hanya sekitar 47 frame per detik.
+ */
+const INPUT_INTERVAL_MS = 8;
 /** Batas event per batch (sama dengan server). */
 const INPUT_MAX_BATCH = 100;
 /** Batas event per detik (sama dengan server). */
 const INPUT_MAX_PER_SECOND = 200;
+/** Batas batch yang belum dijawab. */
+const INPUT_MAX_IN_FLIGHT = 3;
+/** Batch tanpa jawaban selama ini dianggap selesai supaya antrean tak macet. */
+const INPUT_REPLY_TIMEOUT_MS = 5000;
 
 /** Penjadwac tunda bawaan. */
 function jadwalBawaan(callback: () => void, delayMs: number): () => void {
@@ -922,16 +941,36 @@ function isMoveEvent(event: BrowserInputEvent): boolean {
   return event.kind === "mouse" && event.type === "move";
 }
 
+/** Gerak tanpa tombol ditekan (bukan seretan). */
+function isHoverEvent(event: BrowserInputEvent): boolean {
+  return (
+    event.kind === "mouse" &&
+    event.type === "move" &&
+    (event.button === undefined || event.button === "none")
+  );
+}
+
+/** Event kontinu (gerak atau gulir); selain itu diskret dan tak boleh ditunda. */
+function isContinuousEvent(event: BrowserInputEvent): boolean {
+  return event.kind === "mouse" && (event.type === "move" || event.type === "wheel");
+}
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return isRecord(value) && typeof value.then === "function";
+}
+
 /**
  * Pengumpul event input browser.
  *
- * Event ditumpuk dan dikirim per batch (default 16 ms, maksimal 100 event).
- * Gerak mouse berturut-turut digabung menjadi satu (yang terakhir). Saat laju
- * 200 event/detik terlampaui, gerakan mouse dibuang lebih dulu; tombol dan
- * teks tak pernah dibuang.
+ * Event diskret (klik, tombol, teks) langsung dikirim; event kontinu pertama
+ * setelah diam juga seketika, berikutnya per 8 ms. Gerak berturut-turut
+ * digabung menjadi yang terakhir, gulir berturut-turut dijumlahkan. Paling
+ * banyak 3 batch belum dijawab; selebihnya menunggu dan menggabung di antrean.
+ * Saat laju 200 event/detik terlampaui, gerakan mouse dibuang lebih dulu;
+ * tombol dan teks tak pernah dibuang.
  */
 export class InputBatcher {
-  private readonly kirim: (events: BrowserInputEvent[]) => void;
+  private readonly kirim: (events: BrowserInputEvent[]) => unknown;
   private readonly now: () => number;
   private readonly schedule: (callback: () => void, delayMs: number) => () => void;
   private readonly intervalMs: number;
@@ -939,7 +978,10 @@ export class InputBatcher {
   private readonly maxPerSecond: number;
   private antrean: BrowserInputEvent[] = [];
   private waktuKirim: number[] = [];
+  private terakhirKirim = Number.NEGATIVE_INFINITY;
   private batal: (() => void) | undefined;
+  /** Pembatal batas waktu tiap batch yang belum dijawab. */
+  private readonly terbang = new Set<{ batalkan: () => void }>();
   private berhenti = false;
 
   constructor(options: InputBatcherOptions) {
@@ -954,14 +996,9 @@ export class InputBatcher {
   /** Tambah satu event ke antrean. */
   push(event: BrowserInputEvent): void {
     if (this.berhenti) return;
-    const terakhir = this.antrean[this.antrean.length - 1];
-    if (terakhir !== undefined && isMoveEvent(terakhir) && isMoveEvent(event)) {
-      // Gerak berturut-turut digabung; yang terakhir yang dipakai.
-      this.antrean[this.antrean.length - 1] = event;
-    } else {
-      this.antrean.push(event);
-    }
-    this.jadwal();
+    this.gabung(event);
+    if (isContinuousEvent(event)) this.jadwal();
+    else this.flush();
   }
 
   /** Jumlah event yang menunggu dikirim. */
@@ -969,15 +1006,13 @@ export class InputBatcher {
     return this.antrean.length;
   }
 
-  /** Kirim semua antrean yang ada sekarang (batch maksimal 100 event). */
+  /** Kirim antrean sekarang, sejauh kendali aliran mengizinkan. */
   flush(): void {
-    if (this.berhenti) return;
     this.batal?.();
     this.batal = undefined;
-    while (this.antrean.length > 0) {
+    while (!this.berhenti && this.antrean.length > 0 && this.terbang.size < INPUT_MAX_IN_FLIGHT) {
       const batch = this.ambilBatch();
-      if (batch.length === 0) break;
-      this.kirim(batch);
+      if (batch.length > 0) this.lepas(batch);
     }
   }
 
@@ -986,24 +1021,67 @@ export class InputBatcher {
     this.berhenti = true;
     this.batal?.();
     this.batal = undefined;
+    for (const item of this.terbang) item.batalkan();
+    this.terbang.clear();
     this.antrean = [];
   }
 
-  /** Jadwalkan tick berikutnya bila ada antrean. */
-  private jadwal(): void {
-    if (this.batal !== undefined || this.antrean.length === 0) return;
-    this.batal = this.schedule(() => {
-      this.batal = undefined;
-      this.tick();
-    }, this.intervalMs);
+  /** Masukkan event ke antrean, menggabungkan event kontinu yang berurutan. */
+  private gabung(event: BrowserInputEvent): void {
+    let ekor = this.antrean[this.antrean.length - 1];
+    if (event.kind === "mouse" && event.type === "wheel") {
+      // Gulir sudah membawa posisi, jadi gerak tanpa tombol di ekor tak perlu.
+      if (ekor !== undefined && isHoverEvent(ekor)) {
+        this.antrean.pop();
+        ekor = this.antrean[this.antrean.length - 1];
+      }
+      if (ekor?.kind === "mouse" && ekor.type === "wheel" && ekor.modifiers === event.modifiers) {
+        this.antrean[this.antrean.length - 1] = {
+          ...event,
+          deltaX: (ekor.deltaX ?? 0) + (event.deltaX ?? 0),
+          deltaY: (ekor.deltaY ?? 0) + (event.deltaY ?? 0),
+        };
+        return;
+      }
+    } else if (ekor !== undefined && isMoveEvent(ekor) && isMoveEvent(event)) {
+      // Gerak berturut-turut digabung; yang terakhir yang dipakai.
+      this.antrean[this.antrean.length - 1] = event;
+      return;
+    }
+    this.antrean.push(event);
   }
 
-  /** Satu tick: kirim satu batch lalu jadwalkan lagi bila masih ada sisa. */
-  private tick(): void {
-    if (this.berhenti) return;
-    const batch = this.ambilBatch();
-    if (batch.length > 0) this.kirim(batch);
-    if (this.antrean.length > 0) this.jadwal();
+  /** Kirim event kontinu: seketika bila sudah diam cukup lama, selain itu ditunda. */
+  private jadwal(): void {
+    if (this.batal !== undefined || this.antrean.length === 0) return;
+    const sisa = this.intervalMs - (this.now() - this.terakhirKirim);
+    if (sisa <= 0) {
+      this.flush();
+      return;
+    }
+    this.batal = this.schedule(() => {
+      this.batal = undefined;
+      this.flush();
+    }, sisa);
+  }
+
+  /** Kirim satu batch dan tunggu jawabannya bila pengirim memberi janji. */
+  private lepas(batch: BrowserInputEvent[]): void {
+    this.terakhirKirim = this.now();
+    const hasil = this.kirim(batch);
+    if (!isThenable(hasil)) return;
+    const item = { batalkan: (): void => {} };
+    this.terbang.add(item);
+    const selesai = (): void => {
+      // Jawaban sesudah batas waktu atau dispose diabaikan.
+      if (!this.terbang.delete(item)) return;
+      item.batalkan();
+      // Event diskret yang tertahan tak ikut menunggu jeda.
+      if (this.antrean.some((event) => !isContinuousEvent(event))) this.flush();
+      else this.jadwal();
+    };
+    item.batalkan = this.schedule(selesai, INPUT_REPLY_TIMEOUT_MS);
+    hasil.then(selesai, selesai);
   }
 
   /** Ambil batch berikutnya; buang gerakan mouse bila laju terlampaui. */
@@ -1091,12 +1169,13 @@ export async function browserSetViewport(
   width: number,
   height: number,
   fetchImpl: typeof fetch = fetch,
+  pixelWidth?: number,
 ): Promise<boolean> {
   try {
     const response = await fetchImpl("/api/browser/viewport", {
       method: "POST",
       headers: { ...JSON_HEADERS },
-      body: JSON.stringify({ width, height }),
+      body: JSON.stringify({ width, height, pixelWidth }),
     });
     return response.ok;
   } catch {
@@ -1120,4 +1199,177 @@ export function clampViewportSize(width: number, height: number): BrowserViewpor
   const w = Math.min(VIEWPORT_MAX_WIDTH, Math.max(VIEWPORT_MIN_WIDTH, Math.round(width)));
   const h = Math.min(VIEWPORT_MAX_HEIGHT, Math.max(VIEWPORT_MIN_HEIGHT, Math.round(height)));
   return { width: w, height: h };
+}
+
+/* ---------- Ukuran tampilan ---------- */
+
+/** Pilihan ukuran tampilan halaman. */
+export type UkuranTampilan = "panel" | "desktop" | "tablet" | "hp";
+
+export const UKURAN_TAMPILAN: readonly { value: UkuranTampilan; label: string; pendek: string }[] = [
+  { value: "panel", label: "Ikuti panel", pendek: "Panel" },
+  { value: "desktop", label: "Desktop 1280", pendek: "1280" },
+  { value: "tablet", label: "Tablet 768", pendek: "768" },
+  { value: "hp", label: "HP 390", pendek: "390" },
+];
+
+const KUNCI_UKURAN = "jejak.browser.ukuran";
+
+/** Tinggi minimum halaman pada preset desktop. */
+const TINGGI_MIN_DESKTOP = 720;
+
+/** Nilai asing menjadi "panel". */
+export function parseUkuranTampilan(raw: unknown): UkuranTampilan {
+  return UKURAN_TAMPILAN.find((item) => item.value === raw)?.value ?? "panel";
+}
+
+/** Penyimpanan preferensi (bagian `localStorage` yang dipakai). */
+export interface PenyimpananUkuran {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export function bacaUkuranTampilan(penyimpanan?: PenyimpananUkuran): UkuranTampilan {
+  // Akses `localStorage` sendiri bisa melempar (mode privat), jadi di dalam try.
+  try {
+    return parseUkuranTampilan((penyimpanan ?? localStorage).getItem(KUNCI_UKURAN));
+  } catch {
+    return "panel";
+  }
+}
+
+export function simpanUkuranTampilan(
+  ukuran: UkuranTampilan,
+  penyimpanan?: PenyimpananUkuran,
+): void {
+  try {
+    (penyimpanan ?? localStorage).setItem(KUNCI_UKURAN, ukuran);
+  } catch {
+    // Preferensi tak tersimpan; pilihan tetap berlaku untuk sesi ini.
+  }
+}
+
+/** Ukuran halaman yang diminta untuk satu preset di area layar tertentu. */
+export function viewportUntuk(preset: UkuranTampilan, area: BrowserBoxSize): BrowserViewportInfo {
+  if (preset === "tablet") return { width: 768, height: 1024 };
+  if (preset === "hp") return { width: 390, height: 844 };
+  if (preset === "desktop") {
+    // Tinggi mengikuti rasio area supaya panel terisi penuh.
+    const tinggi = area.width > 0 ? (1280 * area.height) / area.width : 0;
+    return clampViewportSize(1280, Math.max(TINGGI_MIN_DESKTOP, tinggi));
+  }
+  return clampViewportSize(area.width, area.height);
+}
+
+/** Ukuran tampilan yang dikirim ke server. */
+export interface PermintaanViewport extends BrowserViewportInfo {
+  /** Lebar bitmap yang benar-benar ditampilkan panel. */
+  pixelWidth: number;
+}
+
+export function permintaanViewport(
+  preset: UkuranTampilan,
+  area: BrowserBoxSize,
+  dpr = 1,
+): PermintaanViewport {
+  const ukuran = viewportUntuk(preset, area);
+  // Dihitung dari ukuran yang diminta, bukan frame lama yang masih tampil.
+  const { draw } = browserRenderPlan(ukuran, area, dpr, { preset });
+  return { ...ukuran, pixelWidth: Math.ceil(draw.width) };
+}
+
+export function permintaanSama(
+  a: PermintaanViewport | undefined,
+  b: PermintaanViewport,
+): boolean {
+  return (
+    a !== undefined && a.width === b.width && a.height === b.height && a.pixelWidth === b.pixelWidth
+  );
+}
+
+/* ---------- Dekode frame ---------- */
+
+export interface FrameDecoderOptions<T> {
+  decode: (frame: BrowserFrameInfo) => Promise<T>;
+  /** Gambar baru siap dipakai. */
+  tampil: (gambar: T, frame: BrowserFrameInfo) => void;
+  /** Gambar tak dipakai lagi (sudah diganti atau dibatalkan). */
+  buang?: (gambar: T) => void;
+}
+
+/**
+ * Dekode frame "yang terbaru menang".
+ *
+ * Satu dekode berjalan pada satu waktu; frame yang datang selama itu menimpa
+ * satu slot tunggu, jadi urutan tak pernah terbalik dan antrean tak menumpuk.
+ */
+export class FrameDecoder<T> {
+  private tunggu: BrowserFrameInfo | undefined;
+  private sibuk = false;
+  private terpasang: { gambar: T } | undefined;
+  /** Naik saat reset; hasil dekode dari generasi lama dibuang. */
+  private generasi = 0;
+
+  constructor(private readonly options: FrameDecoderOptions<T>) {}
+
+  masuk(frame: BrowserFrameInfo): void {
+    this.tunggu = frame;
+    void this.jalan();
+  }
+
+  /** Lupakan frame tunggu, hasil yang sedang didekode, dan gambar terpasang. */
+  reset(): void {
+    this.generasi += 1;
+    this.tunggu = undefined;
+    if (this.terpasang !== undefined) this.options.buang?.(this.terpasang.gambar);
+    this.terpasang = undefined;
+  }
+
+  private async jalan(): Promise<void> {
+    if (this.sibuk) return;
+    this.sibuk = true;
+    while (this.tunggu !== undefined) {
+      const frame = this.tunggu;
+      this.tunggu = undefined;
+      const generasi = this.generasi;
+      let gambar: T;
+      try {
+        gambar = await this.options.decode(frame);
+      } catch {
+        // Frame rusak dilewati.
+        continue;
+      }
+      if (generasi !== this.generasi) {
+        this.options.buang?.(gambar);
+        continue;
+      }
+      const lama = this.terpasang;
+      this.terpasang = { gambar };
+      try {
+        this.options.tampil(gambar, frame);
+      } catch {
+        // Satu gambar yang gagal dipasang tak boleh membekukan layar.
+      }
+      if (lama !== undefined) this.options.buang?.(lama.gambar);
+    }
+    this.sibuk = false;
+  }
+}
+
+/** Dekode JPEG: `createImageBitmap` bila ada, selain itu `Image`. */
+export async function decodeBrowserFrame(
+  frame: BrowserFrameInfo,
+): Promise<ImageBitmap | HTMLImageElement> {
+  if (typeof createImageBitmap === "function") {
+    const isi = atob(frame.data);
+    const bytes = new Uint8Array(isi.length);
+    for (let index = 0; index < isi.length; index += 1) bytes[index] = isi.charCodeAt(index);
+    return createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+  }
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = (): void => resolve(image);
+    image.onerror = (): void => reject(new Error("Frame tidak terbaca."));
+    image.src = browserFrameUrl(frame.data);
+  });
 }

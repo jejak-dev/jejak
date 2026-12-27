@@ -1,6 +1,7 @@
 import { Elysia } from "elysia";
 import type { AuditStore } from "../audit/audit-store";
 import { recordAudit } from "../audit/record";
+import { DISABLED, MAX_BODY_BYTES } from "../browser/browser-input-ws";
 import { BrowserError, type BrowserManager } from "../browser/browser-manager";
 
 export interface BrowserRoutesOptions {
@@ -13,10 +14,10 @@ export interface BrowserRoutesOptions {
   audit?: AuditStore;
 }
 
-const DISABLED = "Browser dimatikan. Jalankan Jejak dengan JEJAK_BROWSER=1 untuk menyalakannya.";
+/** Penanda bahwa respons HTTP harus dinaikkan menjadi WebSocket input. */
+export const BROWSER_UPGRADE_HEADER = "x-jejak-browser-upgrade";
+
 const KEEP_ALIVE_MS = 15_000;
-/** Batas ukuran body permintaan input (256 KB). */
-const MAX_BODY_BYTES = 256 * 1024;
 
 const encoder = new TextEncoder();
 
@@ -215,14 +216,21 @@ export function browserRoutes(options: BrowserRoutesOptions = {}): Elysia {
         const manager = resolve();
         if (manager === undefined) return off();
         try {
-          const input = parse(body, ["width", "height"]);
+          const input = parse(body, ["width", "height", "pixelWidth"]);
           if (input.width === undefined || input.height === undefined) {
             throw new BrowserError(
               'Field "width" dan "height" wajib diisi.',
               "tidak-valid",
             );
           }
-          const state = await manager.setViewport(input.width, input.height);
+          const lebar = input.pixelWidth;
+          if (
+            lebar !== undefined &&
+            (typeof lebar !== "number" || !Number.isFinite(lebar) || lebar <= 0)
+          ) {
+            throw new BrowserError('Field "pixelWidth" harus angka positif.', "tidak-valid");
+          }
+          const state = await manager.setViewport(input.width, input.height, lebar);
           return json(200, state);
         } catch (error) {
           return errorResponse(error);
@@ -230,6 +238,25 @@ export function browserRoutes(options: BrowserRoutesOptions = {}): Elysia {
       },
       { parse: "text" },
     )
+    .get("/api/browser/input/ws", ({ request }) => {
+      if (resolve() === undefined) return off();
+      const origin = request.headers.get("origin");
+      if (origin !== null) {
+        let originHost: string | undefined;
+        try {
+          originHost = new URL(origin).host;
+        } catch {
+          originHost = undefined;
+        }
+        if (originHost === undefined || originHost !== request.headers.get("host")) {
+          return json(403, { error: "Origin tidak diizinkan." });
+        }
+      }
+      if ((request.headers.get("upgrade") ?? "").toLowerCase() !== "websocket") {
+        return json(426, { error: "Butuh upgrade WebSocket." });
+      }
+      return new Response(null, { status: 204, headers: { [BROWSER_UPGRADE_HEADER]: "1" } });
+    })
     .post(
       "/api/browser/input",
       async ({ body, request }) => {
@@ -344,4 +371,15 @@ export function browserRoutes(options: BrowserRoutesOptions = {}): Elysia {
         return errorResponse(error);
       }
     })) as unknown as Elysia;
+}
+
+/** Naikkan respons bertanda menjadi WebSocket; selain itu teruskan apa adanya. */
+export function maybeUpgradeBrowser(
+  request: Request,
+  response: Response | undefined,
+  server: { upgrade?(request: Request, options?: unknown): boolean } | undefined,
+): Response | undefined {
+  if (response?.headers.get(BROWSER_UPGRADE_HEADER) !== "1") return response;
+  if (server?.upgrade?.(request, { data: { kind: "browser" } }) === true) return undefined;
+  return json(500, { error: "Upgrade WebSocket gagal." });
 }

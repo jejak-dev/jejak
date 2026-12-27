@@ -256,6 +256,8 @@ const SCREENCAST_QUALITY = 80;
  * ukuran tampilan logis (piksel CSS) tak berubah.
  */
 const DEVICE_SCALE_FACTOR = 2;
+/** Lebar frame terkecil yang dikirim ke panel (piksel). */
+const MIN_FRAME_WIDTH = 320;
 const DEFAULT_PID_FILE_NAME = "jejak-chrome.pid";
 const ORPHAN_POLL_MS = 100;
 
@@ -333,6 +335,63 @@ const MIN_SCROLL_PX = 1;
 const AGENT_SCREENSHOT_QUALITIES = [70, 45, 30];
 /** Batas panjang base64 screenshot yang boleh dikirim ke agent. */
 const MAX_AGENT_SCREENSHOT_CHARS = 1_500_000;
+
+/** Kata kunci kursor CSS yang boleh diteruskan ke klien. */
+const CURSOR_KEYWORDS: ReadonlySet<string> = new Set(
+  ("default pointer text vertical-text move grab grabbing not-allowed no-drop wait progress help " +
+    "crosshair cell copy alias context-menu zoom-in zoom-out none all-scroll col-resize row-resize " +
+    "n-resize e-resize s-resize w-resize ne-resize nw-resize se-resize sw-resize ew-resize " +
+    "ns-resize nesw-resize nwse-resize").split(" "),
+);
+
+/**
+ * Skrip konstan bentuk kursor di satu titik; hanya dua bilangan bulat yang
+ * disisipkan. `auto` diterjemahkan sendiri karena nilai terhitungnya tak
+ * memberi tahu apa yang digambar Chrome.
+ */
+const CURSOR_SCRIPT = `function (x, y) {
+  var doc = document;
+  var el = doc.elementFromPoint(x, y);
+  for (var i = 0; i < 20 && el; i += 1) {
+    if (el.shadowRoot) {
+      var bayang = el.shadowRoot.elementFromPoint(x, y);
+      if (bayang && bayang !== el) { el = bayang; continue; }
+    }
+    if (el.tagName === "IFRAME" || el.tagName === "FRAME") {
+      var isi = null;
+      try { isi = el.contentDocument; } catch (e) {}
+      if (isi) {
+        var kotak = el.getBoundingClientRect();
+        var gaya = el.ownerDocument.defaultView.getComputedStyle(el);
+        var dx = x - kotak.left - el.clientLeft - (parseFloat(gaya.paddingLeft) || 0);
+        var dy = y - kotak.top - el.clientTop - (parseFloat(gaya.paddingTop) || 0);
+        var dalam = isi.elementFromPoint(dx, dy);
+        if (dalam) { doc = isi; el = dalam; x = dx; y = dy; continue; }
+      }
+    }
+    break;
+  }
+  if (!el) return "default";
+  var kursor = String(el.ownerDocument.defaultView.getComputedStyle(el).cursor);
+  if (kursor.indexOf("url(") >= 0) kursor = kursor.slice(kursor.lastIndexOf(",") + 1).trim();
+  if (kursor !== "auto") return kursor;
+  if (el.isContentEditable || el.tagName === "TEXTAREA" || el.tagName === "INPUT") return "text";
+  function kena(simpul) {
+    if (!simpul || simpul.nodeType !== 3 || !el.contains(simpul)) return false;
+    var rentang = doc.createRange();
+    rentang.selectNodeContents(simpul);
+    var daftar = rentang.getClientRects();
+    for (var i = 0; i < daftar.length; i += 1) {
+      var r = daftar[i];
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+    }
+    return false;
+  }
+  var caret = doc.caretRangeFromPoint ? doc.caretRangeFromPoint(x, y) : null;
+  if (caret && kena(caret.startContainer)) return "text";
+  // Di dalam shadow root caret berhenti di host; periksa teks milik elemen.
+  return Array.prototype.some.call(el.childNodes, kena) ? "text" : "default";
+}`;
 
 /** Skema yang boleh dipakai untuk navigasi. */
 const ALLOWED_SCHEMES = new Set(["http", "https"]);
@@ -1071,6 +1130,12 @@ export class BrowserManager {
   private canGoBack = false;
   private canGoForward = false;
   private viewport: BrowserViewport = { ...DEFAULT_VIEWPORT };
+  /** Lebar bitmap yang ditampilkan panel; undefined berarti frame 2x penuh. */
+  private pixelWidth: number | undefined;
+  /** Antrean pengiriman input; event dua panggilan tak boleh berselang-seling. */
+  private antreanInput: Promise<unknown> = Promise.resolve();
+  /** Gerakan dan gulir yang sudah dikirim tapi belum dijawab Chrome. */
+  private readonly berjalan = new Set<Promise<void>>();
   private lastDialog: BrowserDialogInfo | undefined;
   private dialogTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly agentTtlMs: number;
@@ -2223,21 +2288,40 @@ export class BrowserManager {
   }
 
   /** Ubah ukuran tampilan; diterapkan ke tab aktif dan tab berikutnya. */
-  async setViewport(width: unknown, height: unknown): Promise<BrowserState> {
+  async setViewport(
+    width: unknown,
+    height: unknown,
+    pixelWidth?: number,
+  ): Promise<BrowserState> {
     await this.ensure();
     const w = clampViewportAxis(width, VIEWPORT_MIN_WIDTH, VIEWPORT_MAX_WIDTH);
     const h = clampViewportAxis(height, VIEWPORT_MIN_HEIGHT, VIEWPORT_MAX_HEIGHT);
+    const lama = this.ukuranTerpasang();
     this.viewport = { width: w, height: h };
+    this.pixelWidth = pixelWidth;
     const tab = this.activeTab();
     if (tab !== undefined) {
       await this.applyViewportTo(tab);
-      if (this.screencastOn) {
+      // Ukuran yang sama tak perlu memulai ulang screencast (frame berkedip).
+      if (this.screencastOn && this.ukuranTerpasang() !== lama) {
         await this.stopScreencastOn(tab);
         await this.startScreencast();
       }
     }
     this.notifyState();
     return this.state();
+  }
+
+  /** Lebar bitmap frame: paling besar 2x ukuran logis. */
+  private lebarFrame(): number {
+    const penuh = this.viewport.width * DEVICE_SCALE_FACTOR;
+    if (this.pixelWidth === undefined) return penuh;
+    return Math.min(penuh, Math.max(MIN_FRAME_WIDTH, Math.round(this.pixelWidth)));
+  }
+
+  /** Penanda ukuran tampilan dan frame, untuk membandingkan perubahan. */
+  private ukuranTerpasang(): string {
+    return `${this.viewport.width}x${this.viewport.height}@${this.lebarFrame()}`;
   }
 
   /** Pasang ukuran tampilan ke satu tab. */
@@ -2262,7 +2346,8 @@ export class BrowserManager {
 
   /** Kirim daftar event input ke tab aktif secara berurutan. */
   async dispatchInput(events: unknown): Promise<BrowserState> {
-    await this.ensure();
+    // Tanpa jeda saat sudah menyala, supaya urutan panggilan = urutan antrean.
+    if (this.sudahDimatikan || this.client === undefined) await this.ensure();
     const daftar = validateInputEvents(events, this.viewport);
     const client = this.client;
     const tab = this.activeTab();
@@ -2270,11 +2355,98 @@ export class BrowserManager {
       throw new BrowserError("Browser tidak berjalan.", "mati");
     }
     this.cekLajuInput(daftar.length);
-    for (const event of daftar) {
-      await this.kirimInput(client, tab, event);
-    }
+    const hasil = await this.antriInput(() => this.kirimBerurutan(client, tab, daftar));
+    await Promise.all(hasil.milik);
+    if (hasil.galat.length > 0) throw hasil.galat[0];
     this.notifyState();
     return this.state();
+  }
+
+  /**
+   * Lepas tombol mouse yang masih ditekan (klien putus di tengah menyeret).
+   *
+   * Tak kena batas laju dan tak pernah menyalakan Chrome.
+   */
+  async releaseMouse(
+    buttons: readonly BrowserMouseButton[],
+    x: number,
+    y: number,
+  ): Promise<void> {
+    await this.antriInput(async () => {
+      const client = this.client;
+      const tab = this.activeTab();
+      if (client === undefined || tab === undefined) return;
+      await Promise.all(this.berjalan);
+      for (const button of buttons) {
+        if (!this.pressedButtons.has(button)) continue;
+        await this.kirimInput(client, tab, {
+          kind: "mouse",
+          type: "up",
+          x: Math.min(this.viewport.width, Math.max(0, x)),
+          y: Math.min(this.viewport.height, Math.max(0, y)),
+          button,
+        });
+      }
+    });
+  }
+
+  /** Jalankan pengiriman input bergiliran; yang gagal tak memacetkan antrean. */
+  private antriInput<T>(kerja: () => Promise<T>): Promise<T> {
+    const giliran = this.antreanInput.then(kerja);
+    this.antreanInput = giliran.catch(() => undefined);
+    return giliran;
+  }
+
+  /**
+   * Kirim event satu panggilan. `move` dan `wheel` tak ditunggu (Chrome baru
+   * menjawab setelah renderer memprosesnya); event lain menunggu semuanya
+   * selesai supaya mouse dan keyboard tak saling menyalip.
+   */
+  private async kirimBerurutan(
+    client: CdpConnection,
+    tab: TabRecord,
+    daftar: BrowserInputEvent[],
+  ): Promise<{ milik: Promise<void>[]; galat: unknown[] }> {
+    const milik: Promise<void>[] = [];
+    const galat: unknown[] = [];
+    const catat = (error: unknown): void => {
+      galat.push(error);
+    };
+    for (const event of daftar) {
+      if (event.kind === "mouse" && (event.type === "move" || event.type === "wheel")) {
+        const janji: Promise<void> = this.kirimInput(client, tab, event)
+          .catch(catat)
+          .finally(() => this.berjalan.delete(janji));
+        this.berjalan.add(janji);
+        milik.push(janji);
+        continue;
+      }
+      await Promise.all(this.berjalan);
+      try {
+        await this.kirimInput(client, tab, event);
+      } catch (error) {
+        catat(error);
+        break;
+      }
+    }
+    return { milik, galat };
+  }
+
+  /**
+   * Bentuk kursor halaman di satu titik. Hasil halaman tak dipercaya, jadi
+   * hanya kata kunci CSS yang dikenal yang diteruskan.
+   */
+  async cursorAt(x: number, y: number): Promise<string> {
+    const tab = this.activeTab();
+    if (tab === undefined || !Number.isFinite(x) || !Number.isFinite(y)) return "default";
+    const px = Math.round(Math.min(this.viewport.width, Math.max(0, x)));
+    const py = Math.round(Math.min(this.viewport.height, Math.max(0, y)));
+    try {
+      const nilai = await this.evaluate(`(${CURSOR_SCRIPT})(${px}, ${py})`, tab);
+      return typeof nilai === "string" && CURSOR_KEYWORDS.has(nilai) ? nilai : "default";
+    } catch {
+      return "default";
+    }
   }
 
   /** Tolak event yang melebihi batas laju (200 event/detik). */
@@ -2758,9 +2930,10 @@ export class BrowserManager {
         {
           format: "jpeg",
           quality: SCREENCAST_QUALITY,
-          // Frame dibuat dua kali ukuran logis supaya tajam di layar Retina.
-          maxWidth: this.viewport.width * DEVICE_SCALE_FACTOR,
-          maxHeight: this.viewport.height * DEVICE_SCALE_FACTOR,
+          // Paling besar dua kali ukuran logis (tajam di layar Retina). Tinggi
+          // dibulatkan ke atas supaya lebar yang jadi penentu skala.
+          maxWidth: this.lebarFrame(),
+          maxHeight: Math.ceil((this.viewport.height * this.lebarFrame()) / this.viewport.width),
         },
         tab.sessionId,
       );
@@ -2804,7 +2977,11 @@ export class BrowserManager {
     try {
       const result = (await client.send(
         "Page.captureScreenshot",
-        { format: "jpeg", quality: SCREENCAST_QUALITY },
+        {
+          format: "jpeg",
+          quality: SCREENCAST_QUALITY,
+          ...(await this.clipFrame(client, tab)),
+        },
         tab.sessionId,
       )) as { data?: string } | undefined;
       const data = result?.data;
@@ -2820,6 +2997,38 @@ export class BrowserManager {
     } finally {
       this.capturePending = false;
     }
+  }
+
+  /**
+   * Clip supaya screenshot sebesar frame screencast (ketajaman tak
+   * berganti-ganti); kosong bila frame memang 2x penuh.
+   */
+  private async clipFrame(client: CdpConnection, tab: TabRecord): Promise<object> {
+    const lebar = this.lebarFrame();
+    const penuh = this.viewport.width * DEVICE_SCALE_FACTOR;
+    if (lebar >= penuh) return {};
+    return {
+      captureBeyondViewport: false,
+      clip: {
+        ...(await this.posisiGulir(client, tab)),
+        width: this.viewport.width,
+        height: this.viewport.height,
+        scale: lebar / penuh,
+      },
+    };
+  }
+
+  /** Posisi gulir halaman; koordinat clip screenshot relatif terhadap dokumen. */
+  private async posisiGulir(
+    client: CdpConnection,
+    tab: TabRecord,
+  ): Promise<{ x: number; y: number }> {
+    const ukur = (await client
+      .send("Page.getLayoutMetrics", undefined, tab.sessionId)
+      .catch(() => undefined)) as
+      | { cssVisualViewport?: { pageX?: number; pageY?: number } }
+      | undefined;
+    return { x: ukur?.cssVisualViewport?.pageX ?? 0, y: ukur?.cssVisualViewport?.pageY ?? 0 };
   }
 
   /** Jadwalkan detak pengaman: screenshot lagi bila halaman lama diam. */

@@ -8,6 +8,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ### Ditambahkan
 
+- Browser: pilihan ukuran tampilan (ikuti panel, Desktop 1280, Tablet 768, HP 390), dan bentuk kursor mengikuti halaman (tangan di tautan, balok di teks).
 - Sidebar: bagian "Perlu perhatian" berisi sesi yang menunggu kamu, gagal, atau selesai dan belum dibuka (juga di daftar ponsel), dengan "Tandai dibaca", pintasan `a`, dan perintah palet. Penanda "izin dilewati" kini berupa ikon perisai.
 - Tab Android di panel kanan: layar emulator atau HP asli tampil dan bisa dikendalikan (sentuh, gulir, ketik, tombol sistem), emulator bisa dinyalakan dari daftar AVD, dan tangkapan layar bisa dilampirkan ke chat. Mati secara bawaan (Pengaturan > Fitur), memakai adb dan scrcpy yang terpasang.
 - Bilah teks terpilih: tombol "Salin MD" dan "Salin WA" menyalin potongan sebagai Markdown atau berformat WhatsApp.
@@ -16,6 +17,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ### Diperbaiki
 
+- Browser: menggulir dan menggerakkan mouse lebih mulus. Input dikirim lewat WebSocket dan gulir yang beruntun digabung, jadi tidak lagi ditolak karena terlalu cepat; di HP kolom alamat mendapat baris sendiri.
 - Browser: halaman yang bergerak (gulir, animasi) kini setajam layar Retina; sebelumnya frame bergerak dikirim setengah resolusi dan baru tajam setelah diam 2 detik.
 - Teks yang belum terkirim di kolom balasan, chat samping, dan prompt sesi baru tidak lagi hilang saat pindah sesi, memuat ulang, atau membuka ulang aplikasi; baris sesi yang punya draf ditandai "Draf".
 - Mengirim pesan antrean di tengah giliran tidak lagi menyembunyikan jawaban sebelumnya di balik "Bekerja", dan teks yang sedang mengalir saat giliran dihentikan kini tersimpan.

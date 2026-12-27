@@ -295,6 +295,9 @@ describe("InputBatcher", () => {
       now: (): number => 0,
       schedule: jadwalPalsu().schedule,
     });
+    // Gerak pertama setelah diam dikirim seketika.
+    batcher.push(mouseEventFrom("move", sumberMouse({ clientX: 0 }), RECT, VIEWPORT));
+    terkirim.length = 0;
     batcher.push(mouseEventFrom("move", sumberMouse({ clientX: 10 }), RECT, VIEWPORT));
     batcher.push(mouseEventFrom("move", sumberMouse({ clientX: 30 }), RECT, VIEWPORT));
     expect(batcher.panjang).toBe(1);
@@ -304,14 +307,18 @@ describe("InputBatcher", () => {
     expect((terkirim[0]?.[0] as { x: number } | undefined)?.x).toBe(40);
   });
 
-  test("batch dibatasi 100 event per kiriman", () => {
+  test("batch dibatasi 100 event per kiriman", async () => {
     const terkirim: BrowserInputEvent[][] = [];
+    const jawab: (() => void)[] = [];
     const batcher = new InputBatcher({
-      send: (events) => terkirim.push(events),
+      send: (events) => {
+        terkirim.push(events);
+        return new Promise<void>((resolve) => jawab.push(resolve));
+      },
       now: (): number => 0,
       schedule: jadwalPalsu().schedule,
     });
-    for (let index = 0; index < 150; index += 1) {
+    for (let index = 0; index < 153; index += 1) {
       batcher.push({
         kind: "key",
         type: "down",
@@ -321,8 +328,13 @@ describe("InputBatcher", () => {
         keyCode: 65,
       });
     }
-    batcher.flush();
-    expect(terkirim.map((batch) => batch.length)).toEqual([100, 50]);
+    // Tiga batch pertama mengisi kuota; sisanya menumpuk.
+    expect(terkirim.map((batch) => batch.length)).toEqual([1, 1, 1]);
+    jawab[0]?.();
+    await Promise.resolve();
+    jawab[1]?.();
+    await Promise.resolve();
+    expect(terkirim.map((batch) => batch.length)).toEqual([1, 1, 1, 100, 50]);
   });
 
   test("batas laju membuang gerak tapi tak membuang tombol", () => {
@@ -359,7 +371,7 @@ describe("InputBatcher", () => {
     expect(terkirim.flat().length).toBe(1);
   });
 
-  test("peristiwa dikirim pada tick penjadwac", () => {
+  test("tombol dikirim seketika, gerak susulan menunggu tick", () => {
     const terkirim: BrowserInputEvent[][] = [];
     const jadwal = jadwalPalsu();
     const batcher = new InputBatcher({
@@ -367,19 +379,13 @@ describe("InputBatcher", () => {
       now: (): number => 0,
       schedule: jadwal.schedule,
     });
-    batcher.push({
-      kind: "key",
-      type: "down",
-      key: "a",
-      code: "KeyA",
-      modifiers: 0,
-      keyCode: 65,
-    });
-    expect(jadwal.tunda).toBe(16);
-    expect(terkirim.length).toBe(0);
-    jadwal.jalankan();
+    batcher.push({ kind: "key", type: "down", key: "a", code: "KeyA", modifiers: 0, keyCode: 65 });
     expect(terkirim.length).toBe(1);
-    expect(terkirim[0]?.length).toBe(1);
+    batcher.push(mouseEventFrom("move", sumberMouse(), RECT, VIEWPORT));
+    expect(jadwal.tunda).toBe(8);
+    expect(terkirim.length).toBe(1);
+    jadwal.jalankan();
+    expect(terkirim.length).toBe(2);
   });
 
   test("dispose membuang antrean dan membatalkan tick", () => {
@@ -390,26 +396,13 @@ describe("InputBatcher", () => {
       now: (): number => 0,
       schedule: jadwal.schedule,
     });
-    batcher.push({
-      kind: "key",
-      type: "down",
-      key: "a",
-      code: "KeyA",
-      modifiers: 0,
-      keyCode: 65,
-    });
+    batcher.push(mouseEventFrom("move", sumberMouse(), RECT, VIEWPORT));
+    batcher.push(mouseEventFrom("move", sumberMouse(), RECT, VIEWPORT));
+    terkirim.length = 0;
     batcher.dispose();
     expect(batcher.panjang).toBe(0);
     jadwal.jalankan();
-    expect(terkirim.length).toBe(0);
-    batcher.push({
-      kind: "key",
-      type: "down",
-      key: "b",
-      code: "KeyB",
-      modifiers: 0,
-      keyCode: 66,
-    });
+    batcher.push({ kind: "key", type: "down", key: "b", code: "KeyB", modifiers: 0, keyCode: 66 });
     batcher.flush();
     expect(terkirim.length).toBe(0);
   });

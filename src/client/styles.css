@@ -9360,10 +9360,21 @@ h2.jk-md-heading {
 .jk-browser-busy { top: 8px; right: 8px; }
 
 /* Toolbar browser */
-.jk-browser-toolbar { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.jk-browser-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+/* Panel sempit: jarak dirapatkan supaya semua tombol muat satu baris. */
+.jk-browser-toolbar:has(.jk-browser-size-short) { column-gap: 0; }
+.jk-browser-toolbar:has(.jk-browser-size-short) .jk-browser-url { margin-right: 4px; }
 .jk-browser-toolbar .jk-icon-btn { flex: none; }
 .jk-browser-nav-back .jk-icon { transform: rotate(180deg); }
-.jk-browser-toolbar .jk-browser-url { flex: 1 1 90px; min-width: 60px; height: 30px; min-height: 30px; padding: 0 10px; border-radius: 9px; font-size: 12.5px; }
+.jk-browser-size { display: flex; flex: none; }
+.jk-browser-size .jk-select { width: auto; gap: 4px; padding: 0 6px; }
+.jk-browser-size-short .jk-select-label { font-size: 0; }
+.jk-browser-size-short .jk-select-label::after { content: var(--jk-short); font-size: 12px; }
+.jk-browser-toolbar .jk-browser-url { flex: 1 1 60px; min-width: 60px; height: 30px; min-height: 30px; padding: 0 10px; border-radius: 9px; font-size: 12.5px; }
+/* HP: tombolnya selebar jari, jadi alamat mendapat baris sendiri. */
+@media (max-width: 480px) {
+  .jk-browser-toolbar input.jk-browser-url { order: -1; flex: 1 0 100%; margin-right: 0; }
+}
 
 /* Strip tab browser */
 .jk-browser-tabs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; padding-bottom: 2px; }

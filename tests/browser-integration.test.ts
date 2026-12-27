@@ -99,6 +99,52 @@ function ukuranJpeg(base64: string): { width: number; height: number } {
   throw new Error("bukan JPEG");
 }
 
+const HALAMAN_KURSOR = `<!doctype html>
+<html><head><meta charset="utf-8" /><title>jejak-kursor</title>
+<style>body { margin: 0; font: 20px/40px sans-serif; } div, iframe { position: absolute; left: 0; }</style>
+</head><body>
+<div style="top:0">Teks biasa</div>
+<div style="top:50px" contenteditable>sunting</div>
+<div id="bayang" style="top:100px"></div>
+<iframe style="top:200px; left:50px; border:0; padding:10px; width:300px; height:100px" srcdoc="<body style='margin:0; height:100px; cursor:crosshair'></body>"></iframe>
+<script>
+  document.getElementById("bayang").attachShadow({ mode: "open" }).innerHTML =
+    '<span style="display:block;width:100px;height:40px;cursor:grab"></span>';
+</script>
+</body></html>`;
+
+const HALAMAN_GULIR = `<!doctype html>
+<html><head><meta charset="utf-8" /><title>jejak-gulir</title></head>
+<body style="margin:0; height:4000px"><div style="position:absolute; top:800px; width:100%; height:1600px; background:#000"></div>
+<script>addEventListener("load", () => scrollTo(0, 800));</script></body></html>`;
+
+/** Kecerahan rata-rata (0..255) JPEG, dihitung oleh Chrome itu sendiri. */
+async function terang(manager: BrowserManager, data: string): Promise<number> {
+  const dalam = manager as unknown as {
+    activeTab(): unknown;
+    client: CdpClient;
+  };
+  const tab = dalam.activeTab() as { sessionId: string };
+  const hasil = (await dalam.client.send(
+    "Runtime.evaluate",
+    {
+      expression: `new Promise(function (ok) {
+        var g = new Image();
+        g.onload = function () {
+          var k = document.createElement("canvas"); k.width = 1; k.height = 1;
+          var c = k.getContext("2d"); c.drawImage(g, 0, 0, 1, 1);
+          ok(c.getImageData(0, 0, 1, 1).data[0]);
+        };
+        g.src = "data:image/jpeg;base64,${data}";
+      })`,
+      returnByValue: true,
+      awaitPromise: true,
+    },
+    tab.sessionId,
+  )) as { result: { value: number } };
+  return hasil.result.value;
+}
+
 /** Server lokal untuk uji integrasi. */
 function jalankanServer(): { port: number; stop: () => void } {
   const server = Bun.serve({
@@ -110,7 +156,11 @@ function jalankanServer(): { port: number; stop: () => void } {
           ? HALAMAN_KEDUA
           : url.pathname === "/gerak"
             ? HALAMAN_BERGERAK
-            : HALAMAN;
+            : url.pathname === "/kursor"
+              ? HALAMAN_KURSOR
+              : url.pathname === "/gulir"
+                ? HALAMAN_GULIR
+                : HALAMAN;
       return new Response(body, {
         headers: { "content-type": "text/html; charset=utf-8" },
       });
@@ -376,6 +426,89 @@ describe("integrasi browser (Chrome nyata)", () => {
         }
         const gambar = await manager.screenshotForAgent();
         expect(ukuranJpeg(gambar.data)).toEqual({ width: 700, height: 500 });
+      } finally {
+        await manager.close();
+        server.stop();
+        await removeTemp(dir);
+      }
+    },
+  );
+
+  test.skipIf(!boleh)(
+    "cursorAt mengenali tautan, input, teks, area kosong, shadow root, dan iframe",
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), "jejak-browser-integrasi-"));
+      const server = jalankanServer();
+      const manager = new BrowserManager({
+        env: { JEJAK_HOME: dir, JEJAK_CHROME_PATH: chrome },
+        platform: process.platform,
+        exists: existsSync,
+      });
+      try {
+        await manager.ensure();
+        await manager.navigate(`http://localhost:${server.port}/`);
+        await tungguSelesai(manager);
+        expect(await manager.cursorAt(110, 315)).toBe("pointer");
+        expect(await manager.cursorAt(150, 220)).toBe("text");
+        expect(await manager.cursorAt(900, 700)).toBe("default");
+
+        await manager.navigate(`http://localhost:${server.port}/kursor`);
+        await tungguSelesai(manager);
+        expect(await manager.cursorAt(15, 20)).toBe("text");
+        // Baris yang sama, jauh di kanan teks.
+        expect(await manager.cursorAt(600, 20)).toBe("default");
+        expect(await manager.cursorAt(15, 70)).toBe("text");
+        expect(await manager.cursorAt(20, 120)).toBe("grab");
+        expect(await manager.cursorAt(70, 270)).toBe("crosshair");
+      } finally {
+        await manager.close();
+        server.stop();
+        await removeTemp(dir);
+      }
+    },
+  );
+
+  test.skipIf(!boleh)(
+    "pixelWidth membatasi frame diam dan bergerak; benih mengikuti posisi gulir",
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), "jejak-browser-integrasi-"));
+      const server = jalankanServer();
+      const manager = new BrowserManager({
+        env: { JEJAK_HOME: dir, JEJAK_CHROME_PATH: chrome },
+        platform: process.platform,
+        exists: existsSync,
+        idleScreenshotMs: 200,
+      });
+      try {
+        await manager.ensure();
+        await manager.setViewport(1280, 800, 700);
+        for (const jalur of ["/gerak", "/kedua"]) {
+          await manager.navigate(`http://localhost:${server.port}${jalur}`);
+          await tungguSelesai(manager);
+          const frames: BrowserFrame[] = [];
+          const lepas = manager.subscribe((frame) => {
+            frames.push(frame);
+          });
+          await tungguSyarat(() => frames.length > (jalur === "/gerak" ? 20 : 2), 5_000);
+          lepas();
+          for (const frame of frames.slice(1)) {
+            const ukuran = ukuranJpeg(frame.data);
+            expect(ukuran.width).toBe(700);
+            expect([437, 438]).toContain(ukuran.height);
+            expect([frame.width, frame.height]).toEqual([1280, 800]);
+          }
+        }
+        // Halaman yang digulir: benih harus memuat area yang terlihat (hitam),
+        // bukan puncak dokumen (putih).
+        await manager.navigate(`http://localhost:${server.port}/gulir`);
+        await tungguSelesai(manager);
+        const frames: BrowserFrame[] = [];
+        const lepas = manager.subscribe((frame) => {
+          frames.push(frame);
+        });
+        await tungguSyarat(() => frames.length > 2, 5_000);
+        lepas();
+        expect(await terang(manager, frames.at(-1)?.data ?? "")).toBeLessThan(60);
       } finally {
         await manager.close();
         server.stop();

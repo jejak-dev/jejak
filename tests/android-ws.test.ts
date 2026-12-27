@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { androidWebsocket, AndroidConnection, type AndroidSocketData } from "../src/server/android/android-ws";
 import { encodeResetVideo, encodeTouch } from "../src/server/android/scrcpy-protocol";
 import { SqliteAuditStore } from "../src/server/audit/audit-store";
+import { browserInputWebsocket } from "../src/server/browser/browser-input-ws";
 import { muxWebsocket } from "../src/server/websocket-mux";
 import type { terminalWebsocket } from "../src/server/terminal/terminal-ws";
 import { fakeManager, FakeSystem, mediaPacket } from "./helpers/android-fake";
@@ -210,7 +211,11 @@ describe("pembagi websocket", () => {
       close: () => calls.push("close"),
       drain: () => calls.push("drain"),
     } as unknown as ReturnType<typeof terminalWebsocket>;
-    const mux = muxWebsocket(terminal, androidWebsocket(() => undefined));
+    const mux = muxWebsocket(
+      terminal,
+      androidWebsocket(() => undefined),
+      browserInputWebsocket(() => undefined),
+    );
     expect(mux).toMatchObject({ idleTimeout: 960, sendPings: true, perMessageDeflate: false });
     const terminalSocket = { data: { id: "t1" } } as never;
     mux.open(terminalSocket);

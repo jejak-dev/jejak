@@ -42,9 +42,9 @@ interface Setup {
   maju: (ms: number) => void;
 }
 
-function setup(options: { dialogTtlMs?: number } = {}): Setup {
-  const koneksi = new KoneksiPalsu();
-  koneksi.addTarget("T1");
+function setup(options: { dialogTtlMs?: number; koneksi?: KoneksiPalsu } = {}): Setup {
+  const koneksi = options.koneksi ?? new KoneksiPalsu();
+  if (koneksi.targets.size === 0) koneksi.addTarget("T1");
   let waktu = 1_000;
   const manager = new BrowserManager({
     env: { JEJAK_HOME: dir, JEJAK_CHROME_PATH: "/fake/chrome" },
@@ -407,6 +407,163 @@ describe("dialog, unduhan, izin, dan salin", () => {
       expression: "window.getSelection().toString()",
       returnByValue: true,
     });
+    await manager.close();
+  });
+});
+
+/** Koneksi palsu yang menahan jawaban input sampai dilepas tes. */
+class KoneksiTertahan extends KoneksiPalsu {
+  readonly tertahan: Array<{ lepas: () => void; gagal: () => void }> = [];
+  /** Jenis event input yang jawabannya ditahan. */
+  tahan = new Set<string>(["mouseWheel", "mouseMoved"]);
+
+  override async send(method: string, params?: unknown, sessionId?: string): Promise<unknown> {
+    const hasil = await super.send(method, params, sessionId);
+    const jenis = (params as { type?: string } | undefined)?.type ?? "";
+    if (!method.startsWith("Input.") || !this.tahan.has(jenis)) return hasil;
+    return new Promise((resolve, reject) => {
+      this.tertahan.push({
+        lepas: () => resolve({}),
+        gagal: () => reject(new BrowserError("Gagal.", "gagal")),
+      });
+    });
+  }
+
+  jenis(): string[] {
+    return this.panggilan
+      .filter((call) => call.method.startsWith("Input."))
+      .map((call) => (call.params as { type?: string }).type ?? "teks");
+  }
+}
+
+const tunggu = () => new Promise<void>((resolve) => setImmediate(resolve));
+const roda = { kind: "mouse", type: "wheel", x: 1, y: 1, deltaY: 10 };
+const tekan = { kind: "mouse", type: "down", x: 1, y: 1 };
+const angkat = { kind: "mouse", type: "up", x: 1, y: 1 };
+
+async function siapTertahan() {
+  const koneksi = new KoneksiTertahan();
+  koneksi.addTarget("T1");
+  const { manager } = setup({ koneksi });
+  await manager.ensure();
+  return { manager, koneksi };
+}
+
+describe("urutan input", () => {
+  test("dua panggilan bersamaan tak berselang-seling", async () => {
+    const { manager, koneksi } = await siapTertahan();
+    koneksi.tahan = new Set(["mousePressed"]);
+    const a = manager.dispatchInput([tekan, angkat]);
+    const b = manager.dispatchInput([{ kind: "text", text: "b" }]);
+    await tunggu();
+    expect(koneksi.jenis()).toEqual(["mousePressed"]);
+    koneksi.tertahan[0]?.lepas();
+    await Promise.all([a, b]);
+    expect(koneksi.jenis()).toEqual(["mousePressed", "mouseReleased", "teks"]);
+    await manager.close();
+  });
+
+  test("wheel tak menunggu jawaban, tetapi down sesudahnya menunggu", async () => {
+    const { manager, koneksi } = await siapTertahan();
+    let selesai = false;
+    const a = manager.dispatchInput([roda, roda]).then(() => {
+      selesai = true;
+    });
+    const b = manager.dispatchInput([roda, tekan]);
+    await tunggu();
+    expect(koneksi.jenis()).toEqual(["mouseWheel", "mouseWheel", "mouseWheel"]);
+    expect(selesai).toBe(false);
+    koneksi.tertahan[0]?.lepas();
+    koneksi.tertahan[1]?.lepas();
+    await a;
+    expect(koneksi.jenis()).toHaveLength(3);
+    koneksi.tertahan[2]?.lepas();
+    await b;
+    expect(koneksi.jenis().at(-1)).toBe("mousePressed");
+    await manager.close();
+  });
+
+  test("wheel yang gagal menolak panggilannya saja; antrean jalan terus", async () => {
+    const { manager, koneksi } = await siapTertahan();
+    const a = manager.dispatchInput([roda]);
+    // Bukan `expect().rejects`: Bun menunggunya di tempat, sebelum dilepas.
+    const gagal = a.then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    const b = manager.dispatchInput([tekan]);
+    await tunggu();
+    koneksi.tertahan[0]?.gagal();
+    expect(await gagal).toBeInstanceOf(BrowserError);
+    await b;
+    await expect(manager.dispatchInput([{ kind: "aneh" }])).rejects.toBeInstanceOf(BrowserError);
+    await manager.dispatchInput([angkat]);
+    expect(koneksi.jenis()).toEqual(["mouseWheel", "mousePressed", "mouseReleased"]);
+    await manager.close();
+  });
+
+  test("releaseMouse hanya mengangkat tombol yang tertekan, dalam urutan antrean", async () => {
+    const { manager, koneksi } = await siapTertahan();
+    koneksi.tahan = new Set();
+    const tahan = manager.dispatchInput([tekan]);
+    await manager.releaseMouse(["left", "right"], 9999, 7);
+    await tahan;
+    expect(koneksi.jenis()).toEqual(["mousePressed", "mouseReleased"]);
+    expect(koneksi.calls("Input.dispatchMouseEvent")[1]?.params).toMatchObject({
+      x: 1280,
+      y: 7,
+      button: "left",
+      buttons: 0,
+    });
+    await manager.close();
+  });
+});
+
+describe("bentuk kursor", () => {
+  test("hanya kata kunci yang dikenal; koordinat dibulatkan dan diklem", async () => {
+    const { manager, koneksi } = setup();
+    expect(await manager.cursorAt(1, 1)).toBe("default");
+    expect(koneksi.panggilan).toEqual([]);
+    await manager.ensure();
+    koneksi.pilihan = "pointer";
+    expect(await manager.cursorAt(10.6, 9999)).toBe("pointer");
+    const expression = (koneksi.calls("Runtime.evaluate")[0]?.params as { expression: string })
+      .expression;
+    expect(expression.endsWith("(11, 800)")).toBe(true);
+    koneksi.pilihan = "url(http://jahat.test/x.png), auto";
+    expect(await manager.cursorAt(1, 1)).toBe("default");
+    expect(await manager.cursorAt(Number.NaN, 1)).toBe("default");
+    await manager.close();
+  });
+});
+
+describe("batas lebar frame", () => {
+  async function siapFrame() {
+    const s = setup();
+    await s.manager.ensure();
+    s.manager.subscribe(() => undefined);
+    await Bun.sleep(5);
+    return s;
+  }
+  const akhir = (koneksi: KoneksiPalsu, method: string) => koneksi.calls(method).at(-1)?.params;
+
+  test("screencast dan benih dibatasi; ukuran sama tak memulai ulang", async () => {
+    const { manager, koneksi } = await siapFrame();
+    await manager.setViewport(1280, 800, 700);
+    expect(akhir(koneksi, "Page.startScreencast")).toMatchObject({ maxWidth: 700, maxHeight: 438 });
+    expect(akhir(koneksi, "Page.captureScreenshot")).toMatchObject({
+      captureBeyondViewport: false,
+      clip: { x: 0, y: 0, width: 1280, height: 800, scale: 700 / 2560 },
+    });
+    await manager.setViewport(1280, 800, 700.2);
+    expect(koneksi.calls("Page.startScreencast")).toHaveLength(2);
+    await manager.setViewport(1280, 800, 10);
+    expect(akhir(koneksi, "Page.startScreencast")).toMatchObject({ maxWidth: 320 });
+    await manager.setViewport(1280, 800, 9000);
+    expect(akhir(koneksi, "Page.startScreencast")).toMatchObject({ maxWidth: 2560 });
+    expect(akhir(koneksi, "Page.captureScreenshot")).toEqual({ format: "jpeg", quality: 80 });
+    await manager.setViewport(1280, 800);
+    expect(koneksi.calls("Page.startScreencast")).toHaveLength(4);
     await manager.close();
   });
 });
