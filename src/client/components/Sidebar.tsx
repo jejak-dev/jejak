@@ -9,6 +9,14 @@ import { childCostUsd, nestChildren, teamStats } from "../lib/team";
 import { notificationSupport, type NotifyPrefs } from "../lib/notify";
 import { loadTheme, nextTheme, themeLabel, type ThemePref } from "../lib/theme";
 import { setThemePref, subscribeAppearance } from "../lib/appearance";
+import {
+  hideProject,
+  loadProjectView,
+  showProject,
+  subscribeProjectView,
+  toggleProjectCollapsed,
+  type ProjectViewState,
+} from "../lib/project-view";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { GoalMark } from "./GoalBar";
@@ -66,6 +74,19 @@ export function dotLabel(session: SessionInfo): string | undefined {
   if (session.pendingPermissions > 0) return "Menunggu izin";
   if (session.status === "berjalan") return "Berjalan";
   if (session.status === "gagal") return "Gagal";
+  return undefined;
+}
+
+/** Titik status gabungan untuk proyek: izin menunggu menang atas sesi berjalan. */
+function groupStatus(
+  sessions: readonly SessionInfo[],
+): { className: string; label: string } | undefined {
+  if (sessions.some((session) => session.pendingPermissions > 0)) {
+    return { className: "jk-dot jk-dot-warn", label: "Menunggu izin" };
+  }
+  if (sessions.some((session) => session.status === "berjalan")) {
+    return { className: "jk-dot jk-dot-run", label: "Berjalan" };
+  }
   return undefined;
 }
 
@@ -180,6 +201,16 @@ export function Sidebar({
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
   /** `undefined` = tidak ada, `null` = kolom cari, id = baris sesi. */
   const pendingFocusRef = useRef<string | null | undefined>(undefined);
+  const [projectView, setProjectView] = useState<ProjectViewState>(() => loadProjectView());
+  const projectToggleRefs = useRef(new Map<string, HTMLButtonElement>());
+  const hiddenSummaryRef = useRef<HTMLElement | null>(null);
+  const pendingProjectFocusRef = useRef<
+    { kind: "hidden-summary" } | { kind: "project"; cwd: string } | undefined
+  >(undefined);
+
+  useEffect(() => {
+    return subscribeProjectView(setProjectView);
+  }, []);
 
   const visible = filterSessions(sessions, query, false);
   const archivedVisible = filterSessions(splitArchived(sessions).archived, query, true);
@@ -197,6 +228,41 @@ export function Sidebar({
   );
   const orderedIds = [...visible.map((session) => session.id), ...archivedVisible.map((session) => session.id)];
 
+  // Pencarian mencari di semua proyek: lipat dan sembunyi diabaikan saat itu.
+  const searching = query.trim() !== "";
+  const hiddenKeys = new Set(projectView.hidden);
+  const collapsedKeys = new Set(projectView.collapsed);
+  const visibleGroups = searching
+    ? groups
+    : groups.filter((group) => !hiddenKeys.has(group.cwd));
+  const hiddenGroups = searching
+    ? []
+    : groups.filter((group) => hiddenKeys.has(group.cwd));
+
+  /** Semua sesi milik grup, termasuk anak tim yang tampil bersarang. */
+  const groupSessionsAll = (group: { items: SessionInfo[] }): SessionInfo[] => {
+    const out: SessionInfo[] = [];
+    for (const session of group.items) {
+      out.push(session);
+      const children = childrenByParent.get(session.id);
+      if (children !== undefined) out.push(...children);
+    }
+    return out;
+  };
+  const hiddenStatus = groupStatus(hiddenGroups.flatMap(groupSessionsAll));
+
+  const toggleCollapse = (cwd: string): void => {
+    setProjectView(toggleProjectCollapsed(cwd));
+  };
+  const hideProjectGroup = (cwd: string): void => {
+    pendingProjectFocusRef.current = { kind: "hidden-summary" };
+    setProjectView(hideProject(cwd));
+  };
+  const showProjectGroup = (cwd: string): void => {
+    pendingProjectFocusRef.current = { kind: "project", cwd };
+    setProjectView(showProject(cwd));
+  };
+
   const closeRow = useCallback((): void => {
     setOpenRowId(undefined);
     setMode("menu");
@@ -213,6 +279,19 @@ export function Sidebar({
     const target = pending === null ? undefined : rowRefs.current.get(pending);
     (target ?? searchRef.current)?.focus();
   }, [openRowId, sessions]);
+
+  // Fokus setelah menyembunyikan/menampilkan proyek: ke ringkasan proyek
+  // tersembunyi (setelah sembunyi) atau tombol lipat proyeknya (setelah tampil).
+  useEffect(() => {
+    const pending = pendingProjectFocusRef.current;
+    if (pending === undefined) return;
+    pendingProjectFocusRef.current = undefined;
+    const target =
+      pending.kind === "hidden-summary"
+        ? hiddenSummaryRef.current
+        : projectToggleRefs.current.get(pending.cwd);
+    (target ?? searchRef.current)?.focus();
+  }, [projectView, query]);
 
   useEffect(() => {
     if (openRowId === undefined || mode !== "rename") return;
@@ -676,38 +755,118 @@ export function Sidebar({
           ) : groups.length === 0 ? (
             archivedVisible.length === 0 && <p class="jk-empty-line">Tidak ada sesi yang cocok.</p>
           ) : (
-            groups.map((group) => (
-              <section class="jk-group" key={group.cwd}>
-                <div class="jk-group-head">
-                  <h2 class="jk-group-label" title={group.cwd}>
-                    <span>{group.label}</span>
-                  </h2>
-                  {onNewInFolder !== undefined && (
+            visibleGroups.map((group) => {
+              const collapsed = !searching && collapsedKeys.has(group.cwd);
+              const status = collapsed ? groupStatus(groupSessionsAll(group)) : undefined;
+              return (
+                <section class="jk-group" key={group.cwd}>
+                  <div class="jk-group-head">
+                    <h2 class="jk-group-label jk-group-heading" title={group.cwd}>
+                      <button
+                        ref={(element) => {
+                          if (element === null) projectToggleRefs.current.delete(group.cwd);
+                          else projectToggleRefs.current.set(group.cwd, element);
+                        }}
+                        type="button"
+                        class="jk-group-toggle"
+                        aria-expanded={!collapsed}
+                        onClick={() => toggleCollapse(group.cwd)}
+                      >
+                        <span class="jk-group-chev" aria-hidden="true">
+                          <Icon name={collapsed ? "chevron" : "chevron-down"} />
+                        </span>
+                        <span class="jk-group-name">{group.label}</span>
+                        {status !== undefined && (
+                          <span
+                            class={status.className}
+                            title={status.label}
+                            role="img"
+                            aria-label={status.label}
+                          />
+                        )}
+                      </button>
+                    </h2>
+                    {onNewInFolder !== undefined && (
+                      <button
+                        type="button"
+                        class="jk-group-add"
+                        aria-label={`Sesi baru di ${group.label}`}
+                        title="Sesi baru di folder ini"
+                        onClick={() => onNewInFolder(group.cwd)}
+                      >
+                        <Icon name="plus" />
+                      </button>
+                    )}
                     <button
                       type="button"
-                      class="jk-group-add"
-                      aria-label={`Sesi baru di ${group.label}`}
-                      title="Sesi baru di folder ini"
-                      onClick={() => onNewInFolder(group.cwd)}
+                      class="jk-group-hide"
+                      aria-label={`Sembunyikan proyek ${group.label}`}
+                      title="Sembunyikan proyek"
+                      onClick={() => hideProjectGroup(group.cwd)}
                     >
-                      <Icon name="plus" />
+                      <Icon name="eye-off" />
                     </button>
+                  </div>
+                  {!collapsed && (
+                    <ul class="jk-session-items">
+                      {group.items.map((session) => (
+                        <Fragment key={session.id}>
+                          {renderRow(session, false)}
+                          {childrenByParent.has(session.id) && (
+                            <ul class="jk-session-children">
+                              {childrenByParent.get(session.id)?.map((child) => renderRow(child, false, true))}
+                            </ul>
+                          )}
+                        </Fragment>
+                      ))}
+                    </ul>
                   )}
-                </div>
-                <ul class="jk-session-items">
-                  {group.items.map((session) => (
-                    <Fragment key={session.id}>
-                      {renderRow(session, false)}
-                      {childrenByParent.has(session.id) && (
-                        <ul class="jk-session-children">
-                          {childrenByParent.get(session.id)?.map((child) => renderRow(child, false, true))}
-                        </ul>
-                      )}
-                    </Fragment>
-                  ))}
-                </ul>
-              </section>
-            ))
+                </section>
+              );
+            })
+          )}
+
+          {hiddenGroups.length > 0 && (
+            <details class="jk-hidden-projects">
+              <summary
+                ref={(element) => {
+                  hiddenSummaryRef.current = element;
+                }}
+              >
+                <span>Proyek tersembunyi ({hiddenGroups.length})</span>
+                {hiddenStatus !== undefined && (
+                  <span
+                    class={hiddenStatus.className}
+                    title={hiddenStatus.label}
+                    role="img"
+                    aria-label={hiddenStatus.label}
+                  />
+                )}
+              </summary>
+              <p class="jk-hidden-note">
+                Hanya disembunyikan dari daftar; sesi tidak dihapus atau diarsipkan.
+              </p>
+              <ul class="jk-hidden-list">
+                {hiddenGroups.map((group) => (
+                  <li class="jk-hidden-item" key={group.cwd}>
+                    <span class="jk-hidden-name" title={group.cwd}>
+                      {group.label}
+                    </span>
+                    <span class="jk-hidden-count">
+                      {groupSessionsAll(group).length} sesi
+                    </span>
+                    <button
+                      type="button"
+                      class="jk-link-btn"
+                      aria-label={`Tampilkan proyek ${group.label}`}
+                      onClick={() => showProjectGroup(group.cwd)}
+                    >
+                      Tampilkan
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
 
           {archivedVisible.length > 0 && (

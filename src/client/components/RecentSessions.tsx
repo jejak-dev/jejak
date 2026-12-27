@@ -1,6 +1,11 @@
 import type { SessionInfo } from "../../server/sessions/session-manager";
 import { folderName, formatAgo, sessionHash } from "../lib/format";
 import { sortMobileSessions } from "../lib/mobile";
+import {
+  filterHiddenProjectSessions,
+  loadProjectView,
+  type ProjectViewState,
+} from "../lib/project-view";
 import { filterSessions } from "../lib/sessions";
 import { dotClass, dotLabel } from "./Sidebar";
 
@@ -14,6 +19,8 @@ export interface RecentSessionsProps {
    * waktu). `home` (bawaan): ringkasan "Lanjutkan sesi" di beranda desktop.
    */
   variant?: "home" | "mobile";
+  /** Pilihan proyek tersembunyi; bawaan dibaca dari localStorage. */
+  projectView?: ProjectViewState;
 }
 
 /**
@@ -21,10 +28,18 @@ export interface RecentSessionsProps {
  * pengguna bisa lanjut kerja tanpa membuka sidebar. Urutan dan waktu relatif
  * mengikuti sidebar (pembaruan terakhir, `formatAgo`).
  */
-export function RecentSessions({ sessions, limit = 4, variant = "home" }: RecentSessionsProps) {
+export function RecentSessions({
+  sessions,
+  limit = 4,
+  variant = "home",
+  projectView,
+}: RecentSessionsProps) {
   const now = new Date();
   const mobile = variant === "mobile";
-  const aktif = filterSessions(sessions, "");
+  const aktif = filterHiddenProjectSessions(
+    filterSessions(sessions, ""),
+    projectView ?? loadProjectView(),
+  );
   const terbaru = mobile
     ? sortMobileSessions(aktif)
     : aktif

@@ -53,7 +53,12 @@ import { Icon } from "./components/Icon";
 import { canShowLogout, needsTlsWarning, type AuthStatus } from "./lib/auth";
 import { buildCommands, type CommandId } from "./lib/commands";
 import { contextUsage } from "./lib/context";
-import { groupSessions } from "./lib/format";
+import {
+  loadProjectView,
+  shortcutSessionIds,
+  subscribeProjectView,
+  type ProjectViewState,
+} from "./lib/project-view";
 import { readNotifyPrefs, writeNotifyPrefs, type NotifyPrefs } from "./lib/notify";
 import { readPanelPrefs, writePanelPrefs, type PanelTab } from "./lib/panel-prefs";
 import { extractPlans } from "./lib/plans";
@@ -207,6 +212,8 @@ export function App() {
   } = useHashRoute();
   const { info } = useInfo(api);
   const [notifyPrefs, setNotifyPrefs] = useState<NotifyPrefs>(() => readNotifyPrefs());
+  const [projectView, setProjectView] = useState<ProjectViewState>(() => loadProjectView());
+  useEffect(() => subscribeProjectView(setProjectView), []);
   const { sessions, refresh } = useSessions(api, undefined, notifyPrefs.enabled);
   // Prompt tertahan: server yang menyimpan dan mengirimnya; klien hanya memantau.
   const { held, refresh: refreshHeld } = useHeldPrompts(api, refresh);
@@ -787,9 +794,9 @@ export function App() {
 
       if (action === "prev-session" || action === "next-session") {
         event.preventDefault();
-        // Urutan sama dengan daftar sidebar: per folder, terbaru dulu.
-        const visible = sessions.filter((session) => session.archivedAt === undefined);
-        const ids = groupSessions(visible).flatMap((group) => group.items.map((session) => session.id));
+        // Urutan sama dengan daftar sidebar: per folder, terbaru dulu;
+        // proyek tersembunyi dan terlipat dilewati.
+        const ids = shortcutSessionIds(sessions, projectView);
         const next = adjacentSession(ids, selectedId, action === "next-session" ? "next" : "prev");
         if (next !== undefined) navigate(next);
       }
@@ -802,6 +809,7 @@ export function App() {
     mobile,
     navigate,
     paletteOpen,
+    projectView,
     selected,
     selectedId,
     sessions,
@@ -1590,6 +1598,7 @@ export function App() {
               <RecentSessions
                 sessions={sessions}
                 variant={showingHome ? "mobile" : "home"}
+                projectView={projectView}
               />
             </section>
           </>

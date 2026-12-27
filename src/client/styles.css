@@ -821,7 +821,50 @@ code {
   color: var(--t3);
 }
 
-.jk-group-add {
+.jk-group-label.jk-group-heading {
+  padding: 0;
+}
+
+.jk-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.jk-group-toggle:hover {
+  color: var(--t2);
+}
+
+.jk-group-toggle:focus-visible {
+  outline: 2px solid var(--t2);
+  outline-offset: 1px;
+}
+
+.jk-group-chev {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.jk-group-chev .jk-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.jk-group-add,
+.jk-group-hide {
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -837,28 +880,34 @@ code {
 }
 
 .jk-group:hover .jk-group-add,
-.jk-group:focus-within .jk-group-add {
+.jk-group:hover .jk-group-hide,
+.jk-group:focus-within .jk-group-add,
+.jk-group:focus-within .jk-group-hide {
   opacity: 1;
 }
 
-.jk-group-add:hover {
+.jk-group-add:hover,
+.jk-group-hide:hover {
   background: var(--hover);
   color: var(--ink);
 }
 
 @media (hover: none) {
-  .jk-group-add {
+  .jk-group-add,
+  .jk-group-hide {
     opacity: 1;
   }
 }
 
-.jk-app[data-mobile] .jk-group-add {
+.jk-app[data-mobile] .jk-group-add,
+.jk-app[data-mobile] .jk-group-hide {
   width: 44px;
   height: 44px;
   opacity: 1;
 }
 
-.jk-group-label span {
+.jk-group-label > span,
+.jk-group-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1105,6 +1154,70 @@ code {
 
 .jk-archived > summary:hover {
   color: var(--t2);
+}
+
+.jk-hidden-projects > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  list-style: none;
+  font-size: 12px;
+  color: var(--t3);
+  cursor: pointer;
+}
+
+.jk-hidden-projects > summary::-webkit-details-marker {
+  display: none;
+}
+
+.jk-hidden-projects > summary:hover {
+  color: var(--t2);
+}
+
+.jk-hidden-projects > summary:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--t2);
+  outline-offset: -2px;
+}
+
+.jk-hidden-note {
+  margin: 2px 8px 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--t3);
+}
+
+.jk-hidden-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.jk-hidden-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  font-size: 12.5px;
+  color: var(--t2);
+}
+
+.jk-hidden-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jk-hidden-count {
+  flex: none;
+  font-size: 12px;
+  color: var(--t3);
 }
 
 .jk-bypass-marker {

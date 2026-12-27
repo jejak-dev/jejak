@@ -9,6 +9,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 ### Ditambahkan
 
 - Bilah teks terpilih: tombol "Salin MD" dan "Salin WA" menyalin potongan sebagai Markdown atau berformat WhatsApp.
+- Sidebar: proyek dapat dilipat dan disembunyikan; proyek tersembunyi tampil di bagian "Proyek tersembunyi" untuk ditampilkan lagi, dan pencarian sesi tetap mencakup semua proyek.
 
 ### Diperbaiki
 

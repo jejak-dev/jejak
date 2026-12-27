@@ -120,6 +120,41 @@ describe("RecentSessions", () => {
     expect(teksVNode(waktu[0]?.props.children as ComponentChild)).not.toBe("");
   });
 
+  test("melewati sesi proyek tersembunyi kecuali yang berjalan atau menunggu izin", () => {
+    const sessions = [
+      sesi(1, { cwd: "/tmp/jejak/proyek-1", title: "Tersembunyi biasa" }),
+      sesi(2, {
+        cwd: "/tmp/jejak/proyek-1",
+        title: "Tersembunyi jalan",
+        status: "berjalan",
+      }),
+      sesi(3, {
+        cwd: "/tmp/jejak/proyek-1",
+        title: "Tersembunyi izin",
+        pendingPermissions: 1,
+      }),
+      sesi(4, { cwd: "/tmp/jejak/proyek-2", title: "Terlihat" }),
+    ];
+    const projectView = { collapsed: [], hidden: ["/tmp/jejak/proyek-1"] };
+    const vnode = RecentSessions({ sessions, limit: 10, projectView }) as VNode;
+    const hrefs = cariVNode(vnode, (n) => n.type === "a").map((n) => propVNode(n)["href"]);
+    expect(hrefs).not.toContain("#/s/s_1");
+    expect(hrefs).toContain("#/s/s_2");
+    expect(hrefs).toContain("#/s/s_3");
+    expect(hrefs).toContain("#/s/s_4");
+
+    const mobile = RecentSessions({
+      sessions,
+      variant: "mobile",
+      projectView,
+    }) as VNode;
+    const hrefsMobile = cariVNode(mobile, (n) => n.type === "a").map((n) => propVNode(n)["href"]);
+    expect(hrefsMobile).not.toContain("#/s/s_1");
+    expect(hrefsMobile).toContain("#/s/s_2");
+    expect(hrefsMobile).toContain("#/s/s_3");
+    expect(hrefsMobile).toContain("#/s/s_4");
+  });
+
   test("folder tidak lagi memakai kelas jk-mono", () => {
     const vnode = RecentSessions({ sessions: [sesi(1)] }) as VNode;
     const folder = cariVNode(vnode, (n) =>

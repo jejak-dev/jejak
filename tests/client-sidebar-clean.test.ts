@@ -101,12 +101,18 @@ describe("Sidebar bersih: baris sesi", () => {
 });
 
 describe("Sidebar bersih: label grup dan sesi baru", () => {
-  test("judul grup tidak memuat ikon folder", () => {
+  test("judul grup memakai chevron, bukan ikon folder", () => {
     const root = sidebar({});
     const label = findAll(root, (node) => berkelas(node, "jk-group-label"));
     expect(label.length).toBeGreaterThan(0);
     for (const node of label) {
-      expect(findAll(node, (child) => child.localName === "svg")).toHaveLength(0);
+      const ikon = findAll(node, (child) => child.localName === "svg");
+      expect(ikon).toHaveLength(1);
+      const path = findAll(ikon[0]!, (child) => child.localName === "path");
+      expect(path).toHaveLength(1);
+      expect(["M6 3.5 10.5 8 6 12.5", "M4 6.5 8 10.5l4-4"]).toContain(
+        path[0]?.getAttribute("d") ?? "",
+      );
     }
   });
 
