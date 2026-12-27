@@ -165,7 +165,7 @@ describe("SessionManager fallback provider", () => {
             type: "text",
             text: "API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)",
           };
-          yield { type: "result", ok: false, error: "eksekusi gagal (success)" };
+          yield { type: "result", ok: false, error: "Tidak dapat terhubung ke provider" };
           return;
         }
         yield { type: "text", text: "ok" };
@@ -190,7 +190,7 @@ describe("SessionManager fallback provider", () => {
     const runner: AgentRunner = {
       async *run() {
         yield { type: "text", text: "API Error: Connection refused (ECONNREFUSED)" };
-        yield { type: "result", ok: false, error: "eksekusi gagal (success)" };
+        yield { type: "result", ok: false, error: "Tidak dapat terhubung ke provider" };
       },
     };
     const mgr = manager(runner, { fallbackProvider: undefined });

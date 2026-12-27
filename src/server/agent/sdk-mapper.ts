@@ -1,4 +1,5 @@
 import type { AgentEvent, BackgroundTaskStatus } from "./events";
+import { describeApiFailure } from "./provider-error";
 
 const MAX_OUTPUT = 4000;
 const TRUNCATION_SUFFIX = "\n…(dipotong)";
@@ -211,6 +212,8 @@ function mapResult(
       event.error = forcedError;
     } else if (Array.isArray(errors) && errors.length > 0) {
       event.error = errors.map((error) => String(error)).join("; ");
+    } else if (subtype === "success") {
+      event.error = describeApiFailure(resultText, message.api_error_status);
     } else {
       event.error = `eksekusi gagal (${subtype})`;
     }

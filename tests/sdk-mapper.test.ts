@@ -509,3 +509,15 @@ test("reconcileContextTokens ambang 2,5x perkiraan", () => {
   expect(reconcileContextTokens(240_000, usage, 1_000_000)).toEqual({ tokens: 240_000, estimated: false });
   expect(reconcileContextTokens(260_000, usage, 1_000_000)).toEqual({ tokens: 100_000, estimated: true });
 });
+
+test("galat provider yang ditandai success memakai sebabnya, bukan subtype", () => {
+  const error = (extra: Record<string, unknown>) => {
+    const [event] = mapSdkMessage({ type: "result", subtype: "success", is_error: true, num_turns: 1, ...extra });
+    return event?.type === "result" ? event.error : undefined;
+  };
+  expect(error({ result: "API Error: 402 insufficient balance: available Rp 1" })).toBe(
+    "Saldo atau kuota provider tidak cukup (402)",
+  );
+  expect(error({ result: "API Error: gagal", api_error_status: 429 })).toBe("Batas laju provider tercapai (429)");
+  expect(error({})).toBe("Provider gagal tanpa menyebut sebab");
+});

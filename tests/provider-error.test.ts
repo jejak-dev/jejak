@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { classifyProviderError, describeFallbackReason } from "../src/server/agent/provider-error";
+import {
+  classifyProviderError,
+  describeFallbackReason,
+  describeApiFailure,
+} from "../src/server/agent/provider-error";
 
 describe("classifyProviderError", () => {
   test("koneksi", () => {
@@ -70,5 +74,31 @@ describe("describeFallbackReason", () => {
     expect(describeFallbackReason("auth")).toBe("autentikasi ditolak");
     expect(describeFallbackReason("batas")).toBe("batas laju");
     expect(describeFallbackReason("server")).toBe("galat server");
+  });
+});
+
+describe("describeApiFailure", () => {
+  test.each([
+    ["API Error: 401 invalid key", "Provider menolak key atau akses (401)"],
+    ["API Error: 400 bad request", "Provider menolak permintaan (400)"],
+    ["API Error: 404 model not found", "Model atau alamat tidak ditemukan di provider (404)"],
+    ["API Error: 529 overloaded", "Provider sedang bermasalah (529)"],
+    ["API Error: Connection refused (ECONNREFUSED)", "Tidak dapat terhubung ke provider"],
+    ["Pesan  lain\ndari SDK", "Pesan lain dari SDK"],
+    ["API Error: ", "Provider gagal tanpa menyebut sebab"],
+  ])("%s", (text, expected) => {
+    expect(describeApiFailure(text)).toBe(expected);
+  });
+
+  test("status dari SDK menang atas teks; status aneh diabaikan; pesan panjang dipotong", () => {
+    expect(describeApiFailure("API Error: 500 x", 402)).toContain("(402)");
+    expect(describeApiFailure("API Error: 503 x", null)).toBe("Provider sedang bermasalah (503)");
+    expect(describeApiFailure("a".repeat(500))).toHaveLength(201);
+  });
+
+  test("sebab singkat tidak mengubah keputusan profil cadangan", () => {
+    expect(classifyProviderError(describeApiFailure("API Error: 402 x"))).toBeUndefined();
+    expect(classifyProviderError(describeApiFailure("API Error: 401 x"))).toBe("auth");
+    expect(classifyProviderError(describeApiFailure("API Error: 429 x"))).toBe("batas");
   });
 });
