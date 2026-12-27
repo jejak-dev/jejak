@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
-import { ApiError, type ApiClient, type RunnerCommand } from "../lib/api";
+import { ApiError, type ApiClient, type RunnerCommand, type TerminalOwner } from "../lib/api";
 import {
   confirmText,
   groupCommands,
@@ -18,8 +18,11 @@ export interface RunnerTabProps {
   api: ApiClient;
   /** Folder kerja sesi; perintah diambil dari folder ini. */
   cwd: string;
-  /** Dipanggil setelah perintah dijalankan; membuka tab Terminal. */
-  onOpenTerminal: (terminalId: string) => void;
+  /**
+   * Pilih slot terminal baru, jalankan perintah di sana, lalu buka tabnya.
+   * Galat dari `run` diteruskan apa adanya.
+   */
+  runInNewTerminal: (run: (owner: TerminalOwner) => Promise<unknown>) => Promise<void>;
 }
 
 export interface RunnerFormState {
@@ -321,7 +324,7 @@ export function RunnerView({ state, actions, dialog }: RunnerViewProps) {
 }
 
 /** Tab Commands: daftar perintah proyek, konfirmasi modal, dan form kecil. */
-export function RunnerTab({ api, cwd, onOpenTerminal }: RunnerTabProps) {
+export function RunnerTab({ api, cwd, runInNewTerminal }: RunnerTabProps) {
   const [state, setState] = useState<RunnerState>({
     commands: [],
     loading: true,
@@ -359,8 +362,7 @@ export function RunnerTab({ api, cwd, onOpenTerminal }: RunnerTabProps) {
     async (item: RunnerCommand, confirm?: boolean): Promise<void> => {
       setState((current) => ({ ...current, note: undefined }));
       try {
-        const result = await api.runRunnerCommand(cwd, item.id, confirm);
-        onOpenTerminal(result.terminalId);
+        await runInNewTerminal((owner) => api.runRunnerCommand(cwd, item.id, confirm, owner));
         setState((current) => ({ ...current, confirmId: undefined }));
         await load();
       } catch (caught) {
@@ -372,7 +374,7 @@ export function RunnerTab({ api, cwd, onOpenTerminal }: RunnerTabProps) {
         }));
       }
     },
-    [api, cwd, load, onOpenTerminal],
+    [api, cwd, load, runInNewTerminal],
   );
 
   const submitForm = useCallback(async (): Promise<void> => {

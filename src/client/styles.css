@@ -4454,6 +4454,13 @@ h2.jk-md-heading {
   overflow-y: auto;
 }
 
+/* Tab ganda dan jendela tersembunyi tetap terpasang; harus menang atas
+   aturan `display: flex` di bawah. */
+.jk-pane[hidden],
+.jk-pane-body[hidden] {
+  display: none !important;
+}
+
 /* Isi browser mengisi tinggi jendela; wadahnya jadi kolom flex. */
 .jk-pane-body:has(> .jk-browser),
 .jk-pane-body:has(> .jk-terminal),

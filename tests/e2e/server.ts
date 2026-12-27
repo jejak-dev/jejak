@@ -50,6 +50,9 @@ await writeFile(
 
 const { createApp } = await import("../../src/server");
 const { createMockRunner } = await import("../../src/server/agent");
+const { maybeUpgradeTerminal, terminalWebsocket } = await import(
+  "../../src/server/terminal/terminal-ws"
+);
 
 const app = createApp({ runner: createMockRunner({}) });
 
@@ -123,13 +126,18 @@ if (bridge !== undefined) {
   );
 }
 
+/** Manajer terminal dari gerbang fitur; undefined selama fitur mati. */
+const gerbang = (app as unknown as { featureGates?: import("../../src/server").FeatureGates })
+  .featureGates;
+
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: PORT,
   // Sama dengan server sungguhan: aliran SSE butuh koneksi yang lebih tua
   // daripada bawaan Bun (10 detik).
   idleTimeout: 30,
-  fetch: (request) => app.handle(request),
+  websocket: terminalWebsocket(() => gerbang?.terminal.get()),
+  fetch: async (request, srv) => maybeUpgradeTerminal(request, await app.handle(request), srv),
 });
 
 /** Hapus direktori sementara; dipakai saat proses dihentikan. */

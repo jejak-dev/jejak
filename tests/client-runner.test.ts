@@ -360,6 +360,18 @@ describe("api runner", () => {
     expect(calls[0]?.init.body).toBe(JSON.stringify({ cwd: "/p", id: "c_1" }));
   });
 
+  test("runRunnerCommand meneruskan pemilik terminal", async () => {
+    const { fetch, calls } = fakeFetch(() => jsonResponse({ terminalId: "t_1" }));
+    const api = createApiClient({ fetch });
+    await api.runRunnerCommand("/p", "c_1", undefined, { sessionId: "s1", slot: 2 });
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
+      cwd: "/p",
+      id: "c_1",
+      sessionId: "s1",
+      slot: 2,
+    });
+  });
+
   test("runRunnerCommand mengirim confirm true saat konfirmasi", async () => {
     const { fetch, calls } = fakeFetch(() => jsonResponse({ terminalId: "t_1" }));
     const api = createApiClient({ fetch });

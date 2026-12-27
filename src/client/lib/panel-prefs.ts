@@ -19,6 +19,39 @@ export type PanelTab =
   | "aside"
   | "perf";
 
+/** Alat yang boleh dibuka lebih dari satu tab. */
+export const MULTI_TOOLS = ["terminal", "files"] as const;
+export type MultiTool = (typeof MULTI_TOOLS)[number];
+/** Slot terbesar alat ganda; sama dengan batas pemilik terminal di server. */
+export const MAX_TAB_SLOT = 20;
+
+/** Kunci tab di tata letak. Slot 1 memakai id alat apa adanya. */
+export type PaneTabKey = PanelTab | `${MultiTool}-${number}`;
+
+export function isMultiTool(tool: string): tool is MultiTool {
+  return (MULTI_TOOLS as readonly string[]).includes(tool);
+}
+
+const SLOT_KEY = /^(terminal|files)-([2-9]|1\d|20)$/;
+
+export function isTabKey(value: unknown): value is PaneTabKey {
+  return isTab(value) || (typeof value === "string" && SLOT_KEY.test(value));
+}
+
+/** Alat di balik sebuah kunci tab. */
+export function toolOf(key: PaneTabKey): PanelTab {
+  return (SLOT_KEY.exec(key)?.[1] ?? key) as PanelTab;
+}
+
+/** Slot sebuah kunci tab; 1 untuk kunci tanpa nomor. */
+export function slotOf(key: PaneTabKey): number {
+  return Number(SLOT_KEY.exec(key)?.[2] ?? 1);
+}
+
+export function tabKey(tool: PanelTab, slot: number): PaneTabKey {
+  return slot > 1 && isMultiTool(tool) ? `${tool}-${slot}` : tool;
+}
+
 export interface PanelPrefs {
   open: boolean;
   tab: PanelTab;

@@ -1,5 +1,5 @@
 import type { IconName } from "../components/Icon";
-import type { PanelTab } from "./panel-prefs";
+import { slotOf, toolOf, type PaneTabKey, type PanelTab } from "./panel-prefs";
 
 /** Kelompok bagian pada rel ikon panel kanan. */
 export type PanelRailGroupId = "kode" | "agent" | "pengetahuan";
@@ -89,18 +89,23 @@ export const TABS_WITH_REPO: readonly PanelTab[] = [
   "checkpoints",
 ];
 
-/** Ikon untuk sebuah id tab; jatuh ke ikon berkas bila id tak dikenal. */
-export function panelTabIcon(id: PanelTab): IconName {
+/** Ikon untuk sebuah kunci tab; jatuh ke ikon berkas bila tak dikenal. */
+export function panelTabIcon(key: PaneTabKey): IconName {
+  const id = toolOf(key);
   return PANEL_RAIL_TABS.find((entry) => entry.id === id)?.icon ?? "file";
 }
 
-/** Label Bahasa Indonesia untuk sebuah id tab; id itself sebagai cadangan. */
-export function panelTabLabel(id: PanelTab): string {
-  return PANEL_RAIL_TABS.find((entry) => entry.id === id)?.label ?? id;
+/** Label Bahasa Indonesia sebuah kunci tab; slot kedua dan seterusnya bernomor. */
+export function panelTabLabel(key: PaneTabKey): string {
+  const id = toolOf(key);
+  const label = PANEL_RAIL_TABS.find((entry) => entry.id === id)?.label ?? id;
+  const slot = slotOf(key);
+  return slot > 1 ? `${label} ${slot}` : label;
 }
 
-/** Indeks tab dalam urutan rel; 0 bila id tidak dikenal. */
-export function panelTabIndex(id: PanelTab): number {
+/** Indeks tab dalam urutan rel; 0 bila tidak dikenal. */
+export function panelTabIndex(key: PaneTabKey): number {
+  const id = toolOf(key);
   const index = PANEL_RAIL_TABS.findIndex((entry) => entry.id === id);
   return index < 0 ? 0 : index;
 }

@@ -16,16 +16,22 @@ import { ENTER } from "./helpers/platform";
 const BARIS_BARU = ENTER;
 const KEMBALIAN = String.fromCharCode(13);
 
-/** Terminal palsu: mencatat create dan write tanpa menjalankan shell. */
+/** Terminal palsu: mencatat open dan write tanpa menjalankan shell. */
 class TerminalPalsu implements RunnerTerminal {
   readonly dibuat: Array<{ cwd: unknown }> = [];
+  readonly pemilik: unknown[] = [];
+  sudahAda = false;
   readonly ditulis: Array<{ id: string; data: unknown }> = [];
   galat: Error | undefined;
 
-  create(input: { cwd: unknown; cols?: unknown; rows?: unknown }): { id: string; cwd: string } {
+  open(input: { cwd: unknown; sessionId?: unknown; slot?: unknown }): {
+    info: { id: string };
+    created: boolean;
+  } {
+    this.pemilik.push([input.sessionId, input.slot]);
     this.dibuat.push({ cwd: input.cwd });
     if (this.galat !== undefined) throw this.galat;
-    return { id: `t${this.dibuat.length}`, cwd: String(input.cwd) };
+    return { info: { id: `t${this.dibuat.length}` }, created: !this.sudahAda };
   }
 
   write(id: string, data: unknown): void {
@@ -113,6 +119,19 @@ describe("layanan runner", () => {
     }
     expect(terminal.dibuat).toHaveLength(0);
     expect(terminal.ditulis).toHaveLength(0);
+  });
+
+  test("pemilik diteruskan ke terminal; slot terpakai tidak diketik", async () => {
+    await tulisPackage({ test: "bun test" });
+    const layanan = buatLayanan();
+    const id = layanan.list(dir)[0]!.id;
+
+    layanan.run({ cwd: dir, id, confirm: true, sessionId: "s1", slot: 3 });
+    expect(terminal.pemilik).toEqual([["s1", 3]]);
+
+    terminal.sudahAda = true;
+    expect(() => layanan.run({ cwd: dir, id, sessionId: "s1", slot: 3 })).toThrow(/sudah dipakai/);
+    expect(terminal.ditulis).toHaveLength(1);
   });
 
   test("confirm=true menjalankan perintah dan menyimpan hash", async () => {

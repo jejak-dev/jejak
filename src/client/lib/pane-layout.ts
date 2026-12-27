@@ -1,4 +1,12 @@
-import { PANEL_TAB_IDS, type PanelTab } from "./panel-prefs";
+import {
+  isTabKey,
+  MAX_TAB_SLOT,
+  tabKey,
+  type MultiTool,
+  type PaneTabKey,
+} from "./panel-prefs";
+
+export { MULTI_TOOLS, slotOf, tabKey, toolOf, type PaneTabKey } from "./panel-prefs";
 
 /** Batas jumlah jendela bertumpuk yang boleh aktif bersamaan. */
 export const MAX_PANES = 3;
@@ -14,8 +22,8 @@ const KEY_STEP = 0.05;
 /** Satu jendela bertumpuk: deretan tab dan tab yang sedang aktif. */
 export interface Pane {
   id: string;
-  tabs: PanelTab[];
-  active: PanelTab;
+  tabs: PaneTabKey[];
+  active: PaneTabKey;
 }
 
 /** Susunan seluruh jendela bertumpuk beserta tinggi masing-masing. */
@@ -25,10 +33,6 @@ export interface PaneLayout {
   sizes: number[];
   /** Id jendela yang diperbesar, atau undefined. */
   maximized?: string;
-}
-
-function isTab(value: unknown): value is PanelTab {
-  return typeof value === "string" && (PANEL_TAB_IDS as readonly string[]).includes(value);
 }
 
 function clonePane(pane: Pane): Pane {
@@ -122,7 +126,7 @@ function shrinkToBudget(sizes: number[], budget: number): number[] {
  * Tata letak bawaan: tanpa argumen menghasilkan tata letak kosong (peluncur),
  * dengan argumen menghasilkan satu jendela berisi satu tab.
  */
-export function defaultLayout(tab?: PanelTab): PaneLayout {
+export function defaultLayout(tab?: PaneTabKey): PaneLayout {
   if (tab === undefined) return { panes: [], sizes: [] };
   return { panes: [{ id: "p1", tabs: [tab], active: tab }], sizes: [1] };
 }
@@ -139,7 +143,7 @@ export function normalizeLayout(value: unknown): PaneLayout {
   const raw = value as Record<string, unknown>;
   const rawPanes = Array.isArray(raw.panes) ? raw.panes : [];
   const rawSizes = Array.isArray(raw.sizes) ? raw.sizes : [];
-  const seen = new Set<PanelTab>();
+  const seen = new Set<PaneTabKey>();
   const panes: Pane[] = [];
   const indeksAsal: number[] = [];
   const idsDipakai = new Set<string>();
@@ -149,14 +153,14 @@ export function normalizeLayout(value: unknown): PaneLayout {
     if (typeof candidate !== "object" || candidate === null || Array.isArray(candidate)) continue;
     const pane = candidate as Record<string, unknown>;
     const rawTabs = Array.isArray(pane.tabs) ? pane.tabs : [];
-    const tabs: PanelTab[] = [];
+    const tabs: PaneTabKey[] = [];
     for (const rawTab of rawTabs) {
-      if (!isTab(rawTab) || seen.has(rawTab)) continue;
+      if (!isTabKey(rawTab) || seen.has(rawTab)) continue;
       seen.add(rawTab);
       tabs.push(rawTab);
     }
     if (tabs.length === 0) continue;
-    const active = isTab(pane.active) && tabs.includes(pane.active) ? pane.active : tabs[0]!;
+    const active = isTabKey(pane.active) && tabs.includes(pane.active) ? pane.active : tabs[0]!;
     let id = typeof pane.id === "string" && pane.id.trim() !== "" ? pane.id : "";
     if (id === "" || idsDipakai.has(id)) id = nextPaneId(panes);
     idsDipakai.add(id);
@@ -181,7 +185,7 @@ export function normalizeLayout(value: unknown): PaneLayout {
  * tempatnya; bila belum, tab ditambahkan ke jendela yang difokuskan
  * (`focusId`, bawaan jendela terakhir).
  */
-export function openTool(layout: PaneLayout, tab: PanelTab, focusId?: string): PaneLayout {
+export function openTool(layout: PaneLayout, tab: PaneTabKey, focusId?: string): PaneLayout {
   const next = cloneLayout(layout);
   const existing = next.panes.findIndex((pane) => pane.tabs.includes(tab));
   if (existing >= 0) {
@@ -209,7 +213,7 @@ export function openTool(layout: PaneLayout, tab: PanelTab, focusId?: string): P
  * ukurannya dibagi ke tetangga. Menutup tab terakhir menghasilkan tata letak
  * kosong sehingga peluncur kembali tampil.
  */
-export function closeTab(layout: PaneLayout, tab: PanelTab): PaneLayout {
+export function closeTab(layout: PaneLayout, tab: PaneTabKey): PaneLayout {
   const index = layout.panes.findIndex((pane) => pane.tabs.includes(tab));
   if (index < 0) return layout;
 
@@ -241,7 +245,7 @@ export function closePane(layout: PaneLayout, paneId: string): PaneLayout {
 }
 
 /** Jadikan sebuah tab aktif pada jendela tertentu. */
-export function setActive(layout: PaneLayout, paneId: string, tab: PanelTab): PaneLayout {
+export function setActive(layout: PaneLayout, paneId: string, tab: PaneTabKey): PaneLayout {
   const index = layout.panes.findIndex((pane) => pane.id === paneId);
   if (index < 0) return layout;
   const pane = layout.panes[index]!;
@@ -261,7 +265,7 @@ export type MoveDirection = "atas" | "bawah";
  */
 export function moveTab(
   layout: PaneLayout,
-  tab: PanelTab,
+  tab: PaneTabKey,
   direction: MoveDirection,
 ): PaneLayout {
   const sourceIndex = layout.panes.findIndex((pane) => pane.tabs.includes(tab));
@@ -346,7 +350,7 @@ function sameLayout(kiri: PaneLayout, kanan: PaneLayout): boolean {
  */
 export function canMoveTab(
   layout: PaneLayout,
-  tab: PanelTab,
+  tab: PaneTabKey,
   direction: MoveDirection,
 ): boolean {
   const next = moveTab(layout, tab, direction);
@@ -461,12 +465,12 @@ export function toggleMaximize(layout: PaneLayout, paneId: string): PaneLayout {
 }
 
 /** Jendela tempat sebuah tab berada, atau undefined bila tab tidak terbuka. */
-export function paneOfTool(layout: PaneLayout, tab: PanelTab): Pane | undefined {
+export function paneOfTool(layout: PaneLayout, tab: PaneTabKey): Pane | undefined {
   return layout.panes.find((pane) => pane.tabs.includes(tab));
 }
 
 /** Semua tab yang terbuka, urut jendela lalu urut tab. */
-export function openTools(layout: PaneLayout): PanelTab[] {
+export function openTools(layout: PaneLayout): PaneTabKey[] {
   return layout.panes.flatMap((pane) => [...pane.tabs]);
 }
 
@@ -477,4 +481,21 @@ export function openTools(layout: PaneLayout): PanelTab[] {
  */
 export function focusTarget(layout: PaneLayout): string | undefined {
   return layout.panes[layout.panes.length - 1]?.id;
+}
+
+/**
+ * Slot terkecil yang belum ada di tata letak dan tidak termasuk `taken`;
+ * undefined bila semua slot terpakai.
+ */
+export function freeSlot(
+  layout: PaneLayout,
+  tool: MultiTool,
+  taken: Iterable<number> = [],
+): number | undefined {
+  const used = new Set(taken);
+  const open = new Set(openTools(layout));
+  for (let slot = 1; slot <= MAX_TAB_SLOT; slot += 1) {
+    if (!used.has(slot) && !open.has(tabKey(tool, slot))) return slot;
+  }
+  return undefined;
 }

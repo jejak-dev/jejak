@@ -1216,6 +1216,7 @@ export interface ApiClient {
     cwd: string,
     id: string,
     confirm?: boolean,
+    owner?: TerminalOwner,
   ): Promise<{ terminalId: string }>;
   /** Proyek wiki yang cocok dengan remote origin folder sesi. */
   wikiProject(cwd: string): Promise<WikiProject>;
@@ -3931,11 +3932,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       );
     },
 
-    async runRunnerCommand(cwd, id, confirm) {
+    async runRunnerCommand(cwd, id, confirm, owner) {
       const data = await request("POST", "/api/runner/run", {
         cwd,
         id,
         ...(confirm === undefined ? {} : { confirm }),
+        ...(owner ?? {}),
       });
       if (!isRecord(data) || typeof data.terminalId !== "string") throw invalidResponse();
       return { terminalId: data.terminalId };

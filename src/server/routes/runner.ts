@@ -9,7 +9,7 @@ export interface RunnerRoutesOptions {
 const DISABLED = "Peluncur perintah dimatikan.";
 
 const CUSTOM_BODY_KEYS = ["cwd", "label", "command", "group"] as const;
-const RUN_BODY_KEYS = ["cwd", "id", "confirm"] as const;
+const RUN_BODY_KEYS = ["cwd", "id", "confirm", "sessionId", "slot"] as const;
 
 function json(status: number, payload: unknown): Response {
   return new Response(JSON.stringify(payload), {
@@ -156,6 +156,8 @@ export function runnerRoutes(options: RunnerRoutesOptions = {}): Elysia {
             cwd: input.cwd,
             id: input.id,
             confirm: input.confirm,
+            sessionId: input.sessionId,
+            slot: input.slot,
           });
           return json(200, result);
         } catch (error) {

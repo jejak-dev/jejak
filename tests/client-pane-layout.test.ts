@@ -20,6 +20,10 @@ import {
   toggleMaximize,
   visibleLayout,
   type PaneLayout,
+  freeSlot,
+  slotOf,
+  tabKey,
+  toolOf,
 } from "../src/client/lib/pane-layout";
 import { readPaneLayout, writePaneLayout } from "../src/client/lib/pane-prefs";
 import { PANEL_TAB_IDS, type PanelTab } from "../src/client/lib/panel-prefs";
@@ -957,5 +961,48 @@ describe("uji berbasis properti tata letak jendela", () => {
       expect(JSON.stringify(lama)).toBe(sebelum);
       cekInvarian(layout);
     }
+  });
+});
+
+describe("kunci tab ganda", () => {
+  test("toolOf, slotOf, tabKey; slot 1 memakai kunci lama", () => {
+    expect([toolOf("terminal"), slotOf("terminal")]).toEqual(["terminal", 1]);
+    expect([toolOf("files-12"), slotOf("files-12")]).toEqual(["files", 12]);
+    expect([tabKey("terminal", 1), tabKey("terminal", 2), tabKey("git", 2)]).toEqual([
+      "terminal",
+      "terminal-2",
+      "git",
+    ]);
+  });
+
+  test("tata letak tersimpan lama tetap sah; kunci asing dibuang", () => {
+    const hasil = normalizeLayout({
+      panes: [
+        {
+          id: "p1",
+          tabs: ["terminal", "terminal-2", "files-20", "terminal-21", "terminal-1", "git-2"],
+          active: "terminal-2",
+        },
+      ],
+      sizes: [1],
+    });
+    expect(hasil.panes[0]!.tabs).toEqual(["terminal", "terminal-2", "files-20"]);
+    expect(hasil.panes[0]!.active).toBe("terminal-2");
+  });
+
+  test("fungsi tata letak bekerja atas kunci", () => {
+    let layout = openTool(defaultLayout("terminal"), "terminal-2");
+    layout = moveTab(layout, "terminal-2", "bawah");
+    expect(layout.panes.map((pane) => pane.tabs)).toEqual([["terminal"], ["terminal-2"]]);
+    expect(paneOfTool(layout, "terminal-2")?.id).toBe(layout.panes[1]!.id);
+    expect(closeTab(layout, "terminal-2").panes).toHaveLength(1);
+  });
+
+  test("freeSlot: terkecil yang tak ada di tata letak dan tak dimiliki", () => {
+    const layout = openTool(defaultLayout("terminal"), "terminal-3");
+    expect(freeSlot(layout, "terminal")).toBe(2);
+    expect(freeSlot(layout, "terminal", [2, 4])).toBe(5);
+    expect(freeSlot(layout, "files")).toBe(1);
+    expect(freeSlot(layout, "terminal", Array.from({ length: 20 }, (_, i) => i + 1))).toBeUndefined();
   });
 });

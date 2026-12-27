@@ -9,16 +9,21 @@ import { TerminalError, type TerminalManager } from "../src/server/terminal/term
 import { removeTemp } from "./helpers/temp";
 import { ENTER } from "./helpers/platform";
 
-/** Terminal palsu: mencatat create dan write tanpa menjalankan shell. */
+/** Terminal palsu: mencatat open dan write tanpa menjalankan shell. */
 class TerminalPalsu {
   readonly dibuat: Array<{ cwd: unknown }> = [];
+  readonly pemilik: unknown[] = [];
   readonly ditulis: Array<{ id: string; data: unknown }> = [];
   galat: Error | undefined;
 
-  create(input: { cwd: unknown; cols?: unknown; rows?: unknown }): { id: string; cwd: string } {
+  open(input: { cwd: unknown; sessionId?: unknown; slot?: unknown }): {
+    info: { id: string };
+    created: boolean;
+  } {
+    this.pemilik.push([input.sessionId, input.slot]);
     this.dibuat.push({ cwd: input.cwd });
     if (this.galat !== undefined) throw this.galat;
-    return { id: `t${this.dibuat.length}`, cwd: String(input.cwd) };
+    return { info: { id: `t${this.dibuat.length}` }, created: true };
   }
 
   write(id: string, data: unknown): void {
@@ -223,6 +228,23 @@ describe("rute runner", () => {
     // Konfirmasi tersimpan: jalankan lagi tanpa confirm.
     const kedua = await req("POST", "/api/runner/run", { cwd: dir, id });
     expect(kedua.status).toBe(200);
+    audit.close();
+  });
+
+  test("sessionId dan slot diteruskan ke terminal", async () => {
+    const { app, req, terminal, audit } = await setup();
+    await buatSesi(app, req);
+    const daftar = await req("GET", `/api/runner?cwd=${dir}`);
+    const isi = (await daftar.json()) as { commands: Array<{ id: string }> };
+    const res = await req("POST", "/api/runner/run", {
+      cwd: dir,
+      id: isi.commands[0]!.id,
+      confirm: true,
+      sessionId: "s1",
+      slot: 2,
+    });
+    expect(res.status).toBe(200);
+    expect(terminal.pemilik).toEqual([["s1", 2]]);
     audit.close();
   });
 

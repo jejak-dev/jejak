@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import type { ComponentChild, VNode } from "preact";
 import { PaneWindowView } from "../src/client/components/PaneWindow";
-import { toggleMaximize, visibleLayout, type Pane, type PaneLayout } from "../src/client/lib/pane-layout";
+import { toggleMaximize, visibleLayout, type Pane, type PaneLayout, type PaneTabKey } from "../src/client/lib/pane-layout";
 import type { PanelTab } from "../src/client/lib/panel-prefs";
 import { PANEL_RAIL_TABS } from "../src/client/lib/panel-rail";
 import { isSelectVNode } from "./helpers/select-vnode";
@@ -76,7 +78,7 @@ interface RenderOptions {
   isFirst?: boolean;
   paneCount?: number;
   availableTools?: readonly (typeof PANEL_RAIL_TABS)[number][];
-  countFor?: (id: PanelTab) => number | undefined;
+  countFor?: (id: PaneTabKey) => number | undefined;
   showRepo?: boolean;
   repoLabel?: string;
   repoOptions?: { value: string; label: string; missing: boolean }[];
@@ -87,8 +89,8 @@ interface RenderOptions {
   maximized?: boolean;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
-  onSelectTab?: (tab: PanelTab) => void;
-  onCloseTab?: (tab: PanelTab) => void;
+  onSelectTab?: (tab: PaneTabKey) => void;
+  onCloseTab?: (tab: PaneTabKey) => void;
   onOpenTool?: (tab: PanelTab) => void;
   onClosePane?: () => void;
   onClosePanel?: () => void;
@@ -161,7 +163,7 @@ describe("jendela bertumpuk: strip tab", () => {
   });
 
   test("tab aktif dipanggil saat diklik", () => {
-    const dipilih: PanelTab[] = [];
+    const dipilih: PaneTabKey[] = [];
     const node = render({
       pane: { id: "p1", tabs: ["changes", "git"], active: "changes" },
       onSelectTab: (tab) => dipilih.push(tab),
@@ -189,7 +191,7 @@ describe("jendela bertumpuk: strip tab", () => {
 
 describe("jendela bertumpuk: tombol tutup tab", () => {
   test("tetap ada pada satu-satunya tab di satu-satunya jendela", () => {
-    const ditutup: PanelTab[] = [];
+    const ditutup: PaneTabKey[] = [];
     const node = render({
       pane: { id: "p1", tabs: ["changes"], active: "changes" },
       onCloseTab: (tab) => ditutup.push(tab),
@@ -218,7 +220,7 @@ describe("jendela bertumpuk: tombol tutup tab", () => {
   });
 
   test("menutup tab yang diklik", () => {
-    const ditutup: PanelTab[] = [];
+    const ditutup: PaneTabKey[] = [];
     const node = render({
       pane: { id: "p1", tabs: ["changes", "git"], active: "changes" },
       onCloseTab: (tab) => ditutup.push(tab),
@@ -472,5 +474,41 @@ describe("jendela bertumpuk: isi dan ARIA", () => {
     const node = render({ size: 0.4 });
     const pane = findNodes(node, (vnode) => propsOf(vnode)["class"] === "jk-pane")[0];
     expect(propsOf(pane)["style"]).toEqual({ flex: "0.4 1 0" });
+  });
+});
+
+/* ---------- Tab ganda ---------- */
+
+describe("jendela bertumpuk: badan tab ganda", () => {
+  test("satu tabpanel per badan; yang tidak aktif tersembunyi", () => {
+    const node = PaneWindowView({
+      pane: { id: "p1", tabs: ["terminal", "terminal-2"], active: "terminal-2" },
+      size: 1,
+      isFirst: true,
+      paneCount: 1,
+      availableTools: [],
+      onSelectTab: NOOP,
+      onCloseTab: NOOP,
+      onOpenTool: NOOP,
+      onClosePane: NOOP,
+      onClosePanel: NOOP,
+      onRefresh: NOOP,
+      bodies: [
+        { key: "terminal", content: "satu" },
+        { key: "terminal-2", content: "dua" },
+      ],
+    });
+    const badan = byRole(node, "tabpanel");
+    expect(badan.map((entry) => [propsOf(entry)["id"], propsOf(entry)["hidden"]])).toEqual([
+      ["jk-panel-panel-terminal", true],
+      ["jk-panel-panel-terminal-2", false],
+    ]);
+    expect(textOf(node)).toContain("Terminal 2");
+  });
+
+  test("CSS menyembunyikan badan dan jendela tersembunyi walau berisi terminal", () => {
+    const css = readFileSync(join(import.meta.dir, "..", "src", "client", "styles.css"), "utf8");
+    expect(css).toMatch(/\.jk-pane-body\[hidden\]\s*\{[^}]*display:\s*none !important/);
+    expect(css).toContain(".jk-pane-body:has(> .jk-terminal)");
   });
 });

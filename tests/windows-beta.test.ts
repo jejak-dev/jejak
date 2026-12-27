@@ -195,7 +195,7 @@ describe("perintah di shell Windows", () => {
   test("perintah dikirim ke terminal dengan CR di Windows", () => {
     const ditulis: unknown[] = [];
     const palsu: RunnerTerminal = {
-      create: () => ({ id: "t1", cwd: dir }),
+      open: () => ({ info: { id: "t1" }, created: true }),
       write: (_id: string, data: unknown) => {
         ditulis.push(data);
       },

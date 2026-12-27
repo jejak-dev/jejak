@@ -238,18 +238,6 @@ describe("TerminalTab dengan mesin xterm", () => {
     expect(calls).not.toContain("close");
   });
 
-  test("attachId: tidak membuat terminal dan tidak menutupnya saat unmount", async () => {
-    const { api, calls } = apiPalsu();
-    const { factory } = enginePalsu();
-    const { connect, log: socketLog } = connectPalsu();
-    const { lepas } = pasang({ api, cwd: "/tmp/proyek", attachId: "t9", engineFactory: factory, connect });
-
-    await tunggu(() => socketLog.options.length === 1);
-    expect(socketLog.options[0]?.url).toBe("ws://localhost:7777/api/terminal/t9/ws");
-    expect(calls).not.toContain("create");
-    lepas();
-    expect(calls).not.toContain("close");
-  });
 });
 
 /** API yang meniru server: satu terminal per slot, `fresh` membuat id baru. */
@@ -394,5 +382,39 @@ describe("TerminalTab: shell bertahan", () => {
     expect(view.socket.options).toHaveLength(0);
     expect(view.engine.disposed).toBe(1);
     expect(closed).toEqual([]);
+  });
+});
+
+describe("TerminalTab: tab tersembunyi", () => {
+  test("tidak merebut fokus atau mengirim ukuran; tampil lagi fit, resize, fokus", async () => {
+    const { api, owners } = apiSlot();
+    const engine = enginePalsu();
+    const socket = connectPalsu();
+    const root = asElement(new FakeNode("div"));
+    const gambar = (aktif: boolean): void => {
+      const props = {
+        api,
+        cwd: "/tmp/proyek",
+        sessionId: "s1",
+        slot: 2,
+        aktif,
+        engineFactory: engine.factory,
+        connect: socket.connect,
+      };
+      render(h(TerminalTab, props), root as unknown as HTMLElement);
+    };
+    gambar(false);
+    await tunggu(() => socket.log.options.length === 1);
+    expect(owners).toEqual([{ sessionId: "s1", slot: 2 }]);
+    await tunggu(() => (root as unknown as FakeNode).textContent.includes("Aktif"));
+    expect(engine.log.focuses).toBe(0);
+    expect(socket.log.resizes).toEqual([]);
+    const fits = engine.log.fits;
+
+    gambar(true);
+    await tunggu(() => engine.log.focuses > 0);
+    expect(engine.log.fits).toBeGreaterThan(fits);
+    expect(socket.log.resizes).toEqual([[100, 28]]);
+    render(null, root as unknown as HTMLElement);
   });
 });

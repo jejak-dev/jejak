@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/server";
@@ -198,6 +198,15 @@ describe("shell bertahan per sesi dan slot (waktu palsu)", () => {
     expect(c.id).not.toBe(b.id);
     expect(ids()).toEqual([c.id]);
     expect(m.list()).toHaveLength(1);
+  });
+
+  test("cwd yang sama lewat symlink dipakai lagi", async () => {
+    const { buka } = jam();
+    const tautan = join(dir, "tautan");
+    await symlink(dir, tautan, "junction");
+    const a = buka(1).info;
+    expect(buka(1, { cwd: tautan }).info.id).toBe(a.id);
+    expect(buka(1, { cwd: `${dir}/` }).created).toBe(false);
   });
 
   test("validasi pemilik dan fresh", () => {

@@ -2,7 +2,7 @@ import type { LineRange } from "../lib/file-mention";
 import { Fragment } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { SessionInfo } from "../../server/sessions/session-manager";
-import type { ApiClient, SessionReportView } from "../lib/api";
+import { ApiError, type ApiClient, type SessionReportView, type TerminalOwner } from "../lib/api";
 import {
   canMoveTab,
   closePane,
@@ -10,6 +10,7 @@ import {
   evenBoundary,
   flattenForNarrow,
   focusTarget,
+  freeSlot,
   moveTab,
   openTool,
   openTools,
@@ -25,7 +26,14 @@ import {
 } from "../lib/pane-layout";
 import { useNarrowViewport } from "../lib/pane-narrow";
 import { readPaneLayout, writePaneLayout } from "../lib/pane-prefs";
-import type { PanelTab } from "../lib/panel-prefs";
+import {
+  isMultiTool,
+  slotOf,
+  tabKey,
+  toolOf,
+  type PaneTabKey,
+  type PanelTab,
+} from "../lib/panel-prefs";
 import {
   PANEL_RAIL_GROUPS,
   TABS_WITH_REFRESH,
@@ -137,7 +145,9 @@ const RAIL_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End"]);
 
 /** Isi satu tab panel; dipisah dari Panel agar bisa dipakai tiap jendela. */
 interface PanelTabBodyProps {
-  tab: PanelTab;
+  tab: PaneTabKey;
+  /** Badan sedang tampil (bukan tab tersembunyi). */
+  visible: boolean;
   api: ApiClient;
   sessionId: string;
   session?: SessionInfo;
@@ -159,13 +169,11 @@ interface PanelTabBodyProps {
   ) => Promise<void>;
   checkpointNote?: string;
   commitDraft: string;
-  terminalToAttach?: string;
   /** Penutupan shell tab Terminal yang masih berjalan. */
   terminalClosing?: Promise<unknown>;
-  onTerminalDetach: () => void;
   onDraftChange: (value: string) => void;
   onOpenChanges: () => void;
-  onOpenTerminal: (terminalId: string) => void;
+  runInNewTerminal: (run: (owner: TerminalOwner) => Promise<unknown>) => Promise<void>;
   onFileCount: (count: number | undefined) => void;
   onGitCount: (count: number | undefined) => void;
   onCheckpointCount: (count: number | undefined) => void;
@@ -196,10 +204,11 @@ interface PanelTabBodyProps {
   onOpenFile?: (path: string, repo?: string) => void;
 }
 
-/** Badan tab yang aktif; hanya tab aktif yang dipasang di jendela. */
+/** Badan satu tab; hanya tab aktif dan tab ganda yang pernah dilihat yang dipasang. */
 function PanelTabBody(props: PanelTabBodyProps) {
   const {
-    tab,
+    tab: key,
+    visible,
     api,
     sessionId,
     session,
@@ -216,12 +225,10 @@ function PanelTabBody(props: PanelTabBodyProps) {
     onDecide,
     checkpointNote,
     commitDraft,
-    terminalToAttach,
     terminalClosing,
-    onTerminalDetach,
     onDraftChange,
     onOpenChanges,
-    onOpenTerminal,
+    runInNewTerminal,
     onFileCount,
     onGitCount,
     onCheckpointCount,
@@ -243,6 +250,7 @@ function PanelTabBody(props: PanelTabBodyProps) {
     onJumpToSeq,
     onOpenFile,
   } = props;
+  const tab = toolOf(key);
 
   if (tab === "team" && session !== undefined) {
     return (
@@ -371,7 +379,7 @@ function PanelTabBody(props: PanelTabBodyProps) {
     return <WikiTab api={api} cwd={session?.cwd ?? ""} onQuote={onQuote} />;
   }
   if (tab === "commands") {
-    return <RunnerTab api={api} cwd={session?.cwd ?? ""} onOpenTerminal={onOpenTerminal} />;
+    return <RunnerTab api={api} cwd={session?.cwd ?? ""} runInNewTerminal={runInNewTerminal} />;
   }
   if (tab === "terminal") {
     return (
@@ -379,8 +387,8 @@ function PanelTabBody(props: PanelTabBodyProps) {
         api={api}
         cwd={session?.cwd ?? ""}
         sessionId={sessionId}
-        attachId={terminalToAttach}
-        onDetach={onTerminalDetach}
+        slot={slotOf(key)}
+        aktif={visible}
         menunggu={terminalClosing}
       />
     );
@@ -439,7 +447,7 @@ export function Panel({
   // Sedang menyeret pembatas; penyimpanan ditunda sampai pembatas dilepas.
   const [menggeser, setMenggeser] = useState(false);
   // Permintaan memfokuskan sebuah tombol tab setelah tata letak berubah.
-  const [fokusTab, setFokusTab] = useState<{ paneId: string; tab: PanelTab } | undefined>(
+  const [fokusTab, setFokusTab] = useState<{ paneId: string; tab: PaneTabKey } | undefined>(
     undefined,
   );
   // Indeks tombol rel yang punya fokus keyboard.
@@ -454,8 +462,14 @@ export function Panel({
   // pindah sesi kembali ke repo utama.
   const [repoChoice, setRepoChoice] = useState<string | undefined>(undefined);
   const [repoDialogOpen, setRepoDialogOpen] = useState(false);
-  // Terminal yang dibuat peluncur perintah; tab Terminal menempel ke sana.
-  const [terminalToAttach, setTerminalToAttach] = useState<string | undefined>(undefined);
+  // Tab ganda yang pernah tampil; tetap terpasang selama ada di tata letak.
+  const mountedRef = useRef(new Set<PaneTabKey>());
+  // Tab yang terakhir aktif per alat; sasaran rel ikon dan pintasan.
+  const lastActiveRef = useRef<Partial<Record<PanelTab, PaneTabKey>>>({});
+  // Slot yang sedang disiapkan peluncur perintah.
+  const reservedSlotsRef = useRef(new Set<number>());
+  // Token muat ulang dan repo terakhir yang dilihat tiap tab Berkas.
+  const filesViewRef = useRef(new Map<PaneTabKey, { token: number; repo?: string }>());
   // Penutupan shell yang berjalan; tab Terminal yang dibuka lagi menunggunya.
   const terminalClosingRef = useRef<Promise<unknown> | undefined>(undefined);
   // Permintaan buka & sorot berkas di tab Perubahan dari tab Laporan.
@@ -552,12 +566,21 @@ export function Panel({
     [hasTeam],
   );
   const railTabs = useMemo(() => railGroups.flatMap((group) => group.tabs), [railGroups]);
-  const railActiveId = paneTerfokus?.active;
-  const terbuka = useMemo(() => new Set(openTools(layout)), [layout]);
-  const tersedia = useMemo(
-    () => railTabs.filter((entry) => !terbuka.has(entry.id)),
-    [railTabs, terbuka],
-  );
+  const activeKey = paneTerfokus?.active;
+  const railActiveId = activeKey === undefined ? undefined : toolOf(activeKey);
+  if (activeKey !== undefined) lastActiveRef.current[toolOf(activeKey)] = activeKey;
+  const terbuka = useMemo(() => new Set(openTools(layout).map(toolOf)), [layout]);
+  // Menu "+": tab tambahan alat ganda di atas, lalu alat yang belum terbuka.
+  const tersedia = useMemo(() => {
+    const tambahan = railTabs.flatMap((entry) =>
+      isMultiTool(entry.id) &&
+      terbuka.has(entry.id) &&
+      freeSlot(layout, entry.id) !== undefined
+        ? [{ ...entry, label: `${entry.label} baru` }]
+        : [],
+    );
+    return [...tambahan, ...railTabs.filter((entry) => !terbuka.has(entry.id))];
+  }, [railTabs, terbuka, layout]);
 
   // Tata letak yang digambar: layar sempit menggabungkan seluruh tab, dan
   // jendela yang diperbesar menyembunyikan jendela lain tanpa melepasnya.
@@ -590,17 +613,39 @@ export function Panel({
     setFokusTab(undefined);
   }, [fokusTab, layout]);
 
-  /** Buka sebuah alat; tab baru masuk ke jendela yang difokuskan. */
-  const bukaTool = (tab: PanelTab, paneId?: string): void => {
+  /** Tab yang sudah terbuka untuk sebuah alat; utamakan yang terakhir aktif. */
+  const tabTerbuka = (tool: PanelTab): PaneTabKey => {
+    const open = openTools(layout).filter((key) => toolOf(key) === tool);
+    const last = lastActiveRef.current[tool];
+    if (last !== undefined && open.includes(last)) return last;
+    return open.find((key) => paneOfTool(layout, key)?.active === key) ?? open[0] ?? tool;
+  };
+
+  /** Buka satu tab; tab baru masuk ke jendela yang difokuskan. */
+  const bukaTab = (tab: PaneTabKey, paneId?: string): void => {
     const fokus = paneId ?? focusPaneId ?? focusTarget(layout);
     const next = openTool(layout, tab, fokus);
     setLayout(next);
     const pemilik = paneOfTool(next, tab);
     if (pemilik !== undefined) setFocusPaneId(pemilik.id);
   };
+  // Dipakai setelah `await`, saat tata letak di closure sudah usang.
+  const bukaTabRef = useRef(bukaTab);
+  bukaTabRef.current = bukaTab;
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+
+  /** Buka sebuah alat, atau fokuskan tabnya bila sudah terbuka. */
+  const bukaTool = (tool: PanelTab): void => bukaTab(tabTerbuka(tool));
+
+  /** Pilihan menu "+": alat ganda selalu membuka tab baru. */
+  const tambahTab = (tool: PanelTab, paneId: string): void => {
+    const slot = isMultiTool(tool) ? freeSlot(layout, tool) : undefined;
+    bukaTab(slot === undefined ? tool : tabKey(tool, slot), paneId);
+  };
 
   /** Jadikan tab aktif pada sebuah jendela dan fokuskan jendela itu. */
-  const pilihTab = (paneId: string, tab: PanelTab): void => {
+  const pilihTab = (paneId: string, tab: PaneTabKey): void => {
     // Layar sempit menggabungkan jendela; tab aktif mengikuti pemiliknya.
     if (sempit) {
       const pemilik = paneOfTool(layout, tab);
@@ -617,20 +662,27 @@ export function Panel({
    * Matikan shell tab Terminal sesi ini. Hanya untuk penutupan tab atau jendela;
    * menutup panel, pindah tab/sesi, dan muat ulang membiarkannya hidup.
    */
-  const matikanShell = (): void => {
+  const matikanShell = (tabs: readonly PaneTabKey[]): void => {
+    const slots = new Set(tabs.filter((key) => toolOf(key) === "terminal").map(slotOf));
+    if (slots.size === 0) return;
+    const sebelumnya = terminalClosingRef.current;
     terminalClosingRef.current = (async () => {
+      await sebelumnya;
       const list = await api.listTerminals();
       await Promise.all(
         list
-          .filter((entry) => entry.sessionId === sessionId && entry.slot === 1)
+          .filter(
+            (entry) =>
+              entry.sessionId === sessionId && entry.slot !== undefined && slots.has(entry.slot),
+          )
           .map((entry) => api.closeTerminal(entry.id)),
       );
     })().catch(() => undefined);
   };
 
   /** Tutup sebuah tab; jendela yang jadi kosong ikut hilang. */
-  const tutupTab = (tab: PanelTab): void => {
-    if (tab === "terminal") matikanShell();
+  const tutupTab = (tab: PaneTabKey): void => {
+    matikanShell([tab]);
     const pemilik = paneOfTool(layout, tab);
     const next = closeTab(layout, tab);
     setLayout(next);
@@ -648,7 +700,7 @@ export function Panel({
   const tutupJendela = (paneId: string): void => {
     const index = layout.panes.findIndex((entry) => entry.id === paneId);
     const next = closePane(layout, paneId);
-    if (layout.panes[index]?.tabs.includes("terminal") === true) matikanShell();
+    if (next !== layout) matikanShell(layout.panes[index]?.tabs ?? []);
     setLayout(next);
     setFocusPaneId((current) => (current === paneId ? undefined : current));
     // Fokus tidak boleh hilang; pindah ke tab aktif jendela tetangga.
@@ -659,7 +711,7 @@ export function Panel({
   };
 
   /** Pindahkan tab aktif sebuah jendela ke arah atas atau bawah. */
-  const pindahkanTab = (tab: PanelTab, arah: MoveDirection): void => {
+  const pindahkanTab = (tab: PaneTabKey, arah: MoveDirection): void => {
     const next = moveTab(layout, tab, arah);
     if (next === layout) return;
     setLayout(next);
@@ -705,8 +757,8 @@ export function Panel({
   }, [tabRequest?.nonce]);
 
   /** Lencana jumlah pada rel ikon; 0 atau tidak diketahui disembunyikan. */
-  const countFor = (id: PanelTab): number | undefined => {
-    switch (id) {
+  const countFor = (key: PaneTabKey): number | undefined => {
+    switch (toolOf(key)) {
       case "todos":
         return todoPending;
       case "tasks":
@@ -724,10 +776,32 @@ export function Panel({
     }
   };
 
-  /** Terminal baru dari peluncur perintah: buka tab Terminal dan menempel. */
-  const onOpenTerminal = (terminalId: string): void => {
-    setTerminalToAttach(terminalId);
-    bukaTool("terminal");
+  /**
+   * Perintah dari tab Perintah berjalan di tab Terminal baru: slot yang tidak
+   * ada di tata letak dan belum dimiliki sesi ini di server.
+   */
+  const runInNewTerminal = async (
+    run: (owner: TerminalOwner) => Promise<unknown>,
+  ): Promise<void> => {
+    let owned: number[] = [];
+    try {
+      const list = await api.listTerminals();
+      owned = list.flatMap((entry) =>
+        entry.sessionId === sessionId && entry.slot !== undefined ? [entry.slot] : [],
+      );
+    } catch {
+      // Terminal mati: `run` yang akan menjawab dengan galat yang tepat.
+    }
+    const reserved = reservedSlotsRef.current;
+    const slot = freeSlot(layoutRef.current, "terminal", [...owned, ...reserved]);
+    if (slot === undefined) throw new ApiError("Semua slot terminal terpakai.", 429);
+    reserved.add(slot);
+    try {
+      await run({ sessionId, slot });
+      bukaTabRef.current(tabKey("terminal", slot));
+    } finally {
+      reserved.delete(slot);
+    }
   };
 
   /** Buka diff satu berkas dari tab Laporan: sesuaikan repo, buka tab Perubahan, lalu sorot. */
@@ -737,6 +811,34 @@ export function Panel({
     }
     bukaTool("changes");
     setChangesFocus((current) => ({ path, nonce: (current?.nonce ?? 0) + 1 }));
+  };
+
+  // Jendela yang tidak diperbesar disembunyikan, bukan dilepas, supaya tab
+  // gandanya tidak kehilangan isi.
+  const shownPanes = sempit ? renderLayout.panes : layout.panes;
+  const diperbesar =
+    !sempit && layout.panes.some((pane) => pane.id === layout.maximized)
+      ? layout.maximized
+      : undefined;
+  const masihAda = new Set(openTools(layout));
+  for (const key of mountedRef.current) {
+    if (!masihAda.has(key)) {
+      mountedRef.current.delete(key);
+      filesViewRef.current.delete(key);
+    }
+  }
+  for (const pane of shownPanes) {
+    const tersembunyi = diperbesar !== undefined && pane.id !== diperbesar;
+    if (!tersembunyi && isMultiTool(toolOf(pane.active))) mountedRef.current.add(pane.active);
+  }
+
+  /** Token muat ulang dan repo satu tab Berkas; dibekukan selagi tersembunyi. */
+  const filesView = (key: PaneTabKey, visible: boolean): { token: number; repo?: string } => {
+    const current = { token: refreshToken, repo: filesShowAll ? undefined : repo };
+    const frozen = filesViewRef.current.get(key);
+    if (!visible && frozen !== undefined) return frozen;
+    filesViewRef.current.set(key, current);
+    return current;
   };
 
   // Baris peluncur hanya dipakai saat belum ada tab sama sekali.
@@ -781,11 +883,16 @@ export function Panel({
             <PanelLauncher tools={launcherTools} onOpen={(id) => bukaTool(id)} />
           </section>
         )}
-        {renderLayout.panes.map((pane, index) => {
+        {shownPanes.map((pane, index) => {
+          const tersembunyi = diperbesar !== undefined && pane.id !== diperbesar;
+          const tool = toolOf(pane.active);
+          const bodies = pane.tabs.filter(
+            (key) => (!tersembunyi && key === pane.active) || mountedRef.current.has(key),
+          );
           const refsTab = tabRefs.current[pane.id] ?? (tabRefs.current[pane.id] = {});
           return (
             <Fragment key={pane.id}>
-              {index > 0 && (
+              {index > 0 && diperbesar === undefined && (
                 <PaneDivider
                   index={index - 1}
                   sizeAbove={renderLayout.sizes[index - 1] ?? 0}
@@ -798,84 +905,96 @@ export function Panel({
               )}
               <PaneWindow
                 pane={pane}
-                size={renderLayout.sizes[index] ?? 1}
-                isFirst={index === 0}
+                size={
+                  diperbesar !== undefined ? 1 : (renderLayout.sizes[index] ?? 1)
+                }
+                hidden={tersembunyi}
+                isFirst={diperbesar !== undefined ? !tersembunyi : index === 0}
                 paneCount={renderLayout.panes.length}
                 availableTools={tersedia}
                 countFor={countFor}
-                showRepo={multiRepo && TABS_WITH_REPO.includes(pane.active)}
-                repoLabel={pane.active === "files" && filesShowAll ? REPO_ALL_VALUE : effective}
+                showRepo={multiRepo && TABS_WITH_REPO.includes(tool)}
+                repoLabel={tool === "files" && filesShowAll ? REPO_ALL_VALUE : effective}
                 repoOptions={
-                  pane.active === "files" && allFiles !== undefined
+                  tool === "files" && allFiles !== undefined
                     ? [allFiles, ...repoOptions]
                     : repoOptions
                 }
                 repoTitle={repoTitle}
                 onRepoChange={handleRepoChange}
                 onManageRepos={() => setRepoDialogOpen(true)}
-                showRefresh={TABS_WITH_REFRESH.includes(pane.active)}
+                showRefresh={TABS_WITH_REFRESH.includes(tool)}
                 narrow={sempit}
                 maximized={layout.maximized === pane.id}
                 canMoveUp={bisaPindah(pane, "atas")}
                 canMoveDown={bisaPindah(pane, "bawah")}
                 onSelectTab={(tab) => pilihTab(pane.id, tab)}
                 onCloseTab={tutupTab}
-                onOpenTool={(tab) => bukaTool(tab, pane.id)}
+                onOpenTool={(tab) => tambahTab(tab, pane.id)}
                 onClosePane={() => tutupJendela(pane.id)}
                 onClosePanel={() => onOpenChange(false)}
                 onRefresh={() => setRefreshToken((value) => value + 1)}
                 onMoveUp={() => pindahkanTab(pane.active, "atas")}
                 onMoveDown={() => pindahkanTab(pane.active, "bawah")}
                 onToggleMaximize={() => perbesar(pane.id)}
-                closeRef={index === 0 ? closeRef : undefined}
+                closeRef={
+                  (diperbesar !== undefined ? !tersembunyi : index === 0) ? closeRef : undefined
+                }
                 tabRefs={refsTab}
-              >
-                <PanelTabBody
-                  tab={pane.active}
-                  api={api}
-                  sessionId={sessionId}
-                  session={session}
-                  open={open}
-                  eventCount={eventCount}
-                  status={status}
-                  refreshToken={refreshToken}
-                  repo={pane.active === "files" && filesShowAll ? undefined : repo}
-                  todos={todos}
-                  backgroundTasks={backgroundTasks}
-                  plans={plans}
-                  telemetry={telemetry}
-                  focusedPlanId={focusedPlanId}
-                  onDecide={onDecide}
-                  checkpointNote={checkpointNote}
-                  commitDraft={commitDraft}
-                  terminalToAttach={terminalToAttach}
-                  terminalClosing={terminalClosingRef.current}
-                  onTerminalDetach={() => setTerminalToAttach(undefined)}
-                  onDraftChange={setCommitDraft}
-                  onOpenChanges={() => bukaTool("changes")}
-                  onOpenTerminal={onOpenTerminal}
-                  onFileCount={setFileCount}
-                  onGitCount={setGitCount}
-                  onCheckpointCount={setCheckpointCount}
-                  onChanged={() => setRefreshToken((value) => value + 1)}
-                  onSessionChanged={onSessionChanged}
-                  onQuote={onQuote}
-                  onAddContext={onAddContext}
-                  onAttach={onAttach}
-                  onToggleMaximize={sempit ? undefined : () => perbesar(pane.id)}
-                  maximized={layout.maximized === pane.id}
-                  wide={wide}
-                  onWideChange={onWideChange}
-                  focus={focus}
-                  onFocusChange={onFocusChange}
-                  sessions={sessions}
-                  onOpenSession={onOpenSession}
-                  onReport={onReport}
-                  changesFocusRequest={changesFocus}
-                  onJumpToSeq={onJumpToSeq}
-                  onOpenFile={onOpenFile}
-                />
-              </PaneWindow>
+                bodies={bodies.map((key) => {
+                  const visible = !tersembunyi && key === pane.active;
+                  const view = toolOf(key) === "files" ? filesView(key, visible) : undefined;
+                  return {
+                    key,
+                    content: (
+                      <PanelTabBody
+                        tab={key}
+                        visible={visible}
+                        api={api}
+                        sessionId={sessionId}
+                        session={session}
+                        open={open}
+                        eventCount={eventCount}
+                        status={status}
+                        refreshToken={view?.token ?? refreshToken}
+                        repo={view === undefined ? repo : view.repo}
+                        todos={todos}
+                        backgroundTasks={backgroundTasks}
+                        plans={plans}
+                        telemetry={telemetry}
+                        focusedPlanId={focusedPlanId}
+                        onDecide={onDecide}
+                        checkpointNote={checkpointNote}
+                        commitDraft={commitDraft}
+                        terminalClosing={terminalClosingRef.current}
+                        onDraftChange={setCommitDraft}
+                        onOpenChanges={() => bukaTool("changes")}
+                        runInNewTerminal={runInNewTerminal}
+                        onFileCount={setFileCount}
+                        onGitCount={setGitCount}
+                        onCheckpointCount={setCheckpointCount}
+                        onChanged={() => setRefreshToken((value) => value + 1)}
+                        onSessionChanged={onSessionChanged}
+                        onQuote={onQuote}
+                        onAddContext={onAddContext}
+                        onAttach={onAttach}
+                        onToggleMaximize={sempit ? undefined : () => perbesar(pane.id)}
+                        maximized={layout.maximized === pane.id}
+                        wide={wide}
+                        onWideChange={onWideChange}
+                        focus={focus}
+                        onFocusChange={onFocusChange}
+                        sessions={sessions}
+                        onOpenSession={onOpenSession}
+                        onReport={onReport}
+                        changesFocusRequest={changesFocus}
+                        onJumpToSeq={onJumpToSeq}
+                        onOpenFile={onOpenFile}
+                      />
+                    ),
+                  };
+                })}
+              />
             </Fragment>
           );
         })}

@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { formatCount } from "../lib/format";
 import type { Pane } from "../lib/pane-layout";
-import type { PanelTab } from "../lib/panel-prefs";
+import type { PaneTabKey, PanelTab } from "../lib/panel-prefs";
 import {
   nextPaneTabIndex,
   panelTabIcon,
@@ -25,7 +25,7 @@ export interface PaneWindowViewProps {
   /** Alat yang belum terbuka; sumber isi menu tambah tab. */
   availableTools: readonly PanelRailTab[];
   /** Lencana jumlah per tab; undefined atau 0 disembunyikan. */
-  countFor?: (id: PanelTab) => number | undefined;
+  countFor?: (id: PaneTabKey) => number | undefined;
   /** Tampilkan pemilih repo (hanya jendela bertab kode). */
   showRepo?: boolean;
   /** Repo efektif yang sedang dipakai. */
@@ -53,9 +53,9 @@ export interface PaneWindowViewProps {
   /** Pindah tab aktif ke jendela bawah boleh (hasil tata letak berubah). */
   canMoveDown?: boolean;
   /** Dipanggil saat tab diklik pada strip. */
-  onSelectTab: (tab: PanelTab) => void;
+  onSelectTab: (tab: PaneTabKey) => void;
   /** Dipanggil saat tombol tutup tab diklik. */
-  onCloseTab: (tab: PanelTab) => void;
+  onCloseTab: (tab: PaneTabKey) => void;
   /** Dipanggil saat sebuah alat dipilih dari menu tambah tab. */
   onOpenTool: (tab: PanelTab) => void;
   /** Dipanggil saat jendela ditutup. */
@@ -79,7 +79,7 @@ export interface PaneWindowViewProps {
   /** Perbesar atau pulihkan ukuran jendela ini. */
   onToggleMaximize?: () => void;
   /** Penangan keyboard pada strip tab. */
-  onTabKeyDown?: (event: KeyboardEvent, tab: PanelTab) => void;
+  onTabKeyDown?: (event: KeyboardEvent, tab: PaneTabKey) => void;
   /** Referensi tombol tutup panel untuk fokus awal. */
   closeRef?: { current: HTMLButtonElement | null };
   /** Referensi tombol tambah tab. */
@@ -94,6 +94,13 @@ export interface PaneWindowViewProps {
   tabRefs?: Record<string, HTMLButtonElement | null>;
   /** Isi tab aktif. */
   children?: ComponentChildren;
+  /**
+   * Satu badan per tab yang terpasang (menggantikan `children`); yang tidak
+   * aktif disembunyikan, bukan dilepas.
+   */
+  bodies?: ReadonlyArray<{ key: PaneTabKey; content: ComponentChildren }>;
+  /** Jendela disembunyikan (jendela lain diperbesar) tetapi tetap terpasang. */
+  hidden?: boolean;
 }
 
 /**
@@ -142,6 +149,8 @@ export function PaneWindowView(props: PaneWindowViewProps) {
     optionsMenuRef,
     tabRefs,
     children,
+    bodies,
+    hidden,
   } = props;
 
   const active = pane.active;
@@ -152,6 +161,7 @@ export function PaneWindowView(props: PaneWindowViewProps) {
     <section
       class="jk-pane"
       style={{ flex: `${size} 1 0` }}
+      hidden={hidden === true}
       aria-label={`Jendela ${panelTabLabel(active)}`}
     >
       <div class="jk-pane-head">
@@ -381,14 +391,18 @@ export function PaneWindowView(props: PaneWindowViewProps) {
         )}
       </div>
 
-      <div
-        class="jk-pane-body"
-        role="tabpanel"
-        id={`jk-panel-panel-${active}`}
-        aria-labelledby={`jk-panel-tab-${active}`}
-      >
-        {children}
-      </div>
+      {(bodies ?? [{ key: active, content: children }]).map((body) => (
+        <div
+          key={body.key}
+          class="jk-pane-body"
+          role="tabpanel"
+          id={`jk-panel-panel-${body.key}`}
+          aria-labelledby={`jk-panel-tab-${body.key}`}
+          hidden={body.key !== active}
+        >
+          {body.content}
+        </div>
+      ))}
     </section>
   );
 }
@@ -460,16 +474,14 @@ export function PaneWindow(props: PaneWindowProps) {
     if (props.narrow === true && optionsOpen) setOptionsOpen(false);
   }, [props.narrow, optionsOpen]);
 
-  // Layar sempit: strip tab meluber, jadi tab aktif digulir ke tampak saat
-  // dipilih dari luar (rel ikon, palette, atau tab rencana).
+  // Strip tab bisa meluber: tab aktif (beserta tombol tutupnya) digulir ke tampak.
   const activeTab = props.pane.active;
   useEffect(() => {
-    if (props.narrow !== true) return;
     const tombol = tabRefs[activeTab];
-    tombol?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [props.narrow, activeTab, tabRefs]);
+    (tombol?.parentElement ?? tombol)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [activeTab, tabRefs]);
 
-  const onTabKeyDown = (event: KeyboardEvent, tab: PanelTab): void => {
+  const onTabKeyDown = (event: KeyboardEvent, tab: PaneTabKey): void => {
     const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
     if (!keys.includes(event.key)) return;
     event.preventDefault();

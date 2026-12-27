@@ -61,7 +61,11 @@ export interface RunnerCommand {
 
 /** Bagian terminal yang dipakai; `TerminalManager` memenuhi kontrak ini. */
 export interface RunnerTerminal {
-  create(input: { cwd: unknown; cols?: unknown; rows?: unknown }): { id: string; cwd: string };
+  open(input: {
+    cwd: unknown;
+    sessionId?: unknown;
+    slot?: unknown;
+  }): { info: { id: string }; created: boolean };
   write(id: string, data: unknown): void;
 }
 
@@ -323,7 +327,14 @@ export class RunnerService {
   }
 
   /** Jalankan perintah: teks perintah selalu berasal dari daftar server. */
-  run(input: { cwd: unknown; id: unknown; confirm?: unknown }): { terminalId: string } {
+  run(input: {
+    cwd: unknown;
+    id: unknown;
+    confirm?: unknown;
+    /** Pemilik terminal baru, supaya tab Terminal menyambung ke sana. */
+    sessionId?: unknown;
+    slot?: unknown;
+  }): { terminalId: string } {
     const cwd = this.requireCwd(input.cwd);
     const id = validateId(input.id);
     if (input.confirm !== undefined && typeof input.confirm !== "boolean") {
@@ -350,10 +361,17 @@ export class RunnerService {
 
     let terminalId: string;
     try {
-      const info = terminal.create({ cwd });
+      const { info, created } = terminal.open({
+        cwd,
+        sessionId: input.sessionId,
+        slot: input.slot,
+      });
+      // Jangan mengetik ke shell yang sudah ada.
+      if (!created) throw invalid("Slot terminal sudah dipakai. Coba jalankan lagi.");
       terminalId = info.id;
       terminal.write(info.id, `${target.command}${commandTerminator(this.platform)}`);
     } catch (error) {
+      if (error instanceof RunnerError) throw error;
       throw fromTerminalError(error);
     }
 

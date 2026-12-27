@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { isAbsolutePath, isWindows } from "../platform";
 
 export type TerminalErrorCode = "tidak-valid" | "tidak-ditemukan" | "batas";
@@ -156,6 +156,16 @@ export interface TerminalCreateInput {
   fresh?: unknown;
 }
 
+/** Folder yang sama walau ditulis beda (symlink, garis miring di akhir). */
+function sameDirectory(a: string, b: string): boolean {
+  if (a === b) return true;
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return false;
+  }
+}
+
 interface Entry {
   info: TerminalInfo;
   proc: ReturnType<typeof Bun.spawn>;
@@ -254,7 +264,7 @@ export class TerminalManager {
         (entry) => entry.info.sessionId === pemilik.sessionId && entry.info.slot === pemilik.slot,
       );
       if (old !== undefined) {
-        if (input.fresh !== true && old.info.cwd === cwd) {
+        if (input.fresh !== true && sameDirectory(old.info.cwd, cwd)) {
           // Beri waktu penonton menyambung sebelum dianggap tak terpakai.
           old.unwatchedSince = this.now();
           return { info: { ...old.info }, created: false };

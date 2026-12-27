@@ -6,6 +6,11 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- Panel: tab Terminal dan Berkas bisa dibuka lebih dari satu lewat menu "+" ("Terminal baru", "Berkas baru"). Berkas yang dibuka, pencarian, suntingan yang belum disimpan, dan layar terminal tetap ada saat pindah tab.
+- Perintah dari tab Perintah berjalan di tab Terminal baru, sehingga terminal yang sedang dipakai tidak terganggu.
+
 ### Diperbaiki
 
 - Terminal tidak lagi hilang saat pindah tab atau sesi, menutup panel, atau memuat ulang halaman: shell tetap hidup dan tersambung lagi beserta layarnya. Shell berhenti saat tabnya ditutup, sesinya dihapus, atau 8 jam tidak dipakai.
