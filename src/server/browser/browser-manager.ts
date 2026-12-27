@@ -2634,6 +2634,7 @@ export class BrowserManager {
     if (tab === undefined) {
       throw new BrowserError("Tidak ada tab browser aktif.", "tidak-ditemukan");
     }
+    const gulir = await this.posisiGulir(client, tab);
     for (const quality of AGENT_SCREENSHOT_QUALITIES) {
       let data: unknown;
       try {
@@ -2645,8 +2646,7 @@ export class BrowserManager {
             // Skala emulasi 2; clip berskala 1/2 mengembalikan ukuran logis.
             captureBeyondViewport: false,
             clip: {
-              x: 0,
-              y: 0,
+              ...gulir,
               width: this.viewport.width,
               height: this.viewport.height,
               scale: 1 / DEVICE_SCALE_FACTOR,

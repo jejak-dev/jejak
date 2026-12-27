@@ -85,6 +85,11 @@ const HALAMAN_BERGERAK = `<!doctype html>
 <style>@keyframes g { to { transform: translateX(300px); } } #k { width: 80px; height: 80px; background: teal; animation: g 1s linear infinite alternate; }</style>
 </head><body><div id="k"></div></body></html>`;
 
+const HALAMAN_PANJANG = `<!doctype html>
+<html><head><meta charset="utf-8" /><title>jejak-panjang</title></head>
+<body style="margin:0"><div style="height:2000px"></div>
+<div style="height:2000px;background:repeating-linear-gradient(45deg,#000 0 3px,#fff 3px 6px)"></div></body></html>`;
+
 /** Ukuran piksel asli gambar JPEG (dibaca dari penanda SOF). */
 function ukuranJpeg(base64: string): { width: number; height: number } {
   const isi = Buffer.from(base64, "base64");
@@ -151,6 +156,11 @@ function jalankanServer(): { port: number; stop: () => void } {
     port: 0,
     fetch: (request) => {
       const url = new URL(request.url);
+      if (url.pathname === "/panjang") {
+        return new Response(HALAMAN_PANJANG, {
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
+      }
       const body =
         url.pathname === "/kedua"
           ? HALAMAN_KEDUA
@@ -509,6 +519,35 @@ describe("integrasi browser (Chrome nyata)", () => {
         await tungguSyarat(() => frames.length > 2, 5_000);
         lepas();
         expect(await terang(manager, frames.at(-1)?.data ?? "")).toBeLessThan(60);
+      } finally {
+        await manager.close();
+        server.stop();
+        await removeTemp(dir);
+      }
+    },
+  );
+
+  test.skipIf(!boleh)(
+    "gambar untuk agent memuat bagian yang terlihat saat halaman digulir",
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), "jejak-browser-integrasi-"));
+      const server = jalankanServer();
+      const manager = new BrowserManager({
+        env: { JEJAK_HOME: dir, JEJAK_CHROME_PATH: chrome },
+        platform: process.platform,
+        exists: existsSync,
+      });
+      try {
+        await manager.ensure();
+        await manager.setViewport(700, 500);
+        await manager.navigate(`http://localhost:${server.port}/panjang`);
+        await tungguSelesai(manager);
+        // Atas halaman kosong putih, bawahnya pola padat: ukuran berkas membedakannya.
+        const atas = (await manager.screenshotForAgent()).data.length;
+        await manager.scroll("down", 2_000);
+        await Bun.sleep(500);
+        const bawah = (await manager.screenshotForAgent()).data.length;
+        expect(bawah).toBeGreaterThan(atas * 4);
       } finally {
         await manager.close();
         server.stop();

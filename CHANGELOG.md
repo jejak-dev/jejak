@@ -17,6 +17,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ### Diperbaiki
 
+- Browser: tangkapan layar untuk agent tidak lagi putih kosong saat halaman sudah digulir.
 - Browser: menggulir dan menggerakkan mouse lebih mulus. Input dikirim lewat WebSocket dan gulir yang beruntun digabung, jadi tidak lagi ditolak karena terlalu cepat; di HP kolom alamat mendapat baris sendiri.
 - Browser: halaman yang bergerak (gulir, animasi) kini setajam layar Retina; sebelumnya frame bergerak dikirim setengah resolusi dan baru tajam setelah diam 2 detik.
 - Teks yang belum terkirim di kolom balasan, chat samping, dan prompt sesi baru tidak lagi hilang saat pindah sesi, memuat ulang, atau membuka ulang aplikasi; baris sesi yang punya draf ditandai "Draf".
