@@ -9484,6 +9484,8 @@ h2.jk-md-heading {
 .jk-terminal-actions .jk-link-btn { font-size: 12px; }
 .jk-terminal-host { flex: 1 1 auto; min-height: 0; background: var(--bg); padding: 8px 4px 8px 12px; overflow: hidden; }
 .jk-terminal-host .xterm { height: 100%; }
+/* Bawaan xterm hitam; terlihat di sisa tinggi yang kurang dari satu baris. */
+.jk-terminal-host .xterm .xterm-viewport { background-color: transparent; }
 .jk-terminal .jk-error-line { margin: 0; padding: 8px 16px; }
 .jk-terminal-info { flex: none; padding: 6px 16px; border-top: 1px solid var(--line); color: var(--t3); font-size: 12px; }
 .jk-terminal-info summary { cursor: pointer; }
