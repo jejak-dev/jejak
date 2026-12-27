@@ -165,6 +165,30 @@ describe.skipIf(process.platform === "win32" || Bun.which("jq") === null)("merge
     expect(baru.platforms["linux-x86_64-app"]).toBeUndefined();
   });
 
+  test("kunci .deb Linux diterima berdampingan dengan tar.gz", async () => {
+    const latest = await tulis("latest.json", WINDOWS_SAJA);
+    const tgz = { signature: "sig-tgz", url: `${URL_RILIS}/Jejak-native_${VERSI}_amd64-linux.tar.gz` };
+    const deb = { signature: "sig-deb", url: `${URL_RILIS}/jejak_${VERSI}_amd64.deb` };
+    const potongan = await tulis("p.json", {
+      "linux-x86_64-native": tgz,
+      "linux-x86_64-native-deb": deb,
+    });
+    const hasil = await gabung([latest, potongan]);
+    expect(hasil.kode).toBe(0);
+    const baru = JSON.parse(hasil.keluar) as Manifest;
+    expect(baru.platforms["linux-x86_64-native"]).toEqual(tgz);
+    expect(baru.platforms["linux-x86_64-native-deb"]).toEqual(deb);
+  });
+
+  test("akhiran -deb di luar Linux native dan kunci sembarang ditolak", async () => {
+    const latest = await tulis("latest.json", WINDOWS_SAJA);
+    for (const kunci of ["darwin-aarch64-native-deb", "windows-x86_64-native-deb", "linux-x86_64-deb", "apa-saja"]) {
+      const hasil = await gabung([latest, await tulis("p.json", { [kunci]: MAC_ARM })]);
+      expect(hasil.kode).toBe(1);
+      expect(hasil.galat).toContain("potongan tak valid");
+    }
+  });
+
   test("potongan berkunci Tauri ditolak", async () => {
     const latest = await tulis("latest.json", WINDOWS_SAJA);
     const hasil = await gabung([latest, await tulis("p.json", { "darwin-aarch64": MAC_ARM })]);

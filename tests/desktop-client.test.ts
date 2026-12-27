@@ -119,6 +119,18 @@ describe("parseUpdaterStatus", () => {
     });
   });
 
+  test("perintah cadangan dan penanda sandi sistem diparse ketat", () => {
+    const command = "sudo apt install '/home/a/x.deb'";
+    expect(parseUpdaterStatus({ state: "error", command, systemPassword: true })).toEqual({
+      state: "error",
+      command,
+      systemPassword: true,
+    });
+    for (const rusak of [{ command: "" }, { command: 5 }, { systemPassword: "true" }, { systemPassword: 1 }]) {
+      expect(parseUpdaterStatus({ state: "error", ...rusak })).toEqual({ state: "error" });
+    }
+  });
+
   test("angka negatif dan NaN dibuang", () => {
     const status = parseUpdaterStatus({
       state: "downloading",

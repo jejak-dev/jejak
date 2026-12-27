@@ -8,6 +8,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ### Ditambahkan
 
+- Linux (.deb): pembaruan bisa dipasang dari dalam Jejak. Sistem meminta sandi lewat jendelanya sendiri; bila gagal, tersedia perintah terminal yang bisa disalin.
 - Linux (.deb): paket memasang izin sandbox (AppArmor) untuk Jejak di Ubuntu 23.10+, tanpa langkah manual.
 
 ## [0.2.0-beta.12] - 2026-12-27

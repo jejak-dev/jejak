@@ -1,6 +1,7 @@
 //! Inti cangkang native Linux Jejak. Tanpa GTK: berjalan dan teruji di mesin mana pun.
 
 pub mod bridge;
+pub mod deb;
 pub mod l10n;
 pub mod locator;
 pub mod manifest;

@@ -4,7 +4,8 @@
 #
 #   scripts/merge-latest.sh <latest.json> [potongan.json...] > latest.baru.json
 #
-# Potongan hanya boleh berisi kunci berakhiran `-native`. Semua kunci `darwin-*`
+# Potongan hanya boleh berisi kunci berakhiran `-native`, atau
+# `linux-<arch>-native-deb` (paket .deb). Semua kunci `darwin-*`
 # bawaan dari `latest.json` dasar (termasuk `-app` dan `-native`) selalu dibuang
 # lebih dulu, lalu diisi ulang dari potongan macOS yang diberikan:
 #   - bila ada potongan `darwin-<arch>-native`, disalin juga ke `darwin-<arch>`
@@ -40,7 +41,7 @@ if [ -z "$DASAR" ]; then
 fi
 
 for P in "$@"; do
-  jq -e 'to_entries | length > 0 and all(.[]; (.key | test("^(darwin|windows|linux)-[a-z0-9_]+-native$")) and (.value.signature | type == "string" and length > 0) and (.value.url | type == "string" and startswith("https://")))' "$P" >/dev/null \
+  jq -e 'to_entries | length > 0 and all(.[]; (.key | test("^(darwin|windows|linux)-[a-z0-9_]+-native$|^linux-[a-z0-9_]+-native-deb$")) and (.value.signature | type == "string" and length > 0) and (.value.url | type == "string" and startswith("https://")))' "$P" >/dev/null \
     || { echo "potongan tak valid: $P" >&2; exit 1; }
 done
 

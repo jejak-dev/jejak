@@ -37,11 +37,15 @@ pub struct Status {
     pub total: Option<u64>,
     pub error: Option<String>,
     pub last_check: Option<u64>,
+    /// Perintah terminal cadangan bila pemasangan .deb gagal.
+    pub command: Option<String>,
+    /// Pemasangan akan meminta sandi lewat jendela sistem (.deb).
+    pub system_password: bool,
 }
 
 impl Default for Status {
     fn default() -> Self {
-        Status { state: Phase::Idle, version: None, notes: None, date: None, downloaded: 0, total: None, error: None, last_check: None }
+        Status { state: Phase::Idle, version: None, notes: None, date: None, downloaded: 0, total: None, error: None, last_check: None, command: None, system_password: false }
     }
 }
 
@@ -57,6 +61,8 @@ impl Status {
         if let Some(v) = self.total { m.insert("total".into(), json!(v)); }
         if let Some(v) = &self.error { m.insert("error".into(), json!(v)); }
         if let Some(v) = self.last_check { m.insert("lastCheck".into(), json!(v)); }
+        if let Some(v) = &self.command { m.insert("command".into(), json!(v)); }
+        if self.system_password { m.insert("systemPassword".into(), json!(true)); }
         Value::Object(m)
     }
 
@@ -71,6 +77,7 @@ impl Status {
         self.downloaded = 0;
         self.total = None;
         self.error = None;
+        self.command = None;
         self.last_check = Some(at);
         true
     }
@@ -106,6 +113,7 @@ impl Status {
         self.downloaded = 0;
         self.total = None;
         self.error = None;
+        self.command = None;
         true
     }
 
@@ -134,12 +142,25 @@ impl Status {
         true
     }
 
+    /// Pemasangan dibatalkan pengguna: pembaruan tetap tersedia.
+    pub fn cancel_install(&mut self, message: String) -> bool {
+        if self.state != Phase::Installing {
+            return false;
+        }
+        self.state = Phase::Available;
+        self.downloaded = 0;
+        self.total = None;
+        self.error = Some(message);
+        true
+    }
+
     pub fn fail(&mut self, at: u64, message: String) {
         if self.state == Phase::Checking {
             self.last_check = Some(at);
         }
         self.state = Phase::Error;
         self.error = Some(message);
+        self.command = None;
     }
 
     pub fn drop_pending(&mut self) -> bool {

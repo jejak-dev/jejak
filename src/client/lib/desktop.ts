@@ -26,6 +26,10 @@ export interface UpdaterStatus {
   error?: string;
   /** Waktu pemeriksaan terakhir; epoch detik. */
   lastCheck?: number;
+  /** Perintah terminal cadangan bila pemasangan paket gagal (Linux .deb). */
+  command?: string;
+  /** Pemasangan meminta sandi lewat jendela sistem (Linux .deb). */
+  systemPassword?: boolean;
 }
 
 /** Pengaturan pembaruan yang disimpan cangkang desktop. */
@@ -135,6 +139,9 @@ export function parseUpdaterStatus(raw: unknown): UpdaterStatus {
   if (error !== undefined) status.error = error;
   const lastCheck = nonNegativeNumber(raw.lastCheck);
   if (lastCheck !== undefined) status.lastCheck = lastCheck;
+  const command = nonEmptyString(raw.command);
+  if (command !== undefined) status.command = command;
+  if (raw.systemPassword === true) status.systemPassword = true;
   return status;
 }
 

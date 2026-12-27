@@ -30,6 +30,15 @@ pub fn native_platform_key() -> &'static str {
     }
 }
 
+/// Kunci artefak .deb untuk pemasangan lewat paket.
+pub fn deb_platform_key() -> &'static str {
+    if cfg!(target_arch = "aarch64") {
+        "linux-aarch64-native-deb"
+    } else {
+        "linux-x86_64-native-deb"
+    }
+}
+
 impl Manifest {
     pub fn parse(data: &[u8]) -> Result<Manifest, String> {
         let bad = || l("manifest.bad", "manifest pembaruan rusak", &[]);

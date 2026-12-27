@@ -3,9 +3,10 @@
 //! mulai ulang (`UpdateService::prepare_restart`); Linux mengizinkan rename di atas biner
 //! yang sedang berjalan, jadi tak perlu skrip bantu selain penunggu proses lama.
 //!
-//! Hanya terpasang-sendiri (tar.gz di folder yang bisa ditulis pengguna) yang bisa
-//! memperbarui diri; pemasangan .deb di /usr/lib/jejak dilaporkan "tak bisa ditulis".
+//! Itu jalur tar.gz (folder yang bisa ditulis pengguna). Pemasangan .deb mengunduh .deb
+//! lalu menyerahkannya ke `jejak-update-helper` lewat pkexec (lihat `crate::deb`).
 
+use crate::deb;
 use crate::l10n::l;
 use crate::manifest::{self, Manifest, Platform, Settings, SettingsStore};
 use crate::minisign::PublicKey;
@@ -20,7 +21,25 @@ use std::time::Duration;
 const MAX_DOWNLOAD: u64 = 1 << 30; // 1 GiB, pagar kewarasan
 const MAX_MANIFEST: u64 = 2 << 20;
 
+/// Menjalankan pkexec dengan argumen ini; hasil: (kode keluar, stderr).
+pub type Elevate = Box<dyn Fn(&[String]) -> std::io::Result<(Option<i32>, String)> + Send + Sync>;
+
+/// Cara aplikasi terpasang, menentukan cara memasang pembaruan.
+pub enum InstallKind {
+    /// tar.gz di folder yang bisa ditulis pengguna.
+    Archive,
+    /// Paket .deb; pemasangan butuh root.
+    Deb(Elevate),
+}
+
+/// pkexec tanpa agen teks cadangan: tanpa jendela sandi ia langsung gagal (127).
+fn pkexec(args: &[String]) -> std::io::Result<(Option<i32>, String)> {
+    let out = std::process::Command::new("pkexec").args(args).stdin(std::process::Stdio::null()).output()?;
+    Ok((out.status.code(), String::from_utf8_lossy(&out.stderr).into_owned()))
+}
+
 pub struct Config {
+    pub kind: InstallKind,
     pub current: Semver,
     /// Folder aplikasi yang sedang berjalan (tempat `Jejak` berada).
     pub install_dir: PathBuf,
@@ -51,12 +70,31 @@ fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+/// Hasil pemasangan .deb yang tidak sukses.
+enum DebFailure {
+    Cancelled,
+    Failed { message: String, command: Option<String> },
+}
+
+impl From<String> for DebFailure {
+    fn from(message: String) -> Self {
+        DebFailure::Failed { message, command: None }
+    }
+}
+
+/// Dikutip untuk shell: jalur utuh di antara tanda petik tunggal.
+fn shell_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
 impl Updater {
     pub fn new(cfg: Config) -> Updater {
-        Updater {
-            cfg: Arc::new(cfg),
-            inner: Arc::new(Mutex::new(Inner { status: Status::default(), pending: None, busy: false, staged: None })),
-        }
+        let status = Status { system_password: matches!(cfg.kind, InstallKind::Deb(_)), ..Status::default() };
+        Updater { cfg: Arc::new(cfg), inner: Arc::new(Mutex::new(Inner { status, pending: None, busy: false, staged: None })) }
+    }
+
+    fn is_deb(&self) -> bool {
+        matches!(self.cfg.kind, InstallKind::Deb(_))
     }
 
     pub fn status(&self) -> Status {
@@ -177,6 +215,25 @@ impl Updater {
         };
         let me = self.clone();
         std::thread::spawn(move || {
+            if let InstallKind::Deb(elevate) = &me.cfg.kind {
+                let result = me.install_deb(elevate, &manifest, &platform);
+                let mut g = me.inner.lock().unwrap();
+                g.busy = false;
+                match result {
+                    Ok(()) => {
+                        g.status.finish_install();
+                    }
+                    Err(DebFailure::Cancelled) => {
+                        g.pending = Some((manifest, platform));
+                        g.status.cancel_install(l("deb.cancelled", "Pemasangan dibatalkan. Tidak ada yang berubah.", &[]));
+                    }
+                    Err(DebFailure::Failed { message, command }) => {
+                        g.status.fail(now(), message);
+                        g.status.command = command;
+                    }
+                }
+                return;
+            }
             let result = me.stage(&manifest, &platform);
             let mut g = me.inner.lock().unwrap();
             g.busy = false;
@@ -191,12 +248,57 @@ impl Updater {
         Ok(snapshot)
     }
 
-    fn stage(&self, manifest: &Manifest, platform: &Platform) -> Result<PathBuf, String> {
-        self.check_scheme(&platform.url)?;
-        ensure_writable(&self.cfg.install_dir)?;
+    fn new_work_dir(&self) -> Result<PathBuf, String> {
         clean_dir_contents(&self.cfg.work_dir);
         let work = self.cfg.work_dir.join(format!("u{}-{}", std::process::id(), now()));
         std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+        Ok(work)
+    }
+
+    /// Unduh, verifikasi, lalu pasang lewat pkexec (menunggu pengguna mengisi sandi).
+    /// Berkas .deb hanya dipertahankan bila ada perintah terminal yang memakainya.
+    fn install_deb(&self, elevate: &Elevate, manifest: &Manifest, platform: &Platform) -> Result<(), DebFailure> {
+        self.check_scheme(&platform.url)?;
+        let work = self.new_work_dir()?;
+        let result = self.install_deb_in(&work, elevate, manifest, platform);
+        if !matches!(result, Err(DebFailure::Failed { command: Some(_), .. })) {
+            let _ = std::fs::remove_dir_all(&work);
+        }
+        result
+    }
+
+    fn install_deb_in(&self, work: &Path, elevate: &Elevate, manifest: &Manifest, platform: &Platform) -> Result<(), DebFailure> {
+        let package = work.join(format!("jejak_{}_{}.deb", manifest.version, deb::arch()));
+        self.download(&platform.url, &package)?;
+        self.mutate(|s| {
+            s.finish_download();
+        });
+        PublicKey::from_base64(&self.cfg.pubkey)?.verify_file(&package, &platform.signature)?;
+
+        let path = package.to_string_lossy().into_owned();
+        let args = ["--disable-internal-agent".to_string(), deb::HELPER.to_string(), path.clone(), platform.signature.clone()];
+        let manual = |message: String| DebFailure::Failed { message, command: Some(format!("sudo apt install {}", shell_quote(&path))) };
+        let no_dialog = || {
+            l("deb.no_dialog", "Jendela sandi sistem tidak bisa dibuka atau sandi ditolak. Pasang lewat terminal:", &[])
+        };
+        let (code, stderr) = elevate(&args).map_err(|_| manual(no_dialog()))?;
+        let failed = || l("deb.failed", "Pemasangan paket gagal: %@", &[stderr.trim().lines().last().unwrap_or("")]);
+        match code {
+            Some(0) => Ok(()),
+            Some(126) => Err(DebFailure::Cancelled),
+            Some(127) => Err(manual(no_dialog())),
+            Some(deb::EXIT_SIGNATURE) => Err(l("deb.rejected", "Berkas pembaruan ditolak: tanda tangan tak sah.", &[]).into()),
+            Some(deb::EXIT_PACKAGE) => {
+                Err(l("deb.mismatch", "paket pembaruan tak cocok (nama, arsitektur, atau versi)", &[]).into())
+            }
+            _ => Err(manual(failed())),
+        }
+    }
+
+    fn stage(&self, manifest: &Manifest, platform: &Platform) -> Result<PathBuf, String> {
+        self.check_scheme(&platform.url)?;
+        ensure_writable(&self.cfg.install_dir)?;
+        let work = self.new_work_dir()?;
         let result = self.stage_in(&work, manifest, platform);
         if result.is_err() {
             let _ = std::fs::remove_dir_all(&work);
@@ -405,6 +507,7 @@ impl UpdateService {
             .or_else(|| option_env!("JEJAK_UPDATE_PUBKEY").map(str::to_string));
         let install_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
         let over = debug.then(|| std::env::var("JEJAK_UPDATE_ENDPOINT").ok().filter(|v| !v.is_empty())).flatten();
+        let is_deb = deb::is_deb_install(&install_dir, Path::new(deb::DPKG_LIST));
         let updater = match (key, Semver::parse(version)) {
             (Some(key), Some(current)) if !key.is_empty() => {
                 let over2 = over.clone();
@@ -413,7 +516,8 @@ impl UpdateService {
                     install_dir: install_dir.clone(),
                     work_dir: data.join("update"),
                     pubkey: key,
-                    platform_key: manifest::native_platform_key().to_string(),
+                    platform_key: if is_deb { manifest::deb_platform_key() } else { manifest::native_platform_key() }.to_string(),
+                    kind: if is_deb { InstallKind::Deb(Box::new(pkexec)) } else { InstallKind::Archive },
                     endpoint: Box::new(move |ch| match &over2 {
                         Some(u) => Some(u.clone()),
                         None => manifest::endpoint(ch).map(str::to_string),
@@ -467,19 +571,28 @@ impl UpdateService {
         u.install().map(|s| s.to_json())
     }
 
-    /// Menyalin berkas baru ke folder aplikasi dan memulai penunggu yang menjalankan biner
-    /// baru setelah proses ini keluar. Pemanggil harus segera menutup aplikasi.
+    /// Menyalin berkas baru ke folder aplikasi (tar.gz; .deb sudah dipasang dpkg) dan memulai
+    /// penunggu yang menjalankan biner baru setelah proses ini keluar. Pemanggil harus segera menutup aplikasi.
     pub fn prepare_restart(&self) -> Result<(), String> {
         let not_ready = || l("update.not_ready", "belum ada pembaruan siap dijalankan", &[]);
         let u = self.updater.as_ref().ok_or_else(not_ready)?;
-        let staged = if u.is_ready() { u.staged_dir() } else { None }.ok_or_else(not_ready)?;
-        // Dihitung SEBELUM menyalin: setelah rename, /proc/self/exe menjadi "… (deleted)".
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let exe = self.install_dir.join(exe.file_name().ok_or_else(not_ready)?);
-        apply(&staged, &self.install_dir)?;
-        if let Some(work) = staged.ancestors().find(|a| a.parent().map(|p| p.ends_with("update")).unwrap_or(false)) {
-            let _ = std::fs::remove_dir_all(work);
+        if !u.is_ready() {
+            return Err(not_ready());
         }
+        let exe = if u.is_deb() {
+            // dpkg sudah mengganti berkasnya; /proc/self/exe kini "… (deleted)", jangan dipakai.
+            self.install_dir.join(EXE)
+        } else {
+            let staged = u.staged_dir().ok_or_else(not_ready)?;
+            // Dihitung SEBELUM menyalin: setelah rename, /proc/self/exe menjadi "… (deleted)".
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let exe = self.install_dir.join(exe.file_name().ok_or_else(not_ready)?);
+            apply(&staged, &self.install_dir)?;
+            if let Some(work) = staged.ancestors().find(|a| a.parent().map(|p| p.ends_with("update")).unwrap_or(false)) {
+                let _ = std::fs::remove_dir_all(work);
+            }
+            exe
+        };
         std::process::Command::new("sh")
             .args(relaunch_args(std::process::id(), &exe))
             .stdin(std::process::Stdio::null())

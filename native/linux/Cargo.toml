@@ -18,6 +18,11 @@ name = "Jejak"
 path = "src/main.rs"
 required-features = ["ui"]
 
+# Dijalankan sebagai root lewat pkexec untuk memasang pembaruan .deb (tanpa GTK).
+[[bin]]
+name = "jejak-update-helper"
+path = "src/update_helper.rs"
+
 [features]
 # Inti (tanpa GTK) selalu terbangun dan teruji di mesin mana pun; jendela GTK
 # hanya dengan fitur `ui` (butuh libgtk-3-dev dan libwebkit2gtk-4.1-dev).

@@ -20,6 +20,7 @@ import {
   type UpdaterState,
   type UpdaterStatus,
 } from "../lib/desktop";
+import { CopyButton } from "./CopyButton";
 import { Select } from "./Select";
 
 export interface AppUpdateSettingsProps {
@@ -101,6 +102,17 @@ export function AppUpdateView(props: AppUpdateViewProps) {
           </p>
           {status?.date !== undefined && <p class="jk-note">Dirilis {status.date.slice(0, 10)}.</p>}
           {status?.notes !== undefined && <pre class="jk-update-notes">{status.notes}</pre>}
+          {status?.error !== undefined && (
+            <p class="jk-error-line" role="alert">
+              {status.error}
+            </p>
+          )}
+          {status?.systemPassword === true && (
+            <p class="jk-note">
+              Sistem akan meminta sandi laptop ini untuk memasang pembaruan. Jejak tidak melihat
+              sandinya.
+            </p>
+          )}
           <div class="jk-form-actions">
             <button
               type="button"
@@ -132,7 +144,13 @@ export function AppUpdateView(props: AppUpdateViewProps) {
         </div>
       )}
 
-      {state === "installing" && <p class="jk-note">Pemasangan sedang berjalan…</p>}
+      {state === "installing" && (
+        <p class="jk-note">
+          {status?.systemPassword === true
+            ? "Isi sandi di jendela sistem untuk melanjutkan pemasangan."
+            : "Pemasangan sedang berjalan…"}
+        </p>
+      )}
 
       {state === "ready" && (
         <div class="jk-update-box">
@@ -159,6 +177,16 @@ export function AppUpdateView(props: AppUpdateViewProps) {
           <p class="jk-error-line" role="alert">
             {status?.error ?? "Pembaruan gagal."}
           </p>
+          {status?.command !== undefined && (
+            <>
+              <pre class="jk-update-notes">
+                <code>{status.command}</code>
+              </pre>
+              <div class="jk-form-actions">
+                <CopyButton text={status.command} label="Salin perintah" />
+              </div>
+            </>
+          )}
           <div class="jk-form-actions">
             <button
               type="button"

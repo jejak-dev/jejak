@@ -1,11 +1,12 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use blake2::{Blake2b512, Digest};
 use ed25519_dalek::{Signer, SigningKey};
+use jejak_desktop::deb;
 use jejak_desktop::manifest::{self, Manifest, Settings, SettingsStore};
 use jejak_desktop::minisign::PublicKey;
 use jejak_desktop::semver::Semver;
 use jejak_desktop::update_state::{Phase, Status};
-use jejak_desktop::updater::{self, Config, Updater};
+use jejak_desktop::updater::{self, Config, InstallKind, Updater};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -148,6 +149,7 @@ fn rig(current: &str, pubkey: &str, base: &str, allow_insecure: bool) -> Rig {
     std::fs::create_dir_all(&install).unwrap();
     let base = base.to_string();
     let updater = Updater::new(Config {
+        kind: InstallKind::Archive,
         current: Semver::parse(current).unwrap(),
         install_dir: install.clone(),
         work_dir: work.clone(),
@@ -370,4 +372,241 @@ fn service_restart_requires_ready_update() {
     svc.apply_settings(Settings { auto_check: false, channel: "beta".into() }).unwrap();
     assert_eq!(svc.settings(), Settings { auto_check: false, channel: "beta".into() });
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- Pembantu root .deb ----
+
+struct Temp(PathBuf);
+
+impl Temp {
+    fn new() -> Temp {
+        let dir = std::env::temp_dir().join(format!("jejak-deb-{}", jejak_desktop::token::generate().unwrap()));
+        std::fs::create_dir_all(dir.join("work")).unwrap();
+        Temp(dir)
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[derive(Clone)]
+struct FakeDpkg {
+    package: &'static str,
+    arch: &'static str,
+    version: &'static str,
+    installed: &'static str,
+    apt_fails: bool,
+}
+
+const DPKG: FakeDpkg = FakeDpkg { package: "jejak", arch: "amd64", version: "0.2.0", installed: "0.1.0", apt_fails: false };
+
+/// Menjalankan pembantu dengan alat palsu. Mengembalikan (hasil, isi yang dipasang apt).
+fn run_helper(f: &FakeDpkg, t: &Temp, source: &Path, signature: &str, pubkey: &str) -> (Result<(), deb::Failure>, Option<Vec<u8>>) {
+    let installed: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+    let ran = |ok: bool, stdout: &str, stderr: &str| Ok(deb::Ran { ok, stdout: stdout.into(), stderr: stderr.into() });
+    let run = |program: &str, args: &[&str]| match program {
+        "/usr/bin/dpkg-deb" => match args[2] {
+            "Package" => {
+                // Sumber ditukar sesudah disalin: tak boleh berpengaruh.
+                std::fs::write(source, b"jahat").unwrap();
+                ran(true, &format!("{}\n", f.package), "")
+            }
+            "Architecture" => ran(true, f.arch, ""),
+            _ => ran(true, f.version, ""),
+        },
+        "/usr/bin/dpkg-query" => ran(true, f.installed, ""),
+        "/usr/bin/dpkg" => {
+            let v = |s: &str| Semver::parse(s).unwrap();
+            ran(v(args[1]) > v(args[3]), "", "")
+        }
+        "/usr/bin/apt-get" => {
+            assert_eq!(args[..5], ["install", "-y", "--no-install-recommends", "-o", "DPkg::Lock::Timeout=60"]);
+            let copy = Path::new(args[5]);
+            assert!(copy.starts_with(t.0.join("work")));
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(copy).unwrap().permissions().mode() & 0o777, 0o644);
+            assert_eq!(std::fs::metadata(copy.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o755);
+            *installed.lock().unwrap() = Some(std::fs::read(copy).unwrap());
+            ran(!f.apt_fails, "", "W: abaikan\nE: dependensi rusak\n\n")
+        }
+        other => panic!("perintah tak terduga: {other}"),
+    };
+    let helper = deb::Helper { pubkey, work_parent: &t.0.join("work"), arch: "amd64", run: &run };
+    let result = deb::install_package(&helper, source, signature);
+    assert_eq!(std::fs::read_dir(t.0.join("work")).unwrap().count(), 0, "salinan harus dihapus");
+    let installed = installed.lock().unwrap().take();
+    (result, installed)
+}
+
+#[test]
+fn helper_installs_only_the_verified_copy() {
+    let signer = TestSigner::new(3);
+    let t = Temp::new();
+    let source = t.0.join("x.deb");
+    std::fs::write(&source, b"paket asli").unwrap();
+    let (result, installed) = run_helper(&DPKG, &t, &source, &signer.sign(b"paket asli"), &signer.pubkey());
+    assert_eq!(result, Ok(()));
+    assert_eq!(installed.as_deref(), Some(&b"paket asli"[..]));
+}
+
+#[test]
+fn helper_rejects_bad_input() {
+    let signer = TestSigner::new(3);
+    let (key, sig) = (signer.pubkey(), signer.sign(b"paket"));
+    let t = Temp::new();
+    let source = t.0.join("x.deb");
+    let code = |f: &FakeDpkg, source: &Path, sig: &str| {
+        std::fs::write(t.0.join("x.deb"), b"paket").unwrap();
+        let (result, installed) = run_helper(f, &t, source, sig, &key);
+        assert_eq!(installed.is_some(), matches!(result, Err((deb::EXIT_APT, _))));
+        result.unwrap_err().0
+    };
+    assert_eq!(code(&DPKG, &source, &signer.sign(b"lain")), deb::EXIT_SIGNATURE);
+    assert_eq!(code(&DPKG, &t.0.join("tak-ada.deb"), &sig), deb::EXIT_SIGNATURE);
+    assert_eq!(code(&DPKG, &t.0, &sig), deb::EXIT_SIGNATURE);
+    let link = t.0.join("link.deb");
+    std::os::unix::fs::symlink(&source, &link).unwrap();
+    assert_eq!(code(&DPKG, &link, &sig), deb::EXIT_SIGNATURE);
+    for f in [
+        FakeDpkg { package: "lain", ..DPKG },
+        FakeDpkg { arch: "arm64", ..DPKG },
+        FakeDpkg { version: "0.1.0", ..DPKG },
+        FakeDpkg { version: "0.0.9", ..DPKG },
+        FakeDpkg { installed: "", ..DPKG },
+    ] {
+        assert_eq!(code(&f, &source, &sig), deb::EXIT_PACKAGE);
+    }
+    std::fs::write(&source, b"paket").unwrap();
+    let (result, _) = run_helper(&FakeDpkg { apt_fails: true, ..DPKG }, &t, &source, &sig, &key);
+    assert_eq!(result, Err((deb::EXIT_APT, "E: dependensi rusak".to_string())));
+    std::fs::write(&source, b"paket").unwrap();
+    assert_eq!(run_helper(&DPKG, &t, &source, &sig, "").0.unwrap_err().0, deb::EXIT_SIGNATURE);
+}
+
+#[test]
+fn install_kind_needs_both_system_dir_and_dpkg_list() {
+    let t = Temp::new();
+    let list = t.0.join("jejak.list");
+    assert!(!deb::is_deb_install(Path::new(deb::INSTALL_DIR), &list));
+    std::fs::write(&list, "").unwrap();
+    assert!(deb::is_deb_install(Path::new(deb::INSTALL_DIR), &list));
+    assert!(!deb::is_deb_install(&t.0, &list));
+    assert!(manifest::deb_platform_key().ends_with("-native-deb"));
+}
+
+// ---- Pembaru jenis Deb ----
+
+type Calls = Arc<Mutex<Vec<Vec<String>>>>;
+
+/// Rig .deb; `codes` = jawaban pkexec berurutan (`None` = pkexec tak ada).
+fn deb_rig(codes: &[Option<i32>], sign_other: bool) -> (Rig, Calls, String) {
+    let signer = TestSigner::new(3);
+    let data = b"isi paket deb".to_vec();
+    let sig = signer.sign(if sign_other { b"lain" } else { &data });
+    let (base, routes) = serve();
+    {
+        let mut r = routes.lock().unwrap();
+        let json = manifest_json("0.2.0", &format!("{base}/a.deb"), &sig).replace("-native\"", "-native-deb\"");
+        r.insert("/beta/latest.json".into(), (200, json.into_bytes()));
+        r.insert("/a.deb".into(), (200, data));
+    }
+    let calls: Calls = Arc::default();
+    let seen = calls.clone();
+    let mut codes = codes.to_vec().into_iter();
+    let codes = Mutex::new(move || codes.next().expect("pkexec dipanggil terlalu sering"));
+    let elevate: updater::Elevate = Box::new(move |args| {
+        seen.lock().unwrap().push(args.to_vec());
+        match (codes.lock().unwrap())() {
+            Some(code) => Ok((Some(code), "E: dependensi rusak\n".into())),
+            None => Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
+        }
+    });
+    let mut rig = rig("0.1.0", &signer.pubkey(), &base, true);
+    // Folder berpetik memastikan perintah terminal dikutip aman.
+    rig.work = rig.root.join("ker'ja");
+    rig.updater = Updater::new(Config {
+        kind: InstallKind::Deb(elevate),
+        current: Semver::parse("0.1.0").unwrap(),
+        install_dir: rig.install.clone(),
+        work_dir: rig.work.clone(),
+        pubkey: signer.pubkey(),
+        platform_key: "linux-x86_64-native-deb".into(),
+        endpoint: Box::new(move |_| Some(format!("{base}/beta/latest.json"))),
+        allow_insecure: true,
+    });
+    (rig, calls, sig)
+}
+
+fn deb_install(rig: &Rig) -> Status {
+    rig.updater.install().unwrap();
+    wait_for(&rig.updater, &[Phase::Ready, Phase::Error, Phase::Available])
+}
+
+fn downloaded_deb(rig: &Rig) -> Option<PathBuf> {
+    let work = std::fs::read_dir(&rig.work).ok()?.flatten().next()?.path();
+    std::fs::read_dir(work).ok()?.flatten().next().map(|e| e.path())
+}
+
+#[test]
+fn deb_success_calls_helper_and_restarts_without_copying() {
+    let (rig, calls, sig) = deb_rig(&[Some(0)], false);
+    assert_eq!(rig.updater.status().to_json()["systemPassword"], true);
+    assert_eq!(rig.updater.check("beta").state, Phase::Available);
+    let s = deb_install(&rig);
+    assert_eq!(s.state, Phase::Ready, "{:?}", s.error);
+    assert!(s.to_json().get("command").is_none() && s.to_json()["systemPassword"] == true);
+    let args = calls.lock().unwrap()[0].clone();
+    assert_eq!(args[..2], ["--disable-internal-agent", deb::HELPER]);
+    assert!(args[2].ends_with(&format!("/jejak_0.2.0_{}.deb", deb::arch())), "{}", args[2]);
+    assert_eq!(args[3], sig);
+    assert!(downloaded_deb(&rig).is_none() && rig.updater.staged_dir().is_none());
+
+    let store = SettingsStore::new(rig.root.join("u.json"), "0.1.0");
+    let service = updater::UpdateService::new(Some(rig.updater.clone()), store, rig.install.clone());
+    service.prepare_restart().unwrap();
+    assert!(std::fs::read_dir(&rig.install).unwrap().next().is_none());
+}
+
+#[test]
+fn deb_cancel_restores_pending_update() {
+    let (rig, calls, _) = deb_rig(&[Some(126), Some(0)], false);
+    rig.updater.check("beta");
+    let s = deb_install(&rig);
+    assert_eq!((s.state, s.version.as_deref()), (Phase::Available, Some("0.2.0")));
+    assert!(s.error.is_some() && s.command.is_none());
+    assert!(downloaded_deb(&rig).is_none());
+    let s = deb_install(&rig);
+    assert_eq!((s.state, s.error), (Phase::Ready, None));
+    assert_eq!(calls.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn deb_failures_offer_a_command_only_when_it_can_help() {
+    for (code, manual) in [(Some(127), true), (None, true), (Some(22), true), (Some(20), false), (Some(21), false)] {
+        let (rig, _calls, _) = deb_rig(&[code], false);
+        rig.updater.check("beta");
+        let s = deb_install(&rig);
+        assert_eq!(s.state, Phase::Error, "{code:?}");
+        assert!(s.error.is_some(), "{code:?}");
+        match downloaded_deb(&rig) {
+            Some(path) => {
+                assert!(manual, "{code:?}: berkas harus dihapus");
+                let quoted = path.to_str().unwrap().replace('\'', "'\\''");
+                assert_eq!(s.command, Some(format!("sudo apt install '{quoted}'")), "{code:?}");
+            }
+            None => assert!(!manual && s.command.is_none(), "{code:?}: {:?}", s.command),
+        }
+        assert!(rig.updater.check("beta").command.is_none(), "{code:?}: perintah lama tersisa");
+    }
+}
+
+#[test]
+fn deb_bad_signature_never_reaches_pkexec() {
+    let (rig, calls, _) = deb_rig(&[], true);
+    rig.updater.check("beta");
+    assert_eq!(deb_install(&rig).state, Phase::Error);
+    assert!(calls.lock().unwrap().is_empty() && downloaded_deb(&rig).is_none());
 }

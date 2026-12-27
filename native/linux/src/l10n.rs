@@ -67,6 +67,11 @@ const ENGLISH: &[(&str, &str)] = &[
     ("bridge.unknown_command", "unknown command: %@"),
     ("bridge.rejected", "bridge message rejected: unknown origin"),
     ("update.incomplete", "update settings are incomplete"),
+    ("deb.cancelled", "Installation cancelled. Nothing changed."),
+    ("deb.no_dialog", "The system password window could not be opened or the password was rejected. Install from a terminal:"),
+    ("deb.rejected", "The update file was rejected: invalid signature."),
+    ("deb.mismatch", "the update package does not match (name, architecture, or version)"),
+    ("deb.failed", "Package installation failed: %@"),
 ];
 
 /// Teks terlokalisasi; `%@` diganti argumen berurutan.

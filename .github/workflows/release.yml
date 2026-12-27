@@ -537,13 +537,18 @@ jobs:
         run: |
           if [ "${{ needs.gerbang.outputs.channel }}" = "beta" ]; then TAG=beta; else TAG="$GITHUB_REF_NAME"; fi
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            # Tanda tangan arsip tar.gz dan potongan manifest; kunci platform mengikuti arsitektur.
+            # Tanda tangan tar.gz dan .deb, lalu potongan manifest; kunci platform mengikuti arsitektur.
             TGZ="$(ls native/linux/build/*.tar.gz)"
+            DEB="$(ls native/linux/build/*.deb)"
             bun x tauri signer sign "$TGZ" > /dev/null
+            bun x tauri signer sign "$DEB" > /dev/null
             SIG="$(tr -d '\r\n' < "$TGZ.sig")"
-            URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$TGZ")"
+            SIG_DEB="$(tr -d '\r\n' < "$DEB.sig")"
+            BASE="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
             ARCH="$([ '${{ matrix.arch }}' = amd64 ] && echo x86_64 || echo aarch64)"
-            printf '{"linux-%s-native": {"signature": "%s", "url": "%s"}}\n' "$ARCH" "$SIG" "$URL" > "native/linux/build/platform-native-linux-$ARCH.json"
+            printf '{"linux-%s-native": {"signature": "%s", "url": "%s"}, "linux-%s-native-deb": {"signature": "%s", "url": "%s"}}\n' \
+              "$ARCH" "$SIG" "$BASE/$(basename "$TGZ")" "$ARCH" "$SIG_DEB" "$BASE/$(basename "$DEB")" \
+              > "native/linux/build/platform-native-linux-$ARCH.json"
           else
             echo "::notice::TAURI_SIGNING_PRIVATE_KEY kosong, arsip tidak ditandatangani (tanpa pembaruan otomatis)."
           fi

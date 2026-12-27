@@ -192,6 +192,40 @@ describe("AppUpdateView", () => {
     expect(teks).toContain("Coba lagi");
   });
 
+  test("paket .deb: peringatan sandi saat tersedia, juga galat pembatalan", () => {
+    const biasa = textOf(AppUpdateView(props({ status: { state: "available" } })) as ComponentChild);
+    expect(biasa).not.toContain("sandi");
+    const status: UpdaterStatus = {
+      state: "available",
+      systemPassword: true,
+      error: "Pemasangan dibatalkan. Tidak ada yang berubah.",
+    };
+    const teks = textOf(AppUpdateView(props({ status })) as ComponentChild);
+    expect(teks).toContain("Jejak tidak melihat sandinya.");
+    expect(teks).toContain("Pemasangan dibatalkan.");
+    expect(teks.indexOf("meminta sandi")).toBeLessThan(teks.lastIndexOf("Perbarui"));
+  });
+
+  test("paket .deb: saat memasang meminta mengisi sandi di jendela sistem", () => {
+    const status: UpdaterStatus = { state: "installing", systemPassword: true };
+    const teks = textOf(AppUpdateView(props({ status })) as ComponentChild);
+    expect(teks).toContain("Isi sandi di jendela sistem");
+    expect(teks).not.toContain("Pemasangan sedang berjalan");
+  });
+
+  test("galat dengan perintah cadangan menampilkannya beserta tombol salin", () => {
+    const command = "sudo apt install '/home/a/x.deb'";
+    const vnode = AppUpdateView(
+      props({ status: { state: "error", error: "gagal", command } }),
+    ) as ComponentChild;
+    expect(textOf(byTag(vnode, "code")[0]!.props.children as ComponentChild)).toBe(command);
+    expect(
+      byTag(vnode, "button").some((b) => propsOf(b)["aria-label"] === "Salin perintah"),
+    ).toBe(true);
+    const tanpa = AppUpdateView(props({ status: { state: "error", error: "gagal" } }));
+    expect(byTag(tanpa as ComponentChild, "code")).toHaveLength(0);
+  });
+
   test("pengaturan punya kotak periksa otomatis dan pilihan kanal", () => {
     const vnode = AppUpdateView(props()) as ComponentChild;
     const checkbox = byTag(vnode, "input").filter(
