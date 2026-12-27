@@ -1,0 +1,19 @@
+#!/bin/sh
+# Memasang profil AppArmor Jejak (Ubuntu 23.10+). Kegagalan tak menggagalkan pemasangan.
+set -e
+TEMPLATE=/usr/lib/jejak/apparmor-profile
+PROFILE=/etc/apparmor.d/jejak
+MARK='Dibuat oleh paket jejak'
+
+# abi 4.0 tak ada di AppArmor 3 (Ubuntu 22.04): dilewati.
+if [ "$1" = configure ] && [ -e /etc/apparmor.d/abi/4.0 ] && command -v apparmor_parser >/dev/null 2>&1; then
+  # Profil bernama sama buatan orang lain dibiarkan.
+  if [ ! -e "$PROFILE" ] || grep -q "$MARK" "$PROFILE"; then
+    if apparmor_parser -Q -K "$TEMPLATE" >/dev/null 2>&1 && install -m 644 "$TEMPLATE" "$PROFILE"; then
+      if command -v aa-enabled >/dev/null 2>&1 && aa-enabled --quiet 2>/dev/null; then
+        apparmor_parser -r -T -W "$PROFILE" || echo "jejak: profil AppArmor belum termuat" >&2
+      fi
+    fi
+  fi
+fi
+exit 0

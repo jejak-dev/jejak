@@ -1,0 +1,13 @@
+#!/bin/sh
+# Membongkar profil AppArmor buatan paket saat dicopot (bukan saat upgrade).
+set -e
+PROFILE=/etc/apparmor.d/jejak
+MARK='Dibuat oleh paket jejak'
+
+if { [ "$1" = remove ] || [ "$1" = purge ]; } && [ -f "$PROFILE" ] && grep -q "$MARK" "$PROFILE"; then
+  if command -v apparmor_parser >/dev/null 2>&1 && command -v aa-enabled >/dev/null 2>&1 && aa-enabled --quiet 2>/dev/null; then
+    apparmor_parser -R "$PROFILE" || true
+  fi
+  rm -f "$PROFILE"
+fi
+exit 0

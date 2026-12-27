@@ -1,0 +1,9 @@
+# Dibuat oleh paket jejak; dihapus saat paket dicopot.
+# Izin user namespace untuk sandbox (bwrap) yang dijalankan server Jejak (Ubuntu 23.10+).
+abi <abi/4.0>,
+include <tunables/global>
+
+profile jejak /usr/lib/jejak/jejak-server flags=(unconfined) {
+  userns,
+  include if exists <local/jejak>
+}

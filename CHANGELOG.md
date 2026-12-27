@@ -6,6 +6,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+### Ditambahkan
+
+- Linux (.deb): paket memasang izin sandbox (AppArmor) untuk Jejak di Ubuntu 23.10+, tanpa langkah manual.
+
 ## [0.2.0-beta.12] - 2026-12-27
 
 ### Ditambahkan

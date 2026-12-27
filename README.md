@@ -47,7 +47,10 @@ machine, an agent drives it, and you watch the work in a timeline.
 
 ### Sandbox on Ubuntu 23.10+
 
-Ubuntu 23.10 and newer restrict unprivileged user namespaces with AppArmor. If
+Ubuntu 23.10 and newer restrict unprivileged user namespaces with AppArmor. The
+`.deb` package (0.2.0-beta.13 and newer) installs a permission for the Jejak
+server only (`/etc/apparmor.d/jejak`), so it needs no manual step. For the tar.gz
+build, older packages, or running from source: if
 `bwrap` is installed but sandboxed turns fail with
 `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`, add an AppArmor
 profile for `bwrap`:

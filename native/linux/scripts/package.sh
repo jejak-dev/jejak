@@ -5,7 +5,8 @@
 #
 # Hasil di native/linux/build/: Jejak-native_<versi>_<arch>-linux.tar.gz dan
 # jejak_<versi>_<arch>.deb (bila dpkg-deb ada). Tata letak deb:
-#   /usr/lib/jejak/{Jejak,jejak-server}   /usr/bin/jejak-desktop -> ../lib/jejak/Jejak
+#   /usr/lib/jejak/{Jejak,jejak-server,apparmor-profile}
+#   /usr/bin/jejak-desktop -> ../lib/jejak/Jejak
 #   /usr/share/applications/jejak.desktop   /usr/share/icons/hicolor/128x128/apps/jejak.png
 set -euo pipefail
 AKAR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -39,6 +40,8 @@ if command -v dpkg-deb >/dev/null 2>&1; then
   install -m 755 "$APP" "$D/usr/lib/jejak/Jejak"
   install -m 755 "$SIDECAR" "$D/usr/lib/jejak/jejak-server"
   ln -s ../lib/jejak/Jejak "$D/usr/bin/jejak-desktop"
+  install -m 644 "$AKAR/packaging/apparmor-profile" "$D/usr/lib/jejak/apparmor-profile"
+  install -m 755 "$AKAR/packaging/postinst" "$AKAR/packaging/postrm" "$D/DEBIAN/"
   install -m 644 "$REPO/src-tauri/icons/128x128.png" "$D/usr/share/icons/hicolor/128x128/apps/jejak.png"
   cat > "$D/usr/share/applications/jejak.desktop" <<DESK
 [Desktop Entry]
@@ -60,6 +63,7 @@ Priority: optional
 Architecture: ${ARCH}
 Installed-Size: ${SIZE}
 Depends: libgtk-3-0, libwebkit2gtk-4.1-0
+Recommends: bubblewrap, socat
 Maintainer: Jejak <noreply@users.noreply.github.com>
 Description: Jejak (cangkang native)
  Jendela GTK dan WebKitGTK di sekitar server Jejak lokal.
