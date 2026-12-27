@@ -40,14 +40,14 @@ function daftarSesi(page: Page) {
 }
 
 /**
- * Baris satu sesi di sidebar.
+ * Baris satu sesi di proyeknya (bukan salinannya di "Perlu perhatian").
  *
  * Dicari lewat teks yang ditampilkan, bukan nama aksesibel: nama baris
  * berakhiran waktu ("… baru") dan berubah, sementara tombol "Aksi sesi …"
  * punya nama aksesibel yang memuat judul sesi juga.
  */
 export function barisSesi(page: Page, judul: string) {
-  return daftarSesi(page).getByRole("button").filter({ hasText: judul });
+  return daftarSesi(page).locator(".jk-session-row").filter({ hasText: judul });
 }
 
 /**
