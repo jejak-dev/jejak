@@ -43,8 +43,14 @@ export interface AndroidDevice {
   kind: DeviceKind;
   state: DeviceState;
   avd?: string;
+  /** Hanya perangkat fisik yang mengaku tablet. */
+  tablet?: true;
   owned: boolean;
 }
+
+/** Nama dagang bila pabrikan mengisinya; `model` sering hanya kode ("2405CRPFDG"). */
+const LABEL_COMMAND =
+  "getprop ro.product.marketname; getprop ro.config.marketing_name; echo; getprop ro.build.characteristics";
 
 export interface AndroidOverview {
   tools: { adb: boolean; scrcpy: string | null; emulator: boolean; problem?: string };
@@ -71,6 +77,7 @@ export class AndroidManager {
   private readonly findTools: () => Promise<AndroidTools>;
   private readonly owned = new Map<string, OwnedEmulator>();
   private readonly avdNames = new Map<string, string>();
+  private readonly labels = new Map<string, { name?: string; tablet: boolean }>();
   private readonly booted = new Set<string>();
   /** Rotasi yang diubah tombol Putar, per serial. */
   private readonly rotations = new Map<string, { before: string; turned: boolean }>();
@@ -128,6 +135,19 @@ export class AndroidManager {
     return this.avdNames.get(serial);
   }
 
+  private async labelOf(adb: string, serial: string): Promise<{ name?: string; tablet: boolean }> {
+    const known = this.labels.get(serial);
+    if (known !== undefined) return known;
+    const result = await this.system.exec([adb, "-s", serial, "shell", LABEL_COMMAND], 3000);
+    if (result.code !== 0) return { tablet: false };
+    const lines = text(result).trimEnd().split("\n").map((line) => line.trim());
+    const traits = (lines.pop() ?? "").split(",");
+    const name = lines.find((line) => line !== "")?.slice(0, 80);
+    const label = { ...(name === undefined ? {} : { name }), tablet: traits.includes("tablet") };
+    this.labels.set(serial, label);
+    return label;
+  }
+
   /** Emulator milik Jejak baru "siap" sesudah Android selesai boot. */
   private async stillBooting(adb: string, serial: string): Promise<boolean> {
     if (!this.owned.has(serial) || this.booted.has(serial)) return false;
@@ -141,12 +161,14 @@ export class AndroidManager {
     const ready = device.state === "siap";
     const avd = device.kind === "emulator" && ready ? await this.avdOf(adb, device.serial) : undefined;
     const known = avd ?? this.owned.get(device.serial)?.avd;
+    const label = device.kind === "fisik" && ready ? await this.labelOf(adb, device.serial) : undefined;
     return {
       serial: device.serial,
-      name: known?.replaceAll("_", " ") ?? device.model ?? device.serial,
+      name: known?.replaceAll("_", " ") ?? label?.name ?? device.model ?? device.serial,
       kind: device.kind,
       state: ready && (await this.stillBooting(adb, device.serial)) ? "offline" : device.state,
       ...(known === undefined ? {} : { avd: known }),
+      ...(label?.tablet === true ? { tablet: true as const } : {}),
       owned: this.owned.has(device.serial),
     };
   }
@@ -161,6 +183,9 @@ export class AndroidManager {
     // Emulator yang hilang dari daftar tak boleh mewariskan namanya.
     for (const serial of this.avdNames.keys()) {
       if (!listed.some((device) => device.serial === serial)) this.avdNames.delete(serial);
+    }
+    for (const serial of this.labels.keys()) {
+      if (!listed.some((device) => device.serial === serial)) this.labels.delete(serial);
     }
     const devices = adb === undefined ? [] : await Promise.all(listed.map((device) => this.describe(adb, device)));
     return {

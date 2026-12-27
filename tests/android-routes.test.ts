@@ -65,6 +65,31 @@ describe("rute Android", () => {
     });
   });
 
+  test("perangkat fisik memakai nama dagang dan ditandai tablet; dibaca sekali", async () => {
+    const system = new FakeSystem();
+    system.devices = "PAD1 device model:2405CRPFDG\nHP1 device model:SM_X1\nHP2 unauthorized\n";
+    const labels: Record<string, string> = {
+      PAD1: "Redmi Pad Pro\n\n\ntablet,nosdcard\n",
+      HP1: "\n\n\ndefault\n",
+    };
+    let asked = 0;
+    const exec = system.exec.bind(system);
+    system.exec = async (command, ...rest) => {
+      const output = command[3] === "shell" ? labels[command[2]!] : undefined;
+      if (output === undefined || !command[4]!.includes("marketname")) return exec(command, ...rest);
+      asked += 1;
+      return { code: 0, stdout: new TextEncoder().encode(output), stderr: "" } as never;
+    };
+    const manager = fakeManager(system);
+    await manager.overview();
+    expect((await manager.overview()).devices).toEqual([
+      { serial: "PAD1", name: "Redmi Pad Pro", kind: "fisik", state: "siap", tablet: true, owned: false },
+      { serial: "HP1", name: "SM X1", kind: "fisik", state: "siap", owned: false },
+      { serial: "HP2", name: "HP2", kind: "fisik", state: "belum-diizinkan", owned: false },
+    ]);
+    expect(asked).toBe(2);
+  });
+
   test("nyalakan AVD: port bebas, siap sesudah boot, hanya milik sendiri yang dimatikan", async () => {
     const system = new FakeSystem();
     const manager = fakeManager(system);
