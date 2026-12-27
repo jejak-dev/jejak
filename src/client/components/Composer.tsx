@@ -49,6 +49,8 @@ import { Dropdown, type DropdownSection } from "./Dropdown";
 import { Icon } from "./Icon";
 import { useAttachments } from "./useAttachments";
 import { useDictation } from "../lib/use-dictation";
+import { NEW_DRAFT_KEY } from "../lib/drafts";
+import { useDraft } from "../lib/use-draft";
 import { useSlashMenu } from "../hooks";
 import { Select } from "./Select";
 import { SlashMenu } from "./SlashMenu";
@@ -133,6 +135,9 @@ function readStoredMode(): PermissionMode {
   return storedModeFrom(readStorage(STORAGE_MODE));
 }
 
+/** Tahanan yang sudah dipulihkan; kembali ke beranda tak menimpa suntingan. */
+const restoredDrafts = new WeakSet<object>();
+
 export function Composer({
   api,
   defaultCwd,
@@ -147,7 +152,7 @@ export function Composer({
   mobile = false,
   voiceMode,
 }: ComposerProps) {
-  const [prompt, setPrompt] = useState("");
+  const { text: prompt, setText: setPrompt, settle } = useDraft(NEW_DRAFT_KEY);
   const [cwd, setCwd] = useState(() => readStorage(STORAGE_CWD) ?? defaultCwd ?? "");
   const [workspaceId, setWorkspaceId] = useState("");
   const [repoPath, setRepoPath] = useState("");
@@ -504,7 +509,8 @@ export function Composer({
 
   // Draf dipulihkan dari tahanan yang dibatalkan: isi prompt dan folder kerja.
   useEffect(() => {
-    if (restoreDraft === undefined) return;
+    if (restoreDraft === undefined || restoredDrafts.has(restoreDraft)) return;
+    restoredDrafts.add(restoreDraft);
     if (restoredIdRef.current === restoreDraft.id) return;
     restoredIdRef.current = restoreDraft.id;
     const teks = restoreDraft.input.prompt;
@@ -575,6 +581,8 @@ export function Composer({
     }
 
     setBusy(true);
+    dict.abort();
+    const sent = prompt;
     try {
       const input: Parameters<ApiClient["createSession"]>[0] = {
         prompt: appendAttachments(
@@ -625,7 +633,7 @@ export function Composer({
       const remembered = briefMode ? undefined : storableMode(permissionMode);
       if (remembered !== undefined) writeStorage(STORAGE_MODE, remembered);
 
-      setPrompt("");
+      settle(sent);
       att.clear();
       setBriefMode(false);
       if (promptRef.current !== null) autosize(promptRef.current);

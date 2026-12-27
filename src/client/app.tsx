@@ -27,6 +27,8 @@ import { SettingsNav } from "./components/SettingsNav";
 import { AppearanceSettings } from "./components/AppearanceSettings";
 import { SelectionToolbar, type SelectionAction } from "./components/SelectionToolbar";
 import { ReplyBar } from "./components/ReplyBar";
+import { dropAttachments } from "./components/useAttachments";
+import { dropSessionDrafts } from "./lib/drafts";
 import { GoalBar } from "./components/GoalBar";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { SessionHeader, Topbar } from "./components/SessionHeader";
@@ -1014,6 +1016,10 @@ export function App() {
   const onArchiveSession = useCallback(
     async (id: string, archived: boolean): Promise<void> => {
       await api.archiveSession(id, archived);
+      if (archived) {
+        dropSessionDrafts(id);
+        dropAttachments(id);
+      }
       await refresh();
       if (archived && id === selectedId) navigate();
     },
@@ -1023,6 +1029,8 @@ export function App() {
   const onDeleteSession = useCallback(
     async (id: string): Promise<void> => {
       await api.deleteSession(id);
+      dropSessionDrafts(id);
+      dropAttachments(id);
       await refresh();
       if (id === selectedId) navigate();
     },

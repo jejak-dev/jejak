@@ -14,6 +14,8 @@ import {
   type AsideEntry,
 } from "../lib/aside-thread";
 import { formatElapsed } from "../lib/background-tasks";
+import { asideDraftKey } from "../lib/drafts";
+import { useDraft } from "../lib/use-draft";
 import { cleanMarkdownForSpeech } from "../lib/speech-out";
 import { useDictation } from "../lib/use-dictation";
 import { useSpeechOut } from "../lib/use-speech-out";
@@ -59,7 +61,7 @@ export function AsideTab({ api, sessionId, enabled, onSent }: AsideTabProps) {
   const { sendMessage } = api;
   const thread = useAsideThread(sessionId);
   const speech = useSpeechOut();
-  const [draft, setDraft] = useState("");
+  const { text: draft, setText: setDraft, flush } = useDraft(asideDraftKey(sessionId));
   const [now, setNow] = useState(() => new Date());
   const listRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -141,6 +143,7 @@ export function AsideTab({ api, sessionId, enabled, onSent }: AsideTabProps) {
     const question = draft.trim();
     if (question === "" || asideBusy(sessionId)) return;
     setDraft("");
+    flush();
     void askAside(api, sessionId, question);
   };
 

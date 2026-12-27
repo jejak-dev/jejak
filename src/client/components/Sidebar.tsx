@@ -5,6 +5,7 @@ import type { HeldPrompt } from "../lib/api";
 import { formatAgo, formatCost, groupSessions } from "../lib/format";
 import { showsBypassMarker } from "../lib/permission-mode";
 import { canMutate, filterSessions, isArchived, splitArchived, validateTitle } from "../lib/sessions";
+import { draftKeys, subscribeDraftPresence } from "../lib/drafts";
 import { childCostUsd, nestChildren, teamStats } from "../lib/team";
 import { notificationSupport, type NotifyPrefs } from "../lib/notify";
 import { loadTheme, nextTheme, themeLabel, type ThemePref } from "../lib/theme";
@@ -158,6 +159,11 @@ export function Sidebar({
 }: SidebarProps) {
   const now = new Date();
   const [query, setQuery] = useState("");
+  const [drafted, setDrafted] = useState(draftKeys);
+  useEffect(() => {
+    setDrafted(draftKeys());
+    return subscribeDraftPresence(() => setDrafted(draftKeys()));
+  }, []);
   const [openRowId, setOpenRowId] = useState<string | undefined>(undefined);
   const [mode, setMode] = useState<RowMode>("menu");
   const [draft, setDraft] = useState("");
@@ -496,6 +502,9 @@ export function Sidebar({
                 aria-hidden={label === undefined ? "true" : undefined}
               />
               <span class="jk-session-title">{session.title}</span>
+              {drafted.has(session.id) && session.id !== selectedId && (
+                <span class="jk-session-draft">Draf</span>
+              )}
               {nested && childCostUsd(session) !== undefined ? (
                 <span class="jk-session-time">{formatCost(childCostUsd(session))}</span>
               ) : (

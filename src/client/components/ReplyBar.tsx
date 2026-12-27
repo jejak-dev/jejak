@@ -13,6 +13,7 @@ import { appendAttachments } from "../lib/attachments";
 import { showsSuggestion, fillSuggestion, replyKeyAction, type Suggestion } from "../lib/suggestion";
 import { caretOf } from "../lib/slash";
 import { useSlashMenu } from "../hooks";
+import { useDraft } from "../lib/use-draft";
 import { useDictation } from "../lib/use-dictation";
 import { AttachButton, AttachmentTray, DropHint } from "./AttachmentParts";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -159,6 +160,9 @@ export function SuggestionChip({ text, onUse, onDismiss }: SuggestionChipProps) 
   );
 }
 
+/** Permintaan isi kolom yang sudah dipasang; remount tak memasangnya dua kali. */
+const appliedDrafts = new WeakSet<object>();
+
 export function ReplyBar({
   api,
   session,
@@ -174,7 +178,7 @@ export function ReplyBar({
   onOpenAside,
   voiceMode,
 }: ReplyBarProps) {
-  const [text, setText] = useState("");
+  const { text, setText, settle } = useDraft(session.id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   /** Saran yang sudah dipakai atau ditutup; nomornya jadi penanda chip mati. */
@@ -225,7 +229,7 @@ export function ReplyBar({
       textareaRef.current?.focus();
     })();
   };
-  const att = useAttachments(api, insertFolders);
+  const att = useAttachments(api, insertFolders, session.id);
   const ctxRef = useRef<HTMLDetailsElement | null>(null);
 
   const sessionId = session.id;
@@ -256,7 +260,8 @@ export function ReplyBar({
   // Teks hasil mundur percakapan ditaruh di kolom input agar bisa disunting.
   // Kutipan wiki memakai `append`: ditambahkan ke teks yang sudah diketik.
   useEffect(() => {
-    if (draft === undefined) return;
+    if (draft === undefined || appliedDrafts.has(draft)) return;
+    appliedDrafts.add(draft);
     const value = draft.text;
     const selection = draft.selection;
     if (selection !== undefined) {
@@ -402,6 +407,8 @@ export function ReplyBar({
     }
     setBusy(true);
     setGoalError(undefined);
+    const sent = text;
+    const sentFiles = att.items;
     try {
       const result = await api.startGoal(sessionId, {
         objective: goalForm.objective,
@@ -409,8 +416,8 @@ export function ReplyBar({
         ...(options.costCapUsd === undefined ? {} : { costCapUsd: options.costCapUsd }),
       });
       setGoalForm(undefined);
-      setText("");
-      att.clear();
+      settle(sent);
+      att.discard(sentFiles);
       if (textareaRef.current !== null) {
         autosize(textareaRef.current);
         textareaRef.current.focus();
@@ -648,15 +655,19 @@ export function ReplyBar({
       return;
     }
     if (!canSend) return;
+    // Hasil dikte yang menyusul tak boleh menulis ulang teks yang sedang dikirim.
+    dict.abort();
+    const sent = text;
+    const sentFiles = att.items;
     const trimmed = appendAttachments(text, att.items);
     setBusy(true);
     setError(undefined);
     try {
       await api.sendMessage(sessionId, trimmed);
-      setText("");
+      settle(sent);
       // Saran lama tak berlaku setelah pesan terkirim.
       setDismissedSeq(suggestion?.seq);
-      att.clear();
+      att.discard(sentFiles);
       if (textareaRef.current !== null) {
         autosize(textareaRef.current);
         textareaRef.current.focus();

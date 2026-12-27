@@ -1,4 +1,4 @@
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { ApiClient } from "../lib/api";
 import {
   fileUriToPath,
@@ -28,51 +28,94 @@ function readBase64(file: File): Promise<string> {
   });
 }
 
+/** Lampiran terunggah yang belum dikirim, per kunci, selama halaman terbuka. */
+const kept = new Map<string, Attachment[]>();
+const keptListeners = new Set<(key: string) => void>();
+
+function setKept(key: string, items: Attachment[]): void {
+  if (items.length === 0) kept.delete(key);
+  else kept.set(key, items);
+  for (const listener of keptListeners) listener(key);
+}
+
+/** Buang lampiran tersimpan (mis. sesinya dihapus). */
+export function dropAttachments(key: string): void {
+  setKept(key, []);
+}
+
 /** Lampiran pesan: tambah (paste, drop, pilih berkas), hapus, dan status seret. */
 export function useAttachments(
   api: ApiClient,
   onFolders?: (folders: DroppedFolder[]) => void,
+  /** Bila diisi (id sesi), lampiran bertahan saat komponen dilepas lalu dipasang lagi. */
+  keepKey?: string,
 ) {
-  const [items, setItems] = useState<Attachment[]>([]);
+  const initial = (): Attachment[] => (keepKey === undefined ? [] : (kept.get(keepKey) ?? []));
+  const [items, setItems] = useState<Attachment[]>(initial);
   const [pending, setPending] = useState(0);
   const [error, setError] = useState<string | undefined>(undefined);
   const [dragging, setDragging] = useState(false);
-  const countRef = useRef(0);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const uploadingRef = useRef(0);
   const depthRef = useRef(0);
+
+  const update = (change: (current: Attachment[]) => Attachment[]): void => {
+    itemsRef.current = change(keepKey === undefined ? itemsRef.current : initial());
+    if (keepKey === undefined) setItems(itemsRef.current);
+    else setKept(keepKey, itemsRef.current);
+  };
+
+  useEffect(() => {
+    if (keepKey === undefined) return;
+    const sync = (key: string): void => {
+      if (key === keepKey) setItems(initial());
+    };
+    keptListeners.add(sync);
+    sync(keepKey);
+    return () => {
+      keptListeners.delete(sync);
+    };
+  }, [keepKey]);
 
   const add = async (files: File[]): Promise<void> => {
     if (files.length === 0) return;
     setError(undefined);
     for (const file of files) {
       const name = pastedName(file, new Date());
-      const reason = rejectReason({ name, size: file.size }, countRef.current);
+      const reason = rejectReason({ name, size: file.size }, itemsRef.current.length + uploadingRef.current);
       if (reason !== undefined) {
         setError(reason);
         continue;
       }
-      countRef.current += 1;
+      uploadingRef.current += 1;
       setPending((value) => value + 1);
       try {
         const saved = await api.uploadAttachment({ name, data: await readBase64(file) });
-        setItems((current) => [...current, saved]);
+        update((current) => [...current, saved]);
       } catch (caught) {
-        countRef.current -= 1;
         setError(caught instanceof Error ? caught.message : `Gagal mengunggah ${name}.`);
       } finally {
+        uploadingRef.current -= 1;
         setPending((value) => value - 1);
       }
     }
   };
 
   const remove = (id: string): void => {
-    countRef.current = Math.max(0, countRef.current - 1);
-    setItems((current) => current.filter((item) => item.id !== id));
+    update((current) => current.filter((item) => item.id !== id));
     setError(undefined);
   };
 
   const clear = (): void => {
-    countRef.current = 0;
-    setItems([]);
+    update(() => []);
+    setError(undefined);
+  };
+
+  /** Buang hanya lampiran yang sudah terkirim; yang baru ditambah tetap ada. */
+  const discard = (sent: readonly Attachment[]): void => {
+    const ids = new Set(sent.map((item) => item.id));
+    update((current) => current.filter((item) => !ids.has(item.id)));
     setError(undefined);
   };
 
@@ -119,5 +162,5 @@ export function useAttachments(
     },
   };
 
-  return { items, pending, error, dragging, add, remove, clear, onPaste, dropProps, setError };
+  return { items, pending, error, dragging, add, remove, clear, discard, onPaste, dropProps, setError };
 }
