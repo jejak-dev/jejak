@@ -4782,6 +4782,11 @@ h2.jk-md-heading {
   min-width: 0;
 }
 
+.jk-panel-file-head .jk-link-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
 .jk-panel-file-head .jk-panel-name {
   flex: 1;
   min-width: 0;
@@ -4825,7 +4830,14 @@ h2.jk-md-heading {
   overflow-y: auto;
 }
 
+/* Tombol turun ke baris kedua bila sempit, supaya nama berkas tetap terbaca. */
+.jk-file-main > .jk-panel-file-head .jk-panel-name {
+  min-width: 100px;
+}
+
 .jk-file-main > .jk-panel-file-head {
+  flex-wrap: wrap;
+  row-gap: 6px;
   position: sticky;
   top: 0;
   z-index: 1;

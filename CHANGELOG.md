@@ -15,6 +15,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 - Tab Berkas: berkas terbuka dan suntingan yang belum disimpan tidak lagi hilang saat tab dipindah, panel ditutup, sesi berganti, atau halaman dimuat ulang. Menutup tab yang berisi suntingan kini bertanya dulu, dan tabnya diberi titik penanda.
 
+- Tab Berkas: nama berkas tetap terlihat saat menyunting di panel yang sempit.
+
 - Terminal tidak lagi hilang saat pindah tab atau sesi, menutup panel, atau memuat ulang halaman: shell tetap hidup dan tersambung lagi beserta layarnya. Shell berhenti saat tabnya ditutup, sesinya dihapus, atau 8 jam tidak dipakai.
 
 ## [0.2.0-beta.11] - 2026-12-27
