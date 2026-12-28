@@ -151,6 +151,7 @@ describe("izin tool browser", () => {
       ["browser_close_tab", "Tutup tab browser"],
       ["browser_back", "Kembali di browser"],
       ["browser_hover", "Arahkan kursor di browser"],
+      ["browser_upload", "Unggah berkas di browser"],
     ];
     for (const [tool, nama] of judul) {
       const view = describePermission(`${prefix}${tool}`, {}, CWD);
@@ -172,6 +173,22 @@ describe("izin tool browser", () => {
     expect(arahkan.lead).toBe("Mengarahkan kursor ke elemen");
     expect(arahkan.target).toBe("elemen #4");
     expect(arahkan.preview).toEqual({ kind: "browser", label: "elemen", lines: ["#4"] });
+
+    const panjang = `${"p".repeat(300)}/laporan.pdf`;
+    const unggah = describePermission(
+      `${prefix}browser_upload`,
+      { ref: 1, paths: ["a.png", panjang] },
+      CWD,
+    );
+    expect(unggah.lead).toBe("Mengirim berkas dari komputer ke halaman web");
+    expect(unggah.target).toBe("2 berkas");
+    expect(unggah.warning).toBe("Jangan setujui bila berkas berisi rahasia");
+    expect(unggah.preview).toEqual({
+      kind: "browser",
+      label: "berkas",
+      // Nama berkas di ujung path harus tetap terbaca.
+      lines: ["a.png", `…${panjang.slice(-200)}`],
+    });
 
     const ketik = describePermission(`${prefix}browser_type`, { ref: 2, text: "halo" }, CWD);
     expect(ketik.preview).toEqual({ kind: "browser", label: "teks yang diketik", lines: ["halo"] });

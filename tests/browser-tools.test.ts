@@ -190,6 +190,7 @@ describe("definisi tool browser", () => {
       "browser_network",
       "browser_wait",
       "browser_hover",
+      "browser_upload",
     ]);
     for (const definisi of tools.definitions) {
       expect(definisi.description.length).toBeGreaterThan(10);

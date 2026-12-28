@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import type { AuditStore } from "../audit/audit-store";
 import { recordAudit } from "../audit/record";
 import type { McpToolDefinition, McpToolOutcome } from "../memory/mcp-http";
@@ -12,6 +13,7 @@ import {
   type WaitCondition,
 } from "./browser-manager";
 import { bermasalah, type ConsoleEntry, type NetworkEntry } from "./page-log";
+import { MAX_UPLOAD_FILES, MAX_UPLOAD_PATH_CHARS, siapkanUnggahan } from "./upload-files";
 
 export interface BrowserToolsOptions {
   /**
@@ -254,6 +256,26 @@ const HOVER_DEFINITION: McpToolDefinition = {
   },
 };
 
+const UPLOAD_DEFINITION: McpToolDefinition = {
+  name: "browser_upload",
+  description:
+    "Unggah berkas dari folder kerja ke halaman. ref = input berkas atau tombol yang membuka pemilih berkas, dari snapshot terakhir. Berkas rahasia dan berkas di luar folder kerja ditolak.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      ref: { type: "integer", minimum: 1 },
+      paths: {
+        type: "array",
+        items: { type: "string", minLength: 1, maxLength: MAX_UPLOAD_PATH_CHARS },
+        minItems: 1,
+        maxItems: MAX_UPLOAD_FILES,
+      },
+    },
+    required: ["ref", "paths"],
+    additionalProperties: false,
+  },
+};
+
 /** Nama tool browser; dipakai jembatan dan allowlist runner. */
 export const BROWSER_TOOL_NAMES = [
   "browser_tabs",
@@ -272,6 +294,7 @@ export const BROWSER_TOOL_NAMES = [
   "browser_network",
   "browser_wait",
   "browser_hover",
+  "browser_upload",
 ] as const;
 
 /** Tool browser yang hanya membaca; boleh dipakai tanpa izin khusus. */
@@ -307,6 +330,7 @@ export const BROWSER_AGENT_LABELS: Record<string, string> = {
   browser_network: "membaca jaringan",
   browser_wait: "menunggu halaman",
   browser_hover: "mengarahkan kursor",
+  browser_upload: "mengunggah berkas",
 };
 
 function ok(text: string): McpToolOutcome {
@@ -521,6 +545,7 @@ export class BrowserTools {
     NETWORK_DEFINITION,
     WAIT_DEFINITION,
     HOVER_DEFINITION,
+    UPLOAD_DEFINITION,
   ];
 
   private readonly resolve: () => BrowserManager | undefined;
@@ -591,7 +616,7 @@ export class BrowserTools {
     return ok(this.bungkus(`${ringkas}${catatanGalatBaru(manager, penanda)}`));
   }
 
-  async call(name: string, args: unknown): Promise<McpToolOutcome> {
+  async call(name: string, args: unknown, ctx?: { cwd: string }): Promise<McpToolOutcome> {
     // Fitur dibaca saat pemanggilan: saklar berlaku seketika.
     const manager = this.resolve();
     if (manager === undefined) return gagal(BROWSER_DISABLED_MESSAGE);
@@ -629,6 +654,8 @@ export class BrowserTools {
           return await this.wait(manager, args);
         case "browser_hover":
           return await this.hover(manager, args);
+        case "browser_upload":
+          return await this.upload(manager, args, ctx?.cwd);
         default:
           return gagal(`Tool "${String(name)}" tidak dikenal.`);
       }
@@ -693,6 +720,45 @@ export class BrowserTools {
     return ok(
       this.bungkus(
         `${ringkas}${catatanGalatBaru(manager, penanda)}\nAmbil browser_snapshot baru untuk melihat menu atau tooltip.`,
+      ),
+    );
+  }
+
+  /**
+   * Unggah berkas. Semua berkas diperiksa sebelum ada perintah ke browser.
+   * Tak menghitung elemen, alasannya sama seperti hover.
+   */
+  private async upload(
+    manager: BrowserManager,
+    args: unknown,
+    cwd: string | undefined,
+  ): Promise<McpToolOutcome> {
+    const rec = cekArgs(args, ["ref", "paths"]);
+    if (rec.ref === undefined) {
+      throw new BrowserError("Argumen \"ref\" wajib diisi.", "tidak-valid");
+    }
+    const ref = bacaRef(rec.ref);
+    const paths: unknown[] = Array.isArray(rec.paths) ? rec.paths : [];
+    const teksSah = (path: unknown): path is string =>
+      typeof path === "string" && path.trim() !== "" && path.length <= MAX_UPLOAD_PATH_CHARS;
+    if (paths.length < 1 || paths.length > MAX_UPLOAD_FILES || !paths.every(teksSah)) {
+      throw new BrowserError(
+        `Argumen "paths" harus berisi 1 sampai ${MAX_UPLOAD_FILES} path, masing-masing maksimal ${MAX_UPLOAD_PATH_CHARS} karakter.`,
+        "tidak-valid",
+      );
+    }
+    if (cwd === undefined || cwd === "") {
+      throw new BrowserError("Folder kerja sesi tidak diketahui.", "tidak-valid");
+    }
+    this.catatAktivitas(manager, "browser_upload");
+    const files = await siapkanUnggahan(cwd, paths, { jejakDir: manager.dataDir });
+    const penanda = manager.logMark();
+    await manager.uploadRef(ref, files);
+    this.catat("browser_upload");
+    const nama = files.map((file) => basename(file)).join(", ");
+    return ok(
+      this.bungkus(
+        `${files.length} berkas dipasang ke input: ${nama}${catatanGalatBaru(manager, penanda)}`,
       ),
     );
   }

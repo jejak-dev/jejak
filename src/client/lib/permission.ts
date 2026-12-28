@@ -46,10 +46,14 @@ const BROWSER_TOOL_TITLES: Record<string, string> = {
   browser_close_tab: "Tutup tab browser",
   browser_back: "Kembali di browser",
   browser_hover: "Arahkan kursor di browser",
+  browser_upload: "Unggah berkas di browser",
 };
 
 /** Level risiko tool browser: semuanya mengendalikan browser pengguna. */
 const BROWSER_RISK = "Mengendalikan browser";
+
+/** Peringatan saat agent akan mengirim berkas ke halaman. */
+const BROWSER_UPLOAD_WARNING = "Jangan setujui bila berkas berisi rahasia";
 
 /** Peringatan saat agent akan mengetik teks. */
 const BROWSER_TYPE_WARNING = "Jangan setujui bila teks berisi rahasia";
@@ -60,6 +64,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function text(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+function potongBrowser(value: string): string {
+  return value.length > MAX_BROWSER_TEXT ? `${value.slice(0, MAX_BROWSER_TEXT)}…` : value;
+}
+
+/** Path panjang dipotong di depan supaya nama berkasnya tetap terbaca. */
+function potongPath(path: string): string {
+  return path.length > MAX_BROWSER_TEXT ? `…${path.slice(-MAX_BROWSER_TEXT)}` : path;
 }
 
 function toLines(value: string): string[] {
@@ -191,10 +204,27 @@ function describeBrowserPermission(
       };
     }
 
+    case "browser_upload": {
+      const paths = Array.isArray(data.paths) ? data.paths.map(text).filter((p) => p !== "") : [];
+      return {
+        tool: judul,
+        icon: "cube",
+        risk: BROWSER_RISK,
+        warning: BROWSER_UPLOAD_WARNING,
+        lead: "Mengirim berkas dari komputer ke halaman web",
+        target: paths.length === 0 ? "" : `${paths.length} berkas`,
+        preview: {
+          kind: "browser",
+          label: "berkas",
+          lines: paths.slice(0, MAX_LINES).map(potongPath),
+        },
+      };
+    }
+
     case "browser_type": {
       const ref = nomor(data.ref);
       const isi = text(data.text);
-      const dipotong = isi.length > MAX_BROWSER_TEXT ? `${isi.slice(0, MAX_BROWSER_TEXT)}…` : isi;
+      const dipotong = potongBrowser(isi);
       return {
         tool: judul,
         icon: "cube",

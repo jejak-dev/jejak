@@ -1322,6 +1322,7 @@ test("hanya tool baca browser yang diizinkan otomatis; tool aksi lewat izin", as
             "browser_network",
             "browser_wait",
             "browser_hover",
+            "browser_upload",
           ],
           call: async () => ({ text: "", isError: false }),
         },
@@ -1346,6 +1347,7 @@ test("hanya tool baca browser yang diizinkan otomatis; tool aksi lewat izin", as
     "browser_type",
     "browser_press",
     "browser_hover",
+    "browser_upload",
   ]) {
     expect(daftar).not.toContain(aksi);
   }

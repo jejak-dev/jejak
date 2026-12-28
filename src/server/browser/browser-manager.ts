@@ -244,8 +244,11 @@ export interface BrowserManagerOptions {
   dialogTtlMs?: number;
   /** Umur catatan aktivitas agent di state (ms); bawaan 4 detik. */
   agentTtlMs?: number;
+  /** Batas tunggu pemilih berkas sesudah klik (ms); bawaan 3 detik. */
+  fileChooserTimeoutMs?: number;
 }
 
+const DEFAULT_FILE_CHOOSER_TIMEOUT_MS = 3_000;
 const DEFAULT_PORT_TIMEOUT_MS = 10_000;
 const DEFAULT_CLOSE_TIMEOUT_MS = 3_000;
 const PORT_POLL_MS = 100;
@@ -1257,6 +1260,9 @@ export class BrowserManager {
   private lastDialog: BrowserDialogInfo | undefined;
   private dialogTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly agentTtlMs: number;
+  private readonly fileChooserTimeoutMs: number;
+  /** Unggahan bergiliran supaya tak saling mematikan penyadap pemilih berkas. */
+  private antreanUnggah: Promise<unknown> = Promise.resolve();
   /** Catatan aktivitas agent terakhir. */
   private agent: BrowserAgentActivity | undefined;
   /** Pembatal timer aktivitas agent (dibersihkan saat close). */
@@ -1316,6 +1322,12 @@ export class BrowserManager {
     this.pidFileName = options.pidFileName ?? DEFAULT_PID_FILE_NAME;
     this.dialogTtlMs = options.dialogTtlMs ?? DIALOG_TTL_MS;
     this.agentTtlMs = options.agentTtlMs ?? AGENT_TTL_MS;
+    this.fileChooserTimeoutMs = options.fileChooserTimeoutMs ?? DEFAULT_FILE_CHOOSER_TIMEOUT_MS;
+  }
+
+  /** Folder data Jejak yang dipakai manajer ini. */
+  get dataDir(): string {
+    return jejakHome(this.env);
   }
 
   /** PID proses Chrome yang sedang berjalan (undefined bila belum ada). */
@@ -2966,6 +2978,68 @@ export class BrowserManager {
     const x = Math.min(this.viewport.width, Math.max(0, posisi.x));
     const y = Math.min(this.viewport.height, Math.max(0, posisi.y));
     await this.dispatchInput([{ kind: "mouse", type: "move", x, y }]);
+    await this.tungguDiam();
+    this.notifyState();
+    return this.state();
+  }
+
+  /**
+   * Pasang berkas lewat elemen dari snapshot terakhir: klik elemennya, tangkap
+   * pemilih berkas yang terbuka, lalu isi. Berkas harus sudah diperiksa.
+   */
+  uploadRef(ref: number, files: readonly string[]): Promise<BrowserState> {
+    const giliran = this.antreanUnggah.then(() => this.uploadRefInner(ref, files));
+    this.antreanUnggah = giliran.catch(() => undefined);
+    return giliran;
+  }
+
+  private async uploadRefInner(ref: number, files: readonly string[]): Promise<BrowserState> {
+    const tab = await this.tabUntukLog();
+    const client = this.client;
+    if (client === undefined) throw browserMati();
+    const sid = tab.sessionId;
+
+    let terima: (params: unknown) => void = () => undefined;
+    const pemilih = new Promise<unknown>((resolve) => {
+      terima = resolve;
+    });
+    const lepas = client.on("Page.fileChooserOpened", (params) => terima(params), sid);
+    try {
+      await client.send("Page.setInterceptFileChooserDialog", { enabled: true }, sid);
+      const posisi = titikDari(await this.jalankanAksi("klik", ref));
+      if (posisi === undefined) throw elemenTidakDitemukan();
+      const x = Math.min(this.viewport.width, Math.max(0, posisi.x));
+      const y = Math.min(this.viewport.height, Math.max(0, posisi.y));
+      await this.dispatchInput([
+        { kind: "mouse", type: "move", x, y },
+        { kind: "mouse", type: "down", x, y, button: "left", clickCount: 1 },
+        { kind: "mouse", type: "up", x, y, button: "left", clickCount: 1 },
+      ]);
+
+      let batal: ReturnType<typeof setTimeout> | undefined;
+      const peristiwa = (await Promise.race([
+        pemilih,
+        new Promise<undefined>((resolve) => {
+          batal = setTimeout(() => resolve(undefined), this.fileChooserTimeoutMs);
+        }),
+      ])) as { backendNodeId?: unknown; mode?: unknown } | undefined;
+      clearTimeout(batal);
+      const backendNodeId = peristiwa?.backendNodeId;
+      if (typeof backendNodeId !== "number") {
+        throw new BrowserError("Elemen itu tidak membuka pemilih berkas.", "tidak-valid");
+      }
+      if (peristiwa?.mode === "selectSingle" && files.length > 1) {
+        throw new BrowserError("Input ini hanya menerima satu berkas.", "tidak-valid");
+      }
+      await client.send("DOM.setFileInputFiles", { files: [...files], backendNodeId }, sid);
+    } finally {
+      lepas();
+      try {
+        await client.send("Page.setInterceptFileChooserDialog", { enabled: false }, sid);
+      } catch {
+        // Tab atau browser sudah tertutup; penyadap ikut hilang.
+      }
+    }
     await this.tungguDiam();
     this.notifyState();
     return this.state();

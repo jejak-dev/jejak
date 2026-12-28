@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, AgentRunner, RunInput } from "../src/server/agent/events";
@@ -605,10 +605,36 @@ describe("createMemoryBridge + browser", () => {
         "browser_network",
         "browser_wait",
         "browser_hover",
+        "browser_upload",
       ]);
       const hasil = await opened.memory.call("browser_snapshot", {});
       expect(hasil.isError).toBe(false);
       expect(hasil.text).toContain("isi halaman");
+    } finally {
+      opened.close();
+    }
+  });
+});
+
+describe("createMemoryBridge + browser_upload", () => {
+  test("cwd sesi diteruskan ke pemeriksaan unggahan", async () => {
+    await Bun.write(join(dir, "foto.png"), "x");
+    const diterima: string[] = [];
+    const manager = {
+      dataDir: join(dir, "data-jejak"),
+      noteAgent: () => undefined,
+      logMark: () => undefined,
+      logSince: () => ({ galat: 0, gagal: 0 }),
+      uploadRef: async (_ref: number, files: string[]) => {
+        diterima.push(...files);
+      },
+    } as unknown as BrowserManager;
+    const { bridge } = createMemoryBridge({ service, browser: { resolve: () => manager } });
+    const opened = await bridge.open({ sessionId: "s_unggah", cwd: dir });
+    try {
+      const hasil = await opened.memory.call("browser_upload", { ref: 1, paths: ["foto.png"] });
+      expect(hasil.isError).toBe(false);
+      expect(diterima).toEqual([await realpath(join(dir, "foto.png"))]);
     } finally {
       opened.close();
     }

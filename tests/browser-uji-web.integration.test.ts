@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { locateChrome } from "../src/server/browser/chrome-locator";
@@ -22,6 +22,11 @@ const HALAMAN = `<!doctype html><html><head><meta charset="utf-8"><title>uji-web
 <button id="lambat" onclick="fetch('/lambat')">Lambat</button>
 <p id="hasil" hidden></p>
 <style>#menu { display: none; } #induk:hover #menu { display: block; }</style>
+<input type="file" id="tersembunyi" multiple hidden onchange="isi(this)">
+<button onclick="tersembunyi.click()">Pilih berkas</button>
+<input type="file" aria-label="Satu saja" onchange="isi(this)">
+<p id="terpilih"></p>
+<script>async function isi(el) { const t = []; for (const f of el.files) t.push(f.name + "=" + await f.text()); terpilih.textContent = t.join(";"); }</script>
 <div id="induk"><button>Menu</button><div id="menu"><button>Isi menu</button></div></div>
 <script>console.log("mulai %s", "uji", {a: 1, b: "x"}); console.warn("awas"); new EventSource("/arus");</script>
 </body></html>`;
@@ -58,7 +63,7 @@ describe.skipIf(!boleh)("alat uji web (Chrome nyata)", () => {
     });
     asal = `http://localhost:${server.port}`;
     manager = new BrowserManager({
-      env: { JEJAK_HOME: dir, JEJAK_CHROME_PATH: chrome },
+      env: { JEJAK_HOME: join(dir, "data"), JEJAK_CHROME_PATH: chrome },
       platform: process.platform,
       exists: existsSync,
     });
@@ -72,7 +77,7 @@ describe.skipIf(!boleh)("alat uji web (Chrome nyata)", () => {
   }, 30_000);
 
   async function panggil(name: string, args: unknown = {}): Promise<string> {
-    const hasil = await tools.call(name, args);
+    const hasil = await tools.call(name, args, { cwd: join(dir, "proyek") });
     if (hasil.isError) throw new Error(`${name}: ${hasil.text}`);
     return hasil.text;
   }
@@ -148,5 +153,27 @@ describe.skipIf(!boleh)("alat uji web (Chrome nyata)", () => {
     await panggil("browser_click", { ref: await ref("Lanjut") });
     await panggil("browser_wait", { url: "/kedua" });
     await panggil("browser_wait", { textGone: "Isi menu" });
+  }, 45_000);
+
+  test("unggah lewat tombol dan input langsung", async () => {
+    const proyek = join(dir, "proyek");
+    await mkdir(proyek);
+    await writeFile(join(proyek, "a.txt"), "isi-a");
+    await writeFile(join(proyek, "b.txt"), "isi-b");
+    await panggil("browser_navigate", { url: `${asal}/` });
+
+    await panggil("browser_upload", { ref: await ref("Pilih berkas"), paths: ["a.txt", "b.txt"] });
+    await panggil("browser_wait", { text: "a.txt=isi-a;b.txt=isi-b" });
+    await panggil("browser_upload", { ref: await ref("Satu saja"), paths: ["b.txt"] });
+    await panggil("browser_wait", { textGone: "a.txt=isi-a" });
+    expect(await panggil("browser_snapshot")).toContain("b.txt=isi-b");
+
+    const satu = ref("Satu saja");
+    await expect(panggil("browser_upload", { ref: await satu, paths: ["a.txt", "b.txt"] })).rejects.toThrow(
+      "hanya menerima satu berkas",
+    );
+    await expect(panggil("browser_upload", { ref: await ref("Muat"), paths: ["a.txt"] })).rejects.toThrow(
+      "tidak membuka pemilih berkas",
+    );
   }, 45_000);
 });
