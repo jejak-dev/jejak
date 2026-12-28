@@ -601,6 +601,8 @@ describe("createMemoryBridge + browser", () => {
         "browser_type",
         "browser_press",
         "browser_scroll",
+        "browser_console",
+        "browser_network",
       ]);
       const hasil = await opened.memory.call("browser_snapshot", {});
       expect(hasil.isError).toBe(false);

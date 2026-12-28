@@ -143,6 +143,8 @@ export class KoneksiPalsu implements CdpConnection {
         }
         return { result: { value: this.pilihan } };
       }
+      case "Network.getResponseBody":
+        return { body: "{\"ok\":true}", base64Encoded: false };
       default:
         return {};
     }

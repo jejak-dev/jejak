@@ -1318,6 +1318,8 @@ test("hanya tool baca browser yang diizinkan otomatis; tool aksi lewat izin", as
             "browser_type",
             "browser_press",
             "browser_scroll",
+            "browser_console",
+            "browser_network",
           ],
           call: async () => ({ text: "", isError: false }),
         },
@@ -1331,6 +1333,8 @@ test("hanya tool baca browser yang diizinkan otomatis; tool aksi lewat izin", as
     "mcp__jejak-memory__browser_tabs",
     "mcp__jejak-memory__browser_snapshot",
     "mcp__jejak-memory__browser_screenshot",
+    "mcp__jejak-memory__browser_console",
+    "mcp__jejak-memory__browser_network",
   ]);
   const daftar = JSON.stringify(received?.allowedTools ?? []);
   for (const aksi of ["browser_navigate", "browser_click", "browser_type", "browser_press"]) {

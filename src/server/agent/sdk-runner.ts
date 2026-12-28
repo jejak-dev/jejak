@@ -455,7 +455,13 @@ const WORKSPACE_TOOL_ALLOWLIST = [
  * Tool aksi browser (klik, ketik, navigasi, dan sejenisnya) sengaja tak ada
  * di sini: semuanya lewat modal izin yang sudah ada.
  */
-const BROWSER_READ_TOOLS = new Set(["browser_tabs", "browser_snapshot", "browser_screenshot"]);
+const BROWSER_READ_TOOLS = new Set([
+  "browser_tabs",
+  "browser_snapshot",
+  "browser_screenshot",
+  "browser_console",
+  "browser_network",
+]);
 
 /**
  * Tool tim yang hanya membaca; otomatis diizinkan.

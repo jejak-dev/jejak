@@ -4,6 +4,8 @@ import { BrowserError, BrowserTimeoutError } from "./browser-error";
 import { locateChrome, type ChromeExists } from "./chrome-locator";
 import { CdpClient, type CdpConnection } from "./cdp-client";
 import { jejakHome } from "../provider-store";
+import { redactSecrets } from "../security/redact";
+import { PageLog, type ConsoleEntry, type LogTotals, type NetworkEntry } from "./page-log";
 
 export { BrowserError } from "./browser-error";
 export type { BrowserErrorCode } from "./browser-error";
@@ -1131,6 +1133,20 @@ interface Subscriber {
   pending?: BrowserFrame;
 }
 
+const MAX_RESPONSE_BODY_CHARS = 8000;
+const MIME_TEKS = /^text\/|json|xml|javascript/i;
+
+function isiTidakTersedia(): BrowserError {
+  return new BrowserError("Isi respons tidak tersedia lagi.", "tidak-ditemukan");
+}
+
+/** Penanda untuk menghitung galat yang muncul sesudah sebuah aksi. */
+export interface LogMark {
+  tabId: string | undefined;
+  tabIds: ReadonlySet<string>;
+  totals: LogTotals;
+}
+
 /** Catatan internal satu tab halaman. */
 interface TabRecord {
   /** TargetId CDP. */
@@ -1142,6 +1158,8 @@ interface TabRecord {
   loading: boolean;
   /** Id frame utama (untuk menyaring navigasi dalam dokumen). */
   mainFrameId?: string;
+  /** Catatan console dan jaringan (hanya di memori). */
+  log: PageLog;
   /** Fungsi lepas untuk pendengar peristiwa tab ini. */
   unsubscribe: Array<() => void>;
 }
@@ -1786,18 +1804,50 @@ export class BrowserManager {
       title: "",
       url: "",
       loading: false,
+      log: new PageLog(),
       unsubscribe: [],
     };
     this.tabRecords.set(targetId, record);
-    try {
-      await client.send("Page.enable", undefined, sessionId);
-      await client.send("Runtime.enable", undefined, sessionId);
-    } catch {
-      // Domain tak tersedia; tab tetap dipakai tanpa informasi tambahan.
+    // Dipasang sebelum enable: Chrome mengulang pesan lama saat domain nyala.
+    this.registerLogHandlers(record);
+    const domain: Array<[string, Record<string, number>?]> = [
+      ["Page.enable"],
+      ["Runtime.enable"],
+      ["Log.enable"],
+      [
+        "Network.enable",
+        { maxTotalBufferSize: 20 * 1024 * 1024, maxResourceBufferSize: 5 * 1024 * 1024 },
+      ],
+    ];
+    for (const [method, params] of domain) {
+      try {
+        await client.send(method, params, sessionId);
+      } catch {
+        // Domain tak tersedia; tab tetap dipakai tanpa informasi tambahan.
+      }
     }
     this.registerTabHandlers(record);
     await this.refreshTabInfo(record);
     return record;
+  }
+
+  /** Pendengar console dan jaringan untuk satu tab. */
+  private registerLogHandlers(record: TabRecord): void {
+    const client = this.client;
+    if (client === undefined) return;
+    const log = record.log;
+    const pendengar: Array<[string, (params: unknown) => void]> = [
+      ["Runtime.consoleAPICalled", (p) => log.consoleApi(p)],
+      ["Runtime.exceptionThrown", (p) => log.exception(p)],
+      ["Log.entryAdded", (p) => log.logEntry(p)],
+      ["Network.requestWillBeSent", (p) => log.requestWillBeSent(p)],
+      ["Network.responseReceived", (p) => log.responseReceived(p)],
+      ["Network.loadingFinished", (p) => log.loadingFinished(p)],
+      ["Network.loadingFailed", (p) => log.loadingFailed(p)],
+    ];
+    for (const [event, handler] of pendengar) {
+      record.unsubscribe.push(client.on(event, handler, record.sessionId));
+    }
   }
 
   /** Daftarkan pendengar peristiwa untuk satu tab. */
@@ -1809,12 +1859,15 @@ export class BrowserManager {
       client.on(
         "Page.frameNavigated",
         (params) => {
-          const p = params as { frame?: { id?: string; url?: string; parentId?: string } };
+          const p = params as {
+            frame?: { id?: string; url?: string; parentId?: string; loaderId?: string };
+          };
           const frame = p.frame;
           if (frame === undefined) return;
           // Hanya frame utama yang mengubah URL tab.
           if (frame.parentId !== undefined) return;
           if (typeof frame.id === "string") record.mainFrameId = frame.id;
+          record.log.tandaiHalaman(frame.loaderId);
           if (typeof frame.url === "string") {
             record.url = frame.url;
             this.notifyState();
@@ -2762,6 +2815,84 @@ export class BrowserManager {
       "Screenshot terlalu besar untuk dikirim ke agent; perkecil halaman.",
       "batas",
     );
+  }
+
+  /** Pesan console tab aktif. */
+  async consoleEntries(options?: { previous?: boolean }): Promise<ConsoleEntry[]> {
+    return (await this.tabUntukLog()).log.consoleEntries(options?.previous);
+  }
+
+  /** Permintaan jaringan tab aktif. */
+  async networkEntries(options?: { previous?: boolean }): Promise<NetworkEntry[]> {
+    return (await this.tabUntukLog()).log.networkEntries(options?.previous);
+  }
+
+  /** Isi respons satu permintaan tab aktif (teks saja, sudah disamarkan). */
+  async responseBody(seq: number): Promise<string> {
+    const tab = await this.tabUntukLog();
+    const client = this.client;
+    const entry = [...tab.log.networkEntries(true), ...tab.log.networkEntries()].find(
+      (item) => item.seq === seq,
+    );
+    if (client === undefined || entry === undefined || entry.redirected === true) {
+      throw isiTidakTersedia();
+    }
+    const mime = entry.mime ?? "";
+    if (!["Document", "XHR", "Fetch"].includes(entry.type) || !MIME_TEKS.test(mime)) {
+      throw new BrowserError(
+        "Isi respons hanya diambil untuk dokumen, XHR, dan Fetch bertipe teks.",
+        "tidak-valid",
+      );
+    }
+    let hasil: { body?: unknown; base64Encoded?: unknown } | undefined;
+    try {
+      hasil = (await client.send(
+        "Network.getResponseBody",
+        { requestId: entry.requestId },
+        tab.sessionId,
+      )) as typeof hasil;
+    } catch {
+      throw isiTidakTersedia();
+    }
+    if (typeof hasil?.body !== "string") throw isiTidakTersedia();
+    const isi =
+      hasil.base64Encoded === true
+        ? Buffer.from(hasil.body, "base64").toString("utf8")
+        : hasil.body;
+    // Disamarkan sebelum dipotong: nilai berpetik yang terbelah bisa lolos.
+    const aman = redactSecrets(isi.slice(0, 2 * MAX_RESPONSE_BODY_CHARS)).text;
+    if (isi.length <= MAX_RESPONSE_BODY_CHARS) return aman;
+    return `${aman.slice(0, MAX_RESPONSE_BODY_CHARS)}\n[Isi respons dipotong.]`;
+  }
+
+  /** Penanda catatan sebelum sebuah aksi. */
+  logMark(): LogMark {
+    const tab = this.activeTab();
+    return {
+      tabId: tab?.id,
+      tabIds: new Set(this.tabRecords.keys()),
+      totals: tab?.log.ringkas() ?? { galat: 0, gagal: 0 },
+    };
+  }
+
+  /** Galat console dan permintaan gagal di tab aktif sejak penanda. */
+  logSince(mark: LogMark): LogTotals {
+    const tab = this.activeTab();
+    if (tab !== undefined) {
+      if (tab.id === mark.tabId) return tab.log.ringkas(mark.totals);
+      if (!mark.tabIds.has(tab.id)) return tab.log.ringkas();
+    }
+    // Pindah ke tab lama: tak ada yang bisa disebut baru.
+    return { galat: 0, gagal: 0 };
+  }
+
+  private async tabUntukLog(): Promise<TabRecord> {
+    await this.ensure();
+    const tab = this.activeTab();
+    if (this.client === undefined || tab === undefined) {
+      throw new BrowserError("Browser tidak berjalan.", "mati");
+    }
+    return tab;
   }
 
   /** Klik elemen berdasarkan ref dari snapshot terakhir. */

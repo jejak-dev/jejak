@@ -8,6 +8,7 @@ import {
   BrowserManager,
   type BrowserProcess,
   type BrowserState,
+  type LogMark,
   type PageSnapshot,
 } from "../src/server/browser/browser-manager";
 import {
@@ -75,6 +76,14 @@ class ManajerPalsu {
   tabPalsu = [{ id: "T1", title: "Judul", url: "https://contoh.test/", active: true, loading: false }];
   /** Label aktivitas agent yang dicatat (urutan pemanggilan). */
   readonly catatanAgent: string[] = [];
+
+  logMark(): LogMark {
+    return { tabId: "T1", tabIds: new Set(["T1"]), totals: { galat: 0, gagal: 0 } };
+  }
+
+  logSince(): { galat: number; gagal: number } {
+    return { galat: 0, gagal: 0 };
+  }
 
   noteAgent(action: string): void {
     this.catatanAgent.push(action);
@@ -177,6 +186,8 @@ describe("definisi tool browser", () => {
       "browser_type",
       "browser_press",
       "browser_scroll",
+      "browser_console",
+      "browser_network",
     ]);
     for (const definisi of tools.definitions) {
       expect(definisi.description.length).toBeGreaterThan(10);
@@ -445,5 +456,293 @@ describe("aktivitas agent di tool browser", () => {
     for (const label of palsu.catatanAgent) {
       expect(label.length).toBeLessThanOrEqual(60);
     }
+  });
+});
+
+/** Tab siap pakai dengan sesi "S-T1" pada koneksi palsu. */
+async function siapkanLog() {
+  const koneksi = new KoneksiPalsu();
+  koneksi.addTarget("T1", "https://contoh.test/", "Judul");
+  const manager = buatManager(koneksi);
+  await manager.ensure();
+  const tools = new BrowserTools({ resolve: () => manager });
+  const kirim = (event: string, params: unknown, sesi = "S-T1") =>
+    koneksi.emit(event, params, sesi);
+  const pesan = (type: string, value: string, sesi?: string) =>
+    kirim("Runtime.consoleAPICalled", { type, args: [{ type: "string", value }] }, sesi);
+  const minta = (requestId: string, url: string, type = "Fetch", sesi?: string) =>
+    kirim(
+      "Network.requestWillBeSent",
+      {
+        requestId,
+        type,
+        timestamp: 1,
+        request: {
+          url,
+          method: "POST",
+          headers: { Authorization: "header-rahasia" },
+          postData: "kiriman-rahasia",
+        },
+      },
+      sesi,
+    );
+  const jawab = (requestId: string, status: number, mimeType = "application/json") => {
+    kirim("Network.responseReceived", {
+      requestId,
+      response: { status, mimeType, headers: { "Set-Cookie": "kue-rahasia" } },
+    });
+    kirim("Network.loadingFinished", { requestId, timestamp: 1.034 });
+  };
+  return { koneksi, manager, tools, kirim, pesan, minta, jawab };
+}
+
+describe("console dan jaringan", () => {
+  test("daftar nama, skema, label, dan status baca-saja", () => {
+    const tools = new BrowserTools({ resolve: () => undefined });
+    for (const nama of ["browser_console", "browser_network"]) {
+      expect(BROWSER_TOOL_NAMES).toContain(nama as (typeof BROWSER_TOOL_NAMES)[number]);
+      expect(BROWSER_READ_TOOL_NAMES as readonly string[]).toContain(nama);
+      const def = tools.definitions.find((tool) => tool.name === nama);
+      expect(def?.inputSchema).toMatchObject({ type: "object", additionalProperties: false });
+      expect(def?.inputSchema.required).toBeUndefined();
+    }
+    expect(BROWSER_AGENT_LABELS.browser_console).toBe("membaca console");
+    expect(BROWSER_AGENT_LABELS.browser_network).toBe("membaca jaringan");
+  });
+
+  test("console: ringkasan, filter level, limit, dan gabungan", async () => {
+    const { tools, pesan } = await siapkanLog();
+    const kosong = await tools.call("browser_console", {});
+    expect(kosong.text).toContain("Tidak ada pesan console.");
+
+    pesan("log", "halo");
+    pesan("warning", "awas");
+    pesan("error", "rusak");
+    pesan("error", "rusak");
+
+    const semua = await tools.call("browser_console", {});
+    expect(semua.text.startsWith(WEB_CONTENT_HEADER)).toBe(true);
+    expect(semua.text).toContain("URL: https://contoh.test/");
+    expect(semua.text).toContain("Galat: 2 | Peringatan: 1 | Lainnya: 1");
+    expect(semua.text).toContain("[info] halo\n[warning] awas\n[error] rusak x2");
+
+    const galat = await tools.call("browser_console", { level: "error" });
+    expect(galat.text).not.toContain("awas");
+    const peringatan = await tools.call("browser_console", { level: "warning" });
+    expect(peringatan.text).toContain("awas");
+    expect(peringatan.text).toContain("rusak");
+    expect(peringatan.text).not.toContain("halo");
+
+    const satu = await tools.call("browser_console", { limit: 1 });
+    expect(satu.text).toContain("(2 pesan lebih lama disembunyikan.)");
+    expect(satu.text).not.toContain("awas");
+  });
+
+  test("keluaran panjang membuang entri tertua, bukan terbaru", async () => {
+    const { tools, pesan } = await siapkanLog();
+    for (let i = 0; i < 100; i += 1) pesan("log", `${i}:${"x".repeat(990)}`);
+    const hasil = await tools.call("browser_console", { limit: 200 });
+    expect(hasil.text).toContain("99:x");
+    expect(hasil.text).not.toContain("[info] 0:x");
+    expect(hasil.text).toContain("disembunyikan");
+    expect(hasil.text.length).toBeLessThanOrEqual(BROWSER_RESULT_MAX_CHARS);
+  });
+
+  test("network: filter, urlContains, limit, dan detail id", async () => {
+    const { koneksi, tools, minta, jawab, kirim } = await siapkanLog();
+    minta("1", "https://contoh.test/api/a");
+    jawab("1", 200);
+    minta("2", "https://contoh.test/gaya.css", "Stylesheet");
+    jawab("2", 200, "text/css");
+    minta("3", "https://contoh.test/hilang.png", "Image");
+    jawab("3", 404, "image/png");
+    minta("4", "https://contoh.test/api/putus");
+    kirim("Network.loadingFailed", { requestId: "4", timestamp: 2, errorText: "net::ERR_FAILED" });
+    minta("5", "https://contoh.test/api/lama");
+
+    const api = await tools.call("browser_network", {});
+    expect(api.text).toContain("[#1] POST 200 Fetch 34ms https://contoh.test/api/a");
+    expect(api.text).toContain("[#3] POST 404 Image");
+    expect(api.text).toContain("GAGAL net::ERR_FAILED");
+    expect(api.text).toContain("[#5] POST ... Fetch https://contoh.test/api/lama");
+    expect(api.text).toContain("1 aset disembunyikan");
+    expect(api.text).not.toContain("gaya.css");
+
+    const gagalSaja = await tools.call("browser_network", { filter: "failed" });
+    expect(gagalSaja.text).not.toContain("api/a");
+    expect(gagalSaja.text).toContain("hilang.png");
+    const semua = await tools.call("browser_network", { filter: "all", urlContains: "gaya" });
+    expect(semua.text).toContain("gaya.css");
+    expect(semua.text).not.toContain("api/a");
+    const satu = await tools.call("browser_network", { limit: 1 });
+    expect(satu.text).toContain("3 permintaan lebih lama disembunyikan");
+
+    const detail = await tools.call("browser_network", { id: 1 });
+    expect(detail.text).toContain("Permintaan #1");
+    expect(detail.text).toContain("Isi respons:");
+    expect(koneksi.calls("Network.getResponseBody")[0]?.sessionId).toBe("S-T1");
+    const gambar = await tools.call("browser_network", { id: 3 });
+    expect(gambar.text).toContain("Isi respons tidak diambil:");
+    const tiada = await tools.call("browser_network", { id: 99 });
+    expect(tiada.isError).toBe(true);
+    for (const hasil of [api, semua, detail]) {
+      expect(hasil.text).not.toContain("header-rahasia");
+      expect(hasil.text).not.toContain("kiriman-rahasia");
+      expect(hasil.text).not.toContain("kue-rahasia");
+    }
+  });
+
+  test("isi respons: base64 didekode, dipotong, dan rahasia disamarkan", async () => {
+    const { koneksi, tools, minta, jawab, pesan } = await siapkanLog();
+    const asli = koneksi.send.bind(koneksi);
+    let body = JSON.stringify({ password: "sandi-sangat-rahasia", isi: "y".repeat(9000) });
+    koneksi.send = async (method, params, sessionId) => {
+      if (method !== "Network.getResponseBody") return asli(method, params, sessionId);
+      return { body: Buffer.from(body).toString("base64"), base64Encoded: true };
+    };
+    minta("1", "https://contoh.test/api?access_token=abcdefgh12345678");
+    jawab("1", 200);
+
+    const daftar = await tools.call("browser_network", {});
+    expect(daftar.text).not.toContain("abcdefgh12345678");
+    const detail = await tools.call("browser_network", { id: 1 });
+    expect(detail.text).toContain('"password":"[disembunyikan:kredensial]"');
+    expect(detail.text).not.toContain("sandi-sangat-rahasia");
+    expect(detail.text).not.toContain("abcdefgh12345678");
+    expect(detail.text).toContain("[Isi respons dipotong.]");
+
+    pesan("log", "token=abcdefgh12345678");
+    const konsol = await tools.call("browser_console", {});
+    expect(konsol.text).not.toContain("abcdefgh12345678");
+
+    body = "";
+    koneksi.send = async (method, params, sessionId) => {
+      if (method === "Network.getResponseBody") throw new Error("No resource");
+      return asli(method, params, sessionId);
+    };
+    const hilang = await tools.call("browser_network", { id: 1 });
+    expect(hilang.text).toContain("Isi respons tidak tersedia lagi.");
+  });
+
+  test("argumen tak dikenal atau salah tipe ditolak", async () => {
+    const { tools } = await siapkanLog();
+    const kasus: Array<[string, Record<string, unknown>]> = [
+      ["browser_console", { warna: 1 }],
+      ["browser_console", { level: "info" }],
+      ["browser_console", { limit: 0 }],
+      ["browser_console", { limit: 201 }],
+      ["browser_console", { previous: "ya" }],
+      ["browser_network", { filter: "xhr" }],
+      ["browser_network", { urlContains: 1 }],
+      ["browser_network", { urlContains: "a".repeat(201) }],
+      ["browser_network", { id: 1.5 }],
+      ["browser_network", { id: 1, filter: "all" }],
+      ["browser_network", { header: true }],
+    ];
+    for (const [nama, args] of kasus) {
+      expect((await tools.call(nama, args)).isError).toBe(true);
+    }
+  });
+
+  test("audit hanya mencatat nama tool", async () => {
+    const store = new SqliteAuditStore(":memory:");
+    try {
+      const manager = buatManager(new KoneksiPalsu());
+      const tools = new BrowserTools({ resolve: () => manager, audit: store });
+      await tools.call("browser_console", {});
+      await tools.call("browser_network", { urlContains: "rahasia" });
+      expect(store.list().map((item) => item.meta)).toEqual(
+        expect.arrayContaining([{ tool: "browser_console" }, { tool: "browser_network" }]),
+      );
+    } finally {
+      store.close();
+    }
+  });
+
+  test("pemberitahuan Baru: hanya muncul bila ada galat sesudah aksi", async () => {
+    const { koneksi, tools, pesan, minta, jawab } = await siapkanLog();
+    koneksi.aksi = { x: 1, y: 1 };
+    pesan("error", "galat lama");
+    const bersih = await tools.call("browser_press", { key: "Enter" });
+    expect(bersih.text).not.toContain("Baru:");
+
+    const asli = koneksi.send.bind(koneksi);
+    koneksi.send = async (method, params, sessionId) => {
+      if (method === "Input.dispatchKeyEvent" && (params as { type?: string }).type === "keyUp") {
+        pesan("error", "a");
+        pesan("error", "a");
+        minta("9", "https://contoh.test/api");
+        jawab("9", 500);
+      }
+      return asli(method, params, sessionId);
+    };
+    const hasil = await tools.call("browser_press", { key: "Enter" });
+    expect(hasil.text).toContain(
+      "| Baru: 2 galat console, 1 permintaan gagal (lihat browser_console / browser_network)",
+    );
+  });
+});
+
+describe("catatan per tab di manajer", () => {
+  test("pendengar dipasang sebelum Runtime.enable", async () => {
+    const koneksi = new KoneksiPalsu();
+    koneksi.addTarget("T1");
+    const asli = koneksi.send.bind(koneksi);
+    // Chrome mengulang pesan lama tepat saat domain dinyalakan.
+    koneksi.send = async (method, params, sessionId) => {
+      if (method === "Runtime.enable") {
+        koneksi.emit(
+          "Runtime.consoleAPICalled",
+          { type: "error", args: [{ type: "string", value: "lama" }] },
+          sessionId,
+        );
+      }
+      return asli(method, params, sessionId);
+    };
+    const manager = buatManager(koneksi);
+    expect((await manager.consoleEntries()).map((entry) => entry.text)).toEqual(["lama"]);
+    expect(koneksi.calls("Log.enable")).toHaveLength(1);
+    expect(koneksi.calls("Network.enable")[0]?.params).toEqual({
+      maxTotalBufferSize: 20 * 1024 * 1024,
+      maxResourceBufferSize: 5 * 1024 * 1024,
+    });
+  });
+
+  test("kegagalan satu domain tak membatalkan yang lain", async () => {
+    const koneksi = new KoneksiPalsu();
+    const asli = koneksi.send.bind(koneksi);
+    koneksi.send = async (method, params, sessionId) => {
+      const hasil = await asli(method, params, sessionId);
+      if (method === "Runtime.enable") throw new Error("tak didukung");
+      return hasil;
+    };
+    await buatManager(koneksi).ensure();
+    expect(koneksi.calls("Network.enable")).toHaveLength(1);
+  });
+
+  test("peristiwa masuk ke tab sesinya dan penanda mengikuti tab", async () => {
+    const { manager, pesan, minta, kirim } = await siapkanLog();
+    const penanda = manager.logMark();
+    await manager.newTab();
+    pesan("error", "di tab lama");
+    pesan("error", "di tab baru", "S-X1");
+    minta("1", "https://contoh.test/api", "Fetch", "S-X1");
+    expect((await manager.consoleEntries()).map((entry) => entry.text)).toEqual(["di tab baru"]);
+    const jaringan = await manager.networkEntries();
+    expect(jaringan).toHaveLength(1);
+    expect(JSON.stringify(jaringan)).not.toContain("rahasia");
+    expect(manager.logSince(penanda)).toEqual({ galat: 1, gagal: 0 });
+
+    const diBaru = manager.logMark();
+    await manager.activateTab("T1");
+    expect(manager.logSince(diBaru)).toEqual({ galat: 0, gagal: 0 });
+    expect((await manager.consoleEntries()).map((entry) => entry.text)).toEqual(["di tab lama"]);
+
+    // Navigasi frame utama membuka halaman baru; frame anak tidak.
+    kirim("Page.frameNavigated", { frame: { id: "F2", parentId: "F1", loaderId: "L2" } });
+    expect(await manager.consoleEntries()).toHaveLength(1);
+    kirim("Page.frameNavigated", { frame: { id: "F1", url: "https://b.test/", loaderId: "L2" } });
+    expect(await manager.consoleEntries()).toHaveLength(0);
+    expect(await manager.consoleEntries({ previous: true })).toHaveLength(1);
   });
 });
