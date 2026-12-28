@@ -1320,6 +1320,8 @@ test("hanya tool baca browser yang diizinkan otomatis; tool aksi lewat izin", as
             "browser_scroll",
             "browser_console",
             "browser_network",
+            "browser_wait",
+            "browser_hover",
           ],
           call: async () => ({ text: "", isError: false }),
         },
@@ -1335,9 +1337,16 @@ test("hanya tool baca browser yang diizinkan otomatis; tool aksi lewat izin", as
     "mcp__jejak-memory__browser_screenshot",
     "mcp__jejak-memory__browser_console",
     "mcp__jejak-memory__browser_network",
+    "mcp__jejak-memory__browser_wait",
   ]);
   const daftar = JSON.stringify(received?.allowedTools ?? []);
-  for (const aksi of ["browser_navigate", "browser_click", "browser_type", "browser_press"]) {
+  for (const aksi of [
+    "browser_navigate",
+    "browser_click",
+    "browser_type",
+    "browser_press",
+    "browser_hover",
+  ]) {
     expect(daftar).not.toContain(aksi);
   }
 });

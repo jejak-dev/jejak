@@ -188,6 +188,8 @@ describe("definisi tool browser", () => {
       "browser_scroll",
       "browser_console",
       "browser_network",
+      "browser_wait",
+      "browser_hover",
     ]);
     for (const definisi of tools.definitions) {
       expect(definisi.description.length).toBeGreaterThan(10);
@@ -744,5 +746,208 @@ describe("catatan per tab di manajer", () => {
     kirim("Page.frameNavigated", { frame: { id: "F1", url: "https://b.test/", loaderId: "L2" } });
     expect(await manager.consoleEntries()).toHaveLength(0);
     expect(await manager.consoleEntries({ previous: true })).toHaveLength(1);
+  });
+});
+
+/** Ganti jawaban skrip tunggu; `jawab` dipanggil tiap jajak. */
+function jawabTunggu(koneksi: KoneksiPalsu, jawab: (ekspresi: string) => unknown): string[] {
+  const ekspresi: string[] = [];
+  const asli = koneksi.send.bind(koneksi);
+  koneksi.send = async (method, params, sessionId) => {
+    const skrip = (params as { expression?: string } | undefined)?.expression ?? "";
+    if (method !== "Runtime.evaluate" || !skrip.includes("__jejakTunggu")) {
+      return asli(method, params, sessionId);
+    }
+    ekspresi.push(skrip);
+    return { result: { value: await jawab(skrip) } };
+  };
+  return ekspresi;
+}
+
+describe("browser_wait", () => {
+  const skrip = [{ text: "Selesai" }, { textGone: "Memuat" }, { selector: "#hasil" }];
+
+  test("text, textGone, dan selector: langsung maupun tertunda", async () => {
+    for (const kondisi of skrip) {
+      for (const tunda of [0, 2]) {
+        const { koneksi, tools } = await siapkanLog();
+        let jajak = 0;
+        const ekspresi = jawabTunggu(koneksi, () => ({ ok: jajak++ >= tunda }));
+        const hasil = await tools.call("browser_wait", { ...kondisi, timeoutMs: 2000 });
+        expect(hasil.isError).toBe(false);
+        expect(hasil.text).toContain("Terpenuhi");
+        expect(hasil.text).toMatch(/setelah \d+ms/);
+        expect(ekspresi).toHaveLength(tunda + 1);
+      }
+    }
+  });
+
+  test("url: langsung dan sesudah navigasi", async () => {
+    const { tools, kirim } = await siapkanLog();
+    const langsung = await tools.call("browser_wait", { url: "contoh.test", timeoutMs: 500 });
+    expect(langsung.isError).toBe(false);
+    setTimeout(
+      () => kirim("Page.frameNavigated", { frame: { id: "F1", url: "https://contoh.test/dasbor" } }),
+      30,
+    );
+    const tertunda = await tools.call("browser_wait", { url: "/dasbor", timeoutMs: 2000 });
+    expect(tertunda.isError).toBe(false);
+    expect(tertunda.text).toContain("/dasbor");
+  });
+
+  test("networkIdle: menunggu selesai dan mengulang bila ada permintaan baru", async () => {
+    const { tools, minta, jawab } = await siapkanLog();
+    minta("1", "https://contoh.test/api");
+    setTimeout(() => jawab("1", 200), 50);
+    // Mulai dan selesai di antara dua jajak; tetap harus mengulang hitungan tenang.
+    setTimeout(() => {
+      minta("2", "https://contoh.test/api/2");
+      jawab("2", 200);
+    }, 350);
+    const mulai = Date.now();
+    const hasil = await tools.call("browser_wait", { networkIdle: true, timeoutMs: 3000 });
+    expect(hasil.isError).toBe(false);
+    expect(Date.now() - mulai).toBeGreaterThanOrEqual(830);
+  });
+
+  test("timeout menyebut galat yang muncul selama menunggu", async () => {
+    const { koneksi, tools } = await siapkanLog();
+    jawabTunggu(koneksi, () => ({ ok: false }));
+    const sesi = [...koneksi.sesi.keys()][0];
+    setTimeout(() => {
+      koneksi.emit("Runtime.exceptionThrown", { exceptionDetails: { text: "Uncaught gagal" } }, sesi);
+    }, 30);
+    const hasil = await tools.call("browser_wait", { text: "tak ada", timeoutMs: 150 });
+    expect(hasil.isError).toBe(true);
+    expect(hasil.text).toContain("Baru: 1 galat console");
+  });
+
+  test("timeout: isError, menyebut kondisi, lama, dan permintaan berjalan", async () => {
+    const { koneksi, tools, minta } = await siapkanLog();
+    jawabTunggu(koneksi, () => ({ ok: false }));
+    const teks = await tools.call("browser_wait", { text: "tak ada", timeoutMs: 150 });
+    expect(teks.isError).toBe(true);
+    expect(teks.text).toContain('Waktu tunggu habis (150ms): teks muncul "tak ada"');
+    minta("1", "https://contoh.test/api");
+    const jaringan = await tools.call("browser_wait", { networkIdle: true, timeoutMs: 150 });
+    expect(jaringan.isError).toBe(true);
+    expect(jaringan.text).toContain("Masih 1 permintaan berjalan.");
+  });
+
+  test("tepat satu kondisi dan batas nilai", async () => {
+    const { tools } = await siapkanLog();
+    const kasus: Array<Record<string, unknown>> = [
+      {},
+      { timeoutMs: 500 },
+      { text: "a", url: "b" },
+      { text: "" },
+      { textGone: "  " },
+      { selector: "a".repeat(501) },
+      { url: 3 },
+      { networkIdle: false },
+      { text: "a", timeoutMs: 99 },
+      { text: "a", timeoutMs: 20_001 },
+      { text: "a", jeda: 1 },
+    ];
+    for (const args of kasus) {
+      expect((await tools.call("browser_wait", args)).isError).toBe(true);
+    }
+  });
+
+  test("selector tak valid gagal segera", async () => {
+    const { koneksi, tools } = await siapkanLog();
+    jawabTunggu(koneksi, () => ({ invalid: true }));
+    const mulai = Date.now();
+    const hasil = await tools.call("browser_wait", { selector: "div[", timeoutMs: 5000 });
+    expect(hasil.text).toBe("Selector tidak valid.");
+    expect(Date.now() - mulai).toBeLessThan(1000);
+  });
+
+  test("evaluasi yang menolak sementara dianggap belum terpenuhi", async () => {
+    const { koneksi, tools } = await siapkanLog();
+    let jajak = 0;
+    jawabTunggu(koneksi, () => {
+      if (jajak++ < 2) throw new Error("Execution context was destroyed.");
+      return { ok: true };
+    });
+    const hasil = await tools.call("browser_wait", { text: "a", timeoutMs: 2000 });
+    expect(hasil.isError).toBe(false);
+  });
+
+  test("evaluasi menggantung tak melewati tenggat dan tak ditumpuk", async () => {
+    const { koneksi, tools } = await siapkanLog();
+    const ekspresi = jawabTunggu(koneksi, () => new Promise<never>(() => undefined));
+    const mulai = Date.now();
+    const hasil = await tools.call("browser_wait", { text: "a", timeoutMs: 250 });
+    expect(hasil.isError).toBe(true);
+    expect(Date.now() - mulai).toBeLessThan(1000);
+    expect(ekspresi).toHaveLength(1);
+  });
+
+  test("tab ditutup saat menunggu gagal segera, juga bila evaluasi menggantung", async () => {
+    const { koneksi, manager, tools } = await siapkanLog();
+    jawabTunggu(koneksi, () => new Promise<never>(() => undefined));
+    setTimeout(() => void manager.closeTab("T1"), 50);
+    const mulai = Date.now();
+    const hasil = await tools.call("browser_wait", { text: "a", timeoutMs: 5000 });
+    expect(hasil.text).toBe("Tab yang ditunggu sudah ditutup.");
+    expect(Date.now() - mulai).toBeLessThan(1000);
+  });
+
+  test("masukan agent tetap data di dalam skrip", async () => {
+    const { koneksi, tools } = await siapkanLog();
+    const nilai = `"'\\ </script> \${alert(1)} \`x\`); alert(2); (`;
+    const ekspresi = jawabTunggu(koneksi, () => ({ ok: true }));
+    await tools.call("browser_wait", { text: nilai, timeoutMs: 500 });
+    const skripJalan = ekspresi[0] ?? "";
+    expect(skripJalan.endsWith(`(${JSON.stringify({ kind: "text", value: nilai })})`)).toBe(true);
+    // Skrip dijalankan dengan DOM tiruan: nilainya dicari apa adanya.
+    const jalankan = new Function("document", `return ${skripJalan};`) as (doc: unknown) => unknown;
+    expect(jalankan({ body: { innerText: `x ${nilai} y` } })).toEqual({ ok: true });
+  });
+
+  test("galat baru disebut sesudah terpenuhi", async () => {
+    const { koneksi, tools, pesan } = await siapkanLog();
+    jawabTunggu(koneksi, () => {
+      pesan("error", "rusak");
+      return { ok: true };
+    });
+    const hasil = await tools.call("browser_wait", { text: "a", timeoutMs: 500 });
+    expect(hasil.text).toContain("| Baru: 1 galat console (lihat");
+  });
+});
+
+describe("browser_hover", () => {
+  test("hanya mengirim gerakan dan tidak mengambil snapshot", async () => {
+    const { koneksi, tools } = await siapkanLog();
+    koneksi.snapshot = {
+      url: "https://contoh.test/",
+      title: "Judul",
+      text: "",
+      elements: [{ ref: 1, tag: "button", name: "Menu", x: 1, y: 1 }],
+    };
+    koneksi.aksi = { x: 12, y: 34 };
+    await tools.call("browser_snapshot", {});
+    const snapshotAwal = koneksi
+      .calls("Runtime.evaluate")
+      .filter((c) => JSON.stringify(c.params).includes("__jejakSnapshot")).length;
+
+    const hasil = await tools.call("browser_hover", { ref: 1 });
+    expect(hasil.isError).toBe(false);
+    expect(hasil.text).toContain("Ambil browser_snapshot baru");
+    const mouse = koneksi.calls("Input.dispatchMouseEvent").map((c) => c.params);
+    expect(mouse).toHaveLength(1);
+    expect(mouse[0]).toMatchObject({ type: "mouseMoved", x: 12, y: 34 });
+    const snapshotAkhir = koneksi
+      .calls("Runtime.evaluate")
+      .filter((c) => JSON.stringify(c.params).includes("__jejakSnapshot")).length;
+    expect(snapshotAkhir).toBe(snapshotAwal);
+
+    expect((await tools.call("browser_hover", { ref: 9 })).isError).toBe(true);
+    expect((await tools.call("browser_hover", {})).isError).toBe(true);
+    expect(BROWSER_READ_TOOL_NAMES as readonly string[]).not.toContain("browser_hover");
+    expect(BROWSER_READ_TOOL_NAMES as readonly string[]).toContain("browser_wait");
+    expect(BROWSER_AGENT_LABELS.browser_hover).toBe("mengarahkan kursor");
+    expect(BROWSER_AGENT_LABELS.browser_wait).toBe("menunggu halaman");
   });
 });

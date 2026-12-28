@@ -7,7 +7,9 @@ import {
   type BrowserManager,
   type BrowserState,
   type PageElement,
+  type LogMark,
   type PageSnapshot,
+  type WaitCondition,
 } from "./browser-manager";
 import { bermasalah, type ConsoleEntry, type NetworkEntry } from "./page-log";
 
@@ -220,6 +222,38 @@ const NETWORK_DEFINITION: McpToolDefinition = {
   },
 };
 
+const WAIT_STRING = { type: "string", minLength: 1, maxLength: 500 } as const;
+
+const WAIT_DEFINITION: McpToolDefinition = {
+  name: "browser_wait",
+  description:
+    "Tunggu sampai satu kondisi terpenuhi di tab aktif. Beri TEPAT satu: text (muncul), textGone (hilang), selector (elemen terlihat), url (URL memuat teks), atau networkIdle true. Pakai sesudah aksi yang memuat data.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      text: WAIT_STRING,
+      textGone: WAIT_STRING,
+      selector: WAIT_STRING,
+      url: WAIT_STRING,
+      networkIdle: { type: "boolean", enum: [true] },
+      timeoutMs: { type: "integer", minimum: 100, maximum: 20_000 },
+    },
+    additionalProperties: false,
+  },
+};
+
+const HOVER_DEFINITION: McpToolDefinition = {
+  name: "browser_hover",
+  description:
+    "Arahkan kursor ke elemen berdasarkan nomor dari snapshot terakhir, tanpa mengeklik (untuk membuka menu atau tooltip). Ambil snapshot baru sesudahnya.",
+  inputSchema: {
+    type: "object",
+    properties: { ref: { type: "integer", minimum: 1 } },
+    required: ["ref"],
+    additionalProperties: false,
+  },
+};
+
 /** Nama tool browser; dipakai jembatan dan allowlist runner. */
 export const BROWSER_TOOL_NAMES = [
   "browser_tabs",
@@ -236,6 +270,8 @@ export const BROWSER_TOOL_NAMES = [
   "browser_scroll",
   "browser_console",
   "browser_network",
+  "browser_wait",
+  "browser_hover",
 ] as const;
 
 /** Tool browser yang hanya membaca; boleh dipakai tanpa izin khusus. */
@@ -245,6 +281,7 @@ export const BROWSER_READ_TOOL_NAMES = [
   "browser_screenshot",
   "browser_console",
   "browser_network",
+  "browser_wait",
 ] as const;
 
 /**
@@ -268,6 +305,8 @@ export const BROWSER_AGENT_LABELS: Record<string, string> = {
   browser_scroll: "menggulir",
   browser_console: "membaca console",
   browser_network: "membaca jaringan",
+  browser_wait: "menunggu halaman",
+  browser_hover: "mengarahkan kursor",
 };
 
 function ok(text: string): McpToolOutcome {
@@ -352,6 +391,59 @@ function susunSnapshot(snap: PageSnapshot): string {
   return baris.join("\n");
 }
 
+/** Tepat satu kondisi tunggu dari argumen. */
+function bacaKondisi(rec: Record<string, unknown>): WaitCondition {
+  const kunci = (["text", "textGone", "selector", "url", "networkIdle"] as const).filter(
+    (nama) => rec[nama] !== undefined,
+  );
+  const [kind] = kunci;
+  if (kind === undefined || kunci.length > 1) {
+    throw new BrowserError(
+      "Beri tepat satu kondisi: text, textGone, selector, url, atau networkIdle.",
+      "tidak-valid",
+    );
+  }
+  if (kind === "networkIdle") {
+    if (rec.networkIdle !== true) {
+      throw new BrowserError("Argumen \"networkIdle\" hanya boleh true.", "tidak-valid");
+    }
+    return { kind };
+  }
+  const value = rec[kind];
+  if (typeof value !== "string" || value.trim() === "" || value.length > 500) {
+    throw new BrowserError(
+      `Argumen "${kind}" harus teks tak kosong, maksimal 500 karakter.`,
+      "tidak-valid",
+    );
+  }
+  return { kind, value };
+}
+
+const NAMA_KONDISI: Record<WaitCondition["kind"], string> = {
+  text: "teks muncul",
+  textGone: "teks hilang",
+  selector: "elemen terlihat",
+  url: "URL memuat",
+  networkIdle: "jaringan tenang",
+};
+
+function sebutKondisi(kondisi: WaitCondition): string {
+  const nama = NAMA_KONDISI[kondisi.kind];
+  return kondisi.kind === "networkIdle" ? nama : `${nama} ${JSON.stringify(kondisi.value)}`;
+}
+
+/** Tambahan ringkasan bila muncul galat sesudah penanda; kosong bila tidak. */
+function catatanGalatBaru(manager: BrowserManager, penanda: LogMark): string {
+  const { galat, gagal } = manager.logSince(penanda);
+  const baru = [
+    ...(galat > 0 ? [`${galat} galat console`] : []),
+    ...(gagal > 0 ? [`${gagal} permintaan gagal`] : []),
+  ];
+  return baru.length === 0
+    ? ""
+    : ` | Baru: ${baru.join(", ")} (lihat browser_console / browser_network)`;
+}
+
 /** `limit` 1..200, bawaan 50. */
 function bacaLimit(value: unknown): number {
   if (value === undefined) return 50;
@@ -427,6 +519,8 @@ export class BrowserTools {
     SCROLL_DEFINITION,
     CONSOLE_DEFINITION,
     NETWORK_DEFINITION,
+    WAIT_DEFINITION,
+    HOVER_DEFINITION,
   ];
 
   private readonly resolve: () => BrowserManager | undefined;
@@ -494,16 +588,7 @@ export class BrowserTools {
     const ringkas = `${label} URL: ${state.url || "-"} | Judul: ${state.title || "-"} | Elemen: ${
       jumlah ?? "tidak diketahui"
     }`;
-    const { galat, gagal } = manager.logSince(penanda);
-    const baru = [
-      ...(galat > 0 ? [`${galat} galat console`] : []),
-      ...(gagal > 0 ? [`${gagal} permintaan gagal`] : []),
-    ];
-    const catatan =
-      baru.length === 0
-        ? ""
-        : ` | Baru: ${baru.join(", ")} (lihat browser_console / browser_network)`;
-    return ok(this.bungkus(`${ringkas}${catatan}`));
+    return ok(this.bungkus(`${ringkas}${catatanGalatBaru(manager, penanda)}`));
   }
 
   async call(name: string, args: unknown): Promise<McpToolOutcome> {
@@ -540,6 +625,10 @@ export class BrowserTools {
           return await this.console(manager, args);
         case "browser_network":
           return await this.network(manager, args);
+        case "browser_wait":
+          return await this.wait(manager, args);
+        case "browser_hover":
+          return await this.hover(manager, args);
         default:
           return gagal(`Tool "${String(name)}" tidak dikenal.`);
       }
@@ -548,6 +637,64 @@ export class BrowserTools {
       // Galat tak dikenal: pesan umum tanpa tumpukan.
       return gagal("Aksi browser gagal dijalankan.");
     }
+  }
+
+  /** Tunggu satu kondisi; kehabisan waktu dilaporkan sebagai galat. */
+  private async wait(manager: BrowserManager, args: unknown): Promise<McpToolOutcome> {
+    const rec = cekArgs(args, ["text", "textGone", "selector", "url", "networkIdle", "timeoutMs"]);
+    const kondisi = bacaKondisi(rec);
+    const timeoutMs = rec.timeoutMs ?? 10_000;
+    if (
+      typeof timeoutMs !== "number" ||
+      !Number.isInteger(timeoutMs) ||
+      timeoutMs < 100 ||
+      timeoutMs > 20_000
+    ) {
+      throw new BrowserError(
+        "Argumen \"timeoutMs\" harus bilangan bulat 100 sampai 20000.",
+        "tidak-valid",
+      );
+    }
+    this.catatAktivitas(manager, "browser_wait");
+    const penanda = manager.logMark();
+    const { met, elapsedMs, pending } = await manager.waitFor(kondisi, timeoutMs);
+    this.catat("browser_wait");
+    if (!met) {
+      const sisa =
+        kondisi.kind === "networkIdle" ? ` Masih ${pending} permintaan berjalan.` : "";
+      return gagal(
+        this.bungkus(
+          `Waktu tunggu habis (${timeoutMs}ms): ${sebutKondisi(kondisi)} belum terpenuhi.${sisa}${catatanGalatBaru(manager, penanda)}`,
+        ),
+      );
+    }
+    const state = manager.state();
+    const ringkas = `Terpenuhi (${sebutKondisi(kondisi)}) setelah ${elapsedMs}ms. URL: ${
+      state.url || "-"
+    } | Judul: ${state.title || "-"}`;
+    return ok(this.bungkus(`${ringkas}${catatanGalatBaru(manager, penanda)}`));
+  }
+
+  /**
+   * Arahkan kursor. Sengaja tak menghitung elemen: snapshot menomori ulang ref,
+   * padahal agent mungkin masih memakai nomor yang lama.
+   */
+  private async hover(manager: BrowserManager, args: unknown): Promise<McpToolOutcome> {
+    const rec = cekArgs(args, ["ref"]);
+    if (rec.ref === undefined) {
+      throw new BrowserError("Argumen \"ref\" wajib diisi.", "tidak-valid");
+    }
+    const ref = bacaRef(rec.ref);
+    this.catatAktivitas(manager, "browser_hover");
+    const penanda = manager.logMark();
+    const state = await manager.hoverRef(ref);
+    this.catat("browser_hover");
+    const ringkas = `Kursor diarahkan. URL: ${state.url || "-"} | Judul: ${state.title || "-"}`;
+    return ok(
+      this.bungkus(
+        `${ringkas}${catatanGalatBaru(manager, penanda)}\nAmbil browser_snapshot baru untuk melihat menu atau tooltip.`,
+      ),
+    );
   }
 
   /** Bungkus keluaran console/jaringan sesudah rahasia disamarkan. */

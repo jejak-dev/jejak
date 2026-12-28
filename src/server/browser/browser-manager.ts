@@ -630,6 +630,28 @@ export const ACTION_SCRIPT = `
   };
 `;
 
+/**
+ * Skrip pemeriksa kondisi tunggu. Konstan; masukan agent hanya masuk sebagai
+ * data lewat `JSON.stringify`.
+ */
+const WAIT_SCRIPT = `function (__jejakTunggu) {
+  var nilai = __jejakTunggu.value;
+  if (__jejakTunggu.kind === "selector") {
+    var daftar;
+    try { daftar = document.querySelectorAll(nilai); } catch (e) { return { invalid: true }; }
+    for (var i = 0; i < daftar.length; i++) {
+      var kotak = daftar[i].getBoundingClientRect();
+      if (kotak.width > 0 && kotak.height > 0 && getComputedStyle(daftar[i]).visibility !== "hidden") {
+        return { ok: true };
+      }
+    }
+    return { ok: false };
+  }
+  if (!document.body) return { ok: false };
+  var ada = document.body.innerText.indexOf(nilai) !== -1;
+  return { ok: __jejakTunggu.kind === "text" ? ada : !ada };
+}`;
+
 /** Nama tombol yang boleh ditekan beserta kode dan nomor tombolnya. */
 const TOMBOL_NAMA: Record<string, { key: string; code: string; keyCode: number }> = {
   Enter: { key: "Enter", code: "Enter", keyCode: 13 },
@@ -1145,6 +1167,29 @@ export interface LogMark {
   tabId: string | undefined;
   tabIds: ReadonlySet<string>;
   totals: LogTotals;
+}
+
+/** Jarak antar jajak `waitFor` (ms). */
+const WAIT_POLL_MS = 100;
+/** Lama jaringan harus tenang pada kondisi networkIdle (ms). */
+const NETWORK_IDLE_MS = 500;
+
+export type WaitCondition =
+  | { kind: "text" | "textGone" | "selector" | "url"; value: string }
+  | { kind: "networkIdle" };
+
+export interface WaitResult {
+  met: boolean;
+  elapsedMs: number;
+  /** Permintaan yang masih berjalan saat selesai menunggu. */
+  pending: number;
+}
+
+/** Satu evaluasi tunggu yang sedang beredar. */
+interface Evaluasi {
+  selesai: boolean;
+  nilai?: unknown;
+  galat?: unknown;
 }
 
 /** Catatan internal satu tab halaman. */
@@ -2911,6 +2956,90 @@ export class BrowserManager {
     await this.tungguDiam();
     this.notifyState();
     return this.state();
+  }
+
+  /** Arahkan kursor ke elemen dari snapshot terakhir, tanpa mengeklik. */
+  async hoverRef(ref: number): Promise<BrowserState> {
+    await this.ensure();
+    const posisi = titikDari(await this.jalankanAksi("klik", ref));
+    if (posisi === undefined) throw elemenTidakDitemukan();
+    const x = Math.min(this.viewport.width, Math.max(0, posisi.x));
+    const y = Math.min(this.viewport.height, Math.max(0, posisi.y));
+    await this.dispatchInput([{ kind: "mouse", type: "move", x, y }]);
+    await this.tungguDiam();
+    this.notifyState();
+    return this.state();
+  }
+
+  /**
+   * Tunggu sampai kondisi terpenuhi di tab yang aktif saat mulai.
+   *
+   * Tenggat selalu ditepati: evaluasi yang menggantung (mis. halaman sedang
+   * menampilkan dialog) ditinggalkan, tidak ditunggu.
+   */
+  async waitFor(kondisi: WaitCondition, timeoutMs: number): Promise<WaitResult> {
+    const tab = await this.tabUntukLog();
+    const client = this.client;
+    const mulai = Date.now();
+    const tenggat = mulai + timeoutMs;
+    const hasil = (met: boolean): WaitResult => ({
+      met,
+      elapsedMs: Date.now() - mulai,
+      pending: tab.log.berjalan(),
+    });
+    let evaluasi: Evaluasi | undefined;
+    let tenangSejak: number | undefined;
+    let dimulai = tab.log.permintaanDimulai();
+
+    for (;;) {
+      if (this.client === undefined || this.client !== client) throw browserMati();
+      if (this.tabRecords.get(tab.id) !== tab) {
+        throw new BrowserError("Tab yang ditunggu sudah ditutup.", "tidak-ditemukan");
+      }
+
+      let tunda: Promise<unknown> | undefined;
+      if (kondisi.kind === "url") {
+        if (tab.url.includes(kondisi.value)) return hasil(true);
+      } else if (kondisi.kind === "networkIdle") {
+        const sekarang = tab.log.permintaanDimulai();
+        if (tab.loading || tab.log.berjalan() > 0) tenangSejak = undefined;
+        else if (tenangSejak === undefined || sekarang !== dimulai) tenangSejak = Date.now();
+        else if (Date.now() - tenangSejak >= NETWORK_IDLE_MS) return hasil(true);
+        dimulai = sekarang;
+      } else {
+        // Satu evaluasi saja yang boleh beredar; jangan menumpuk di halaman macet.
+        if (evaluasi === undefined) {
+          const catatan: Evaluasi = { selesai: false };
+          evaluasi = catatan;
+          tunda = this.evaluate(`(${WAIT_SCRIPT})(${JSON.stringify(kondisi)})`, tab).then(
+            (nilai) => Object.assign(catatan, { selesai: true, nilai }),
+            (galat: unknown) => Object.assign(catatan, { selesai: true, galat }),
+          );
+        }
+      }
+
+      const sisa = tenggat - Date.now();
+      if (sisa > 0) {
+        const jeda = Bun.sleep(Math.min(WAIT_POLL_MS, sisa));
+        // Jawaban cepat tak perlu menunggu satu jajak penuh.
+        if (tunda === undefined) await jeda;
+        else await Promise.race([tunda, jeda]);
+      }
+
+      if (evaluasi?.selesai === true) {
+        const { nilai, galat } = evaluasi;
+        evaluasi = undefined;
+        // Konteks hilang saat navigasi berarti belum terpenuhi, bukan gagal.
+        if (galat instanceof BrowserError && galat.code === "mati") throw galat;
+        const jawab = nilai as { ok?: unknown; invalid?: unknown } | undefined;
+        if (jawab?.invalid === true) throw invalid("Selector tidak valid.");
+        if (jawab?.ok === true) return hasil(true);
+        // Jeda penuh sebelum jajak berikutnya, juga bila jawabannya seketika.
+        const lagi = tenggat - Date.now();
+        if (lagi > 0) await Bun.sleep(Math.min(WAIT_POLL_MS, lagi));
+      }
+      if (Date.now() >= tenggat) return hasil(false);
+    }
   }
 
   /**

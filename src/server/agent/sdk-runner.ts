@@ -461,6 +461,7 @@ const BROWSER_READ_TOOLS = new Set([
   "browser_screenshot",
   "browser_console",
   "browser_network",
+  "browser_wait",
 ]);
 
 /**

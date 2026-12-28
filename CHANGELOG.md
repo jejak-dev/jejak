@@ -9,6 +9,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 ### Ditambahkan
 
 - Browser: agent bisa membaca pesan console (`browser_console`) dan permintaan jaringan (`browser_network`) halaman yang diuji, dan diberi tahu bila klik, ketikan, atau navigasi memunculkan galat baru. Header, cookie, dan isi kiriman tidak disimpan; rahasia disamarkan.
+- Browser: agent bisa menunggu teks, elemen, alamat, atau jaringan tenang (`browser_wait`) dan mengarahkan kursor untuk membuka menu atau tooltip (`browser_hover`, lewat izin).
 
 ### Diperbaiki
 

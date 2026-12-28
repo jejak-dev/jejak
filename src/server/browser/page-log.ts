@@ -56,6 +56,13 @@ export function bermasalah(entry: NetworkEntry): boolean {
   return entry.state === "gagal" || (entry.status !== undefined && entry.status >= 400);
 }
 
+/** Koneksi yang memang dibiarkan terbuka, atau kiriman latar berkala. */
+function koneksiPanjang(entry: NetworkEntry): boolean {
+  return (
+    ["EventSource", "WebSocket", "Ping"].includes(entry.type) || entry.mime === "text/event-stream"
+  );
+}
+
 type Objek = Record<string, unknown>;
 
 function objek(value: unknown): Objek | undefined {
@@ -156,6 +163,7 @@ export class PageLog {
   private loaderHalaman: string | undefined;
   private galat = 0;
   private gagal = 0;
+  private dimulai = 0;
 
   /** `Runtime.consoleAPICalled`. */
   consoleApi(params: unknown): void {
@@ -223,6 +231,7 @@ export class PageLog {
       startedAt: waktu,
     };
     this.networkList.push(entry);
+    if (!koneksiPanjang(entry)) this.dimulai += 1;
     this.perRequest.set(requestId, entry);
     while (this.networkList.length > MAX_NETWORK_ENTRIES) {
       const buang = this.networkList.shift();
@@ -298,13 +307,18 @@ export class PageLog {
     return { galat: this.galat - (sejak?.galat ?? 0), gagal: this.gagal - (sejak?.gagal ?? 0) };
   }
 
+  /**
+   * Cacah permintaan yang pernah dimulai. Dipakai menunggu jaringan tenang:
+   * permintaan yang mulai dan selesai di antara dua jajak tetap terlihat.
+   */
+  permintaanDimulai(): number {
+    return this.dimulai;
+  }
+
   /** Permintaan halaman sekarang yang masih berjalan, tanpa koneksi panjang. */
   berjalan(): number {
     return this.networkEntries().filter(
-      (entry) =>
-        entry.state === "berjalan" &&
-        !["EventSource", "WebSocket", "Ping"].includes(entry.type) &&
-        entry.mime !== "text/event-stream",
+      (entry) => entry.state === "berjalan" && !koneksiPanjang(entry),
     ).length;
   }
 

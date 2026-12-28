@@ -45,6 +45,7 @@ const BROWSER_TOOL_TITLES: Record<string, string> = {
   browser_switch_tab: "Pindah tab browser",
   browser_close_tab: "Tutup tab browser",
   browser_back: "Kembali di browser",
+  browser_hover: "Arahkan kursor di browser",
 };
 
 /** Level risiko tool browser: semuanya mengendalikan browser pengguna. */
@@ -173,6 +174,18 @@ function describeBrowserPermission(
         icon: "cube",
         risk: BROWSER_RISK,
         lead: "Mengeklik elemen di halaman",
+        target: ref === "" ? "" : `elemen #${ref}`,
+        preview: { kind: "browser", label: "elemen", lines: ref === "" ? [] : [`#${ref}`] },
+      };
+    }
+
+    case "browser_hover": {
+      const ref = nomor(data.ref);
+      return {
+        tool: judul,
+        icon: "cube",
+        risk: BROWSER_RISK,
+        lead: "Mengarahkan kursor ke elemen",
         target: ref === "" ? "" : `elemen #${ref}`,
         preview: { kind: "browser", label: "elemen", lines: ref === "" ? [] : [`#${ref}`] },
       };

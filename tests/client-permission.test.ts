@@ -150,6 +150,7 @@ describe("izin tool browser", () => {
       ["browser_switch_tab", "Pindah tab browser"],
       ["browser_close_tab", "Tutup tab browser"],
       ["browser_back", "Kembali di browser"],
+      ["browser_hover", "Arahkan kursor di browser"],
     ];
     for (const [tool, nama] of judul) {
       const view = describePermission(`${prefix}${tool}`, {}, CWD);
@@ -166,6 +167,11 @@ describe("izin tool browser", () => {
     const klik = describePermission(`${prefix}browser_click`, { ref: 3 }, CWD);
     expect(klik.target).toBe("elemen #3");
     expect(klik.preview).toEqual({ kind: "browser", label: "elemen", lines: ["#3"] });
+
+    const arahkan = describePermission(`${prefix}browser_hover`, { ref: 4 }, CWD);
+    expect(arahkan.lead).toBe("Mengarahkan kursor ke elemen");
+    expect(arahkan.target).toBe("elemen #4");
+    expect(arahkan.preview).toEqual({ kind: "browser", label: "elemen", lines: ["#4"] });
 
     const ketik = describePermission(`${prefix}browser_type`, { ref: 2, text: "halo" }, CWD);
     expect(ketik.preview).toEqual({ kind: "browser", label: "teks yang diketik", lines: ["halo"] });

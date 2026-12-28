@@ -17,6 +17,12 @@ const HALAMAN = `<!doctype html><html><head><meta charset="utf-8"><title>uji-web
 <button id="galat" onclick="tidakAda()">Galat</button>
 <button id="simpan" onclick="fetch('/api/simpan?access_token=rahasia-sekali-123', {method:'POST', headers:{Authorization:'Bearer kunci-header-999'}, body:'isi-kiriman-777'})">Simpan</button>
 <a href="/kedua">Lanjut</a>
+<button id="muat" onclick="setTimeout(() => { hasil.textContent = 'data siap'; hasil.hidden = false; }, 700)">Muat</button>
+<button id="rusak" onclick="setTimeout(() => tidakAda(), 500)">Rusak</button>
+<button id="lambat" onclick="fetch('/lambat')">Lambat</button>
+<p id="hasil" hidden></p>
+<style>#menu { display: none; } #induk:hover #menu { display: block; }</style>
+<div id="induk"><button>Menu</button><div id="menu"><button>Isi menu</button></div></div>
 <script>console.log("mulai %s", "uji", {a: 1, b: "x"}); console.warn("awas"); new EventSource("/arus");</script>
 </body></html>`;
 
@@ -31,11 +37,15 @@ describe.skipIf(!boleh)("alat uji web (Chrome nyata)", () => {
     dir = await mkdtemp(join(tmpdir(), "jejak-uji-web-"));
     server = Bun.serve({
       port: 0,
-      fetch(request) {
+      async fetch(request) {
         const { pathname } = new URL(request.url);
         if (pathname === "/pindah") return Response.redirect("/kedua", 302);
         if (pathname === "/api/simpan") {
           return Response.json({ pesan: "stok habis", password: "sandi-rahasia-1" }, { status: 500 });
+        }
+        if (pathname === "/lambat") {
+          await Bun.sleep(900);
+          return Response.json({ ok: true });
         }
         if (pathname === "/arus") {
           return new Response(new ReadableStream({ start: (c) => c.enqueue("data: a\n\n") }), {
@@ -111,5 +121,32 @@ describe.skipIf(!boleh)("alat uji web (Chrome nyata)", () => {
     const pindah = await panggil("browser_network");
     expect(pindah).toContain("GET 302 Document");
     expect(pindah).toContain("GET 200 Document");
+  }, 45_000);
+
+  test("tunggu dan arahkan kursor", async () => {
+    await panggil("browser_navigate", { url: `${asal}/` });
+    await panggil("browser_click", { ref: await ref("Muat") });
+    expect(await panggil("browser_wait", { text: "data siap" })).toContain("Terpenuhi");
+    await panggil("browser_wait", { selector: "#hasil" });
+
+    await panggil("browser_click", { ref: await ref("Lambat") });
+    // EventSource yang tetap terbuka tak boleh menahan "jaringan tenang".
+    await panggil("browser_wait", { networkIdle: true });
+    expect(await panggil("browser_network")).toMatch(/GET 200 Fetch \d+ms \S+\/lambat/);
+
+    await panggil("browser_click", { ref: await ref("Rusak") });
+    const habis = await tools.call("browser_wait", { text: "tak pernah ada", timeoutMs: 700 });
+    expect(habis.isError).toBe(true);
+    expect(habis.text).toContain("Baru: 1 galat console");
+    const buruk = await tools.call("browser_wait", { selector: "###" });
+    expect(buruk).toEqual({ isError: true, text: "Selector tidak valid." });
+
+    expect(await panggil("browser_snapshot")).not.toContain("Isi menu");
+    await panggil("browser_hover", { ref: await ref("Menu") });
+    expect(await panggil("browser_snapshot")).toContain("Isi menu");
+
+    await panggil("browser_click", { ref: await ref("Lanjut") });
+    await panggil("browser_wait", { url: "/kedua" });
+    await panggil("browser_wait", { textGone: "Isi menu" });
   }, 45_000);
 });
