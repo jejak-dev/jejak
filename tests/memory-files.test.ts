@@ -376,7 +376,7 @@ describe("berkas rusak ditolak dengan alasan aman", () => {
   });
 
   test("isi terlalu panjang", () => {
-    const item = memory({ body: "a".repeat(2001) });
+    const item = memory({ body: "a".repeat(8001) });
     const result = parseMemory(serializeMemory(item), {
       fileName: `${item.id}.md`,
       ...PROFILE,

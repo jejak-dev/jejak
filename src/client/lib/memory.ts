@@ -14,7 +14,7 @@ import { folderName } from "./format";
  * Disalin agar bundel klien tidak menarik modul server (node:crypto, node:fs).
  */
 export const MEMORY_TITLE_MAX = 120;
-export const MEMORY_BODY_MAX = 2000;
+export const MEMORY_BODY_MAX = 8000;
 
 /** Awalan judul ringkasan sesi; sama dengan bawaan server. */
 export const SESSION_SUMMARY_PREFIX = "Ringkasan sesi: ";

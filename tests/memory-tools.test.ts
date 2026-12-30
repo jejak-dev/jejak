@@ -96,6 +96,28 @@ describe("memory_search", () => {
     expect(result.text).toContain("…dipotong");
   });
 
+  test("memory panjang tidak menyingkirkan hasil lain", async () => {
+    const tools = new MemoryTools(service);
+    const panjang = "kata ".repeat(1500).trim();
+    await service.create({ layer: "profile", title: "Panjang", body: panjang });
+    await service.create({ layer: "profile", title: "Pendek", body: "kata pendek utuh" });
+
+    const result = await tools.call(ctx(), "memory_search", { query: "kata", limit: 10 });
+    expect(result.text.length).toBeLessThanOrEqual(4000);
+    expect(result.text).toContain("Pendek: kata pendek utuh");
+    expect(result.text).toContain("…dipotong");
+  });
+
+  test("satu hasil memuat isi panjang secara utuh", async () => {
+    const tools = new MemoryTools(service);
+    const panjang = "kata ".repeat(1600).trim();
+    await service.create({ layer: "profile", title: "Panjang", body: panjang });
+
+    const result = await tools.call(ctx(), "memory_search", { query: "kata", limit: 1 });
+    expect(result.text).toContain(panjang);
+    expect(result.text).not.toContain("…dipotong");
+  });
+
   test("memory basi diberi penanda", async () => {
     const tools = new MemoryTools(service);
     const file = join(dir, "asal.ts");

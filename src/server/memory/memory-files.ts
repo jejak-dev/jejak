@@ -51,7 +51,7 @@ export interface Memory {
 }
 
 export const MEMORY_TITLE_MAX = 120;
-export const MEMORY_BODY_MAX = 2000;
+export const MEMORY_BODY_MAX = 8000;
 export const MEMORY_PROJECT_KEY_MAX = 1024;
 export const MEMORY_FILE_MAX_BYTES = 64 * 1024;
 /** Panjang maksimum slug pada nama berkas dan folder. */

@@ -125,12 +125,12 @@ describe("validasi create", () => {
     await expect(createValid({ title: "" })).rejects.toThrow(/title/);
     await expect(createValid({ title: "a".repeat(121) })).rejects.toThrow(/title/);
     await expect(createValid({ body: "" })).rejects.toThrow(/body/);
-    await expect(createValid({ body: "a".repeat(2001) })).rejects.toThrow(/body/);
+    await expect(createValid({ body: "a".repeat(8001) })).rejects.toThrow(/body/);
     const longTitle = "judul panjang ".repeat(9).trim().slice(0, 120);
-    const longBody = "isi memory yang cukup panjang ".repeat(80).trim().slice(0, 2000);
+    const longBody = "isi memory yang cukup panjang ".repeat(300).trim().slice(0, 8000);
     const atLimit = await createValid({ title: longTitle, body: longBody });
     expect(atLimit.title.length).toBeLessThanOrEqual(120);
-    expect(atLimit.body.length).toBeLessThanOrEqual(2000);
+    expect(atLimit.body.length).toBe(longBody.trim().length);
   });
 
   test("tipe salah dan karakter kontrol ditolak", async () => {

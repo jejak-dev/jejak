@@ -1,10 +1,12 @@
-import { MEMORY_BODY_MAX, MEMORY_TITLE_MAX, type Memory } from "./memory-files";
+import { MEMORY_TITLE_MAX, type Memory } from "./memory-files";
 import { SESSION_SUMMARY_PREFIX } from "./session-summary";
 
 /** Awalan judul memory gabungan ringkasan sesi sebuah proyek. */
 export const PROJECT_SUMMARY_PREFIX = "Ringkasan proyek: ";
 /** Panjang maksimum jawaban akhir satu sesi pada ringkasan gabungan. */
 const ANSWER_MAX = 200;
+/** Ringkasan gabungan sengaja lebih pendek dari batas isi memory. */
+const CONSOLIDATED_BODY_MAX = 2000;
 
 /** Satu sesi yang akan disatukan ke ringkasan proyek. */
 export interface ConsolidatedSession {
@@ -112,11 +114,11 @@ export function buildConsolidatedSummary(
   const included = [...ordered];
   let dropped = 0;
   let body = compose(included, dropped, oldest, newest);
-  while (body.length > MEMORY_BODY_MAX && included.length > 1) {
+  while (body.length > CONSOLIDATED_BODY_MAX && included.length > 1) {
     included.shift();
     dropped = ordered.length - included.length;
     body = compose(included, dropped, oldest, newest);
   }
-  if (body.length > MEMORY_BODY_MAX) body = body.slice(0, MEMORY_BODY_MAX).trimEnd();
+  if (body.length > CONSOLIDATED_BODY_MAX) body = body.slice(0, CONSOLIDATED_BODY_MAX).trimEnd();
   return { title, body, dropped };
 }

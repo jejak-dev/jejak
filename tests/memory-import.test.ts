@@ -102,7 +102,7 @@ describe("importProjectDocs", () => {
       "",
       "## Panjang",
       "",
-      "kata ".repeat(401).trim(),
+      "kata ".repeat(1601).trim(),
       "",
       "## Token",
       "",

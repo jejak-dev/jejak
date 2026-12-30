@@ -37,10 +37,10 @@ describe("buildSessionSummary", () => {
   });
 
   test("batas panjang judul dan isi", () => {
-    const long = "x".repeat(5000);
+    const long = "x".repeat(10000);
     const summary = buildSessionSummary(long, [call("Bash", {}), { type: "result", ok: true, summary: long }]);
     expect(summary!.title.length).toBeLessThanOrEqual(120);
-    expect(summary!.body.length).toBeLessThanOrEqual(2000);
+    expect(summary!.body.length).toBeLessThanOrEqual(8000);
   });
 
   test("jalur berkas ditulis relatif bila cwd diberikan", () => {
@@ -164,6 +164,27 @@ describe("jawaban akhir panjang", () => {
     ] as never);
     expect(summary?.body).toContain("Jawaban akhir:\n## Hasil");
     expect(summary?.body.length).toBeGreaterThan(900);
-    expect(summary?.body.length).toBeLessThanOrEqual(2000);
+    expect(summary?.body.length).toBeLessThanOrEqual(8000);
+  });
+
+  test("jawaban beberapa ribu karakter tersimpan utuh sampai kalimat akhir", () => {
+    const jawaban = `## Hasil\n\n${"- butir panjang yang perlu tetap utuh\n".repeat(120)}\nKalimat penutup.`;
+    const summary = buildSessionSummary("t", [
+      { type: "user_message", text: "tolong kerjakan" },
+      { type: "tool_call", id: "1", name: "Bash", input: {} },
+      { type: "text", text: jawaban },
+    ] as never);
+    expect(jawaban.length).toBeGreaterThan(4000);
+    expect(summary?.body.endsWith("Kalimat penutup.")).toBe(true);
+  });
+
+  test("jawaban di atas batas isi memory tetap dipangkas dengan penanda", () => {
+    const summary = buildSessionSummary("t", [
+      { type: "user_message", text: "tolong kerjakan" },
+      { type: "tool_call", id: "1", name: "Bash", input: {} },
+      { type: "text", text: "kata ".repeat(3000) },
+    ] as never);
+    expect(summary?.body.length).toBeLessThanOrEqual(8000);
+    expect(summary?.body.endsWith("…")).toBe(true);
   });
 });
