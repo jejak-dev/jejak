@@ -6,6 +6,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 
 ## [Belum dirilis]
 
+## [0.2.0-beta.14] - 2026-12-30
+
 ### Ditambahkan
 
 - Browser: agent bisa membaca pesan console (`browser_console`) dan permintaan jaringan (`browser_network`) halaman yang diuji, dan diberi tahu bila klik, ketikan, atau navigasi memunculkan galat baru. Header, cookie, dan isi kiriman tidak disimpan; rahasia disamarkan.
