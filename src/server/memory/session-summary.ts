@@ -4,6 +4,10 @@ import { MEMORY_BODY_MAX, MEMORY_TITLE_MAX } from "./memory-files";
 import { toSlash } from "../platform";
 
 export const SESSION_SUMMARY_PREFIX = "Ringkasan sesi: ";
+/** Label jawaban akhir; isinya sebaris atau mulai di baris berikutnya. */
+export const SESSION_ANSWER_LABEL = "Jawaban akhir:";
+/** Catatan penutup bila giliran terakhir gagal. */
+export const SESSION_FAILED_NOTE = "Catatan: giliran terakhir berakhir gagal.";
 
 const FILE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const MAX_FILES = 8;
@@ -109,14 +113,14 @@ export function buildSessionSummary(
   if (commands > 0) lines.push(`Perintah dijalankan: ${commands}`);
   const answer = lastResult?.summary?.trim() || finalText.trim();
   const note =
-    lastResult !== undefined && !lastResult.ok ? "Catatan: giliran terakhir berakhir gagal." : "";
+    lastResult !== undefined && !lastResult.ok ? SESSION_FAILED_NOTE : "";
   if (answer !== "") {
     // Jawaban memakai sisa anggaran badan memory, bukan batas tetap pendek.
     const used = lines.join("\n").length + (lines.length > 0 ? 1 : 0);
     const reserve = note === "" ? 0 : note.length + 1;
-    const budget = Math.max(200, MEMORY_BODY_MAX - used - reserve - "Jawaban akhir:\n".length);
+    const budget = Math.max(200, MEMORY_BODY_MAX - used - reserve - SESSION_ANSWER_LABEL.length - 1);
     const text = clipKeepingLines(answer, budget);
-    lines.push(text.includes("\n") ? `Jawaban akhir:\n${text}` : `Jawaban akhir: ${text}`);
+    lines.push(text.includes("\n") ? `${SESSION_ANSWER_LABEL}\n${text}` : `${SESSION_ANSWER_LABEL} ${text}`);
   }
   if (note !== "") lines.push(note);
 

@@ -3,8 +3,8 @@ import { MemoryService } from "../src/server/memory/memory-service";
 import type { MemoryStore } from "../src/server/memory/memory-store";
 import type { Memory } from "../src/server/memory/memory-files";
 import type { MemoryCounts, MemoryListQuery, MemoryProblem } from "../src/server/memory/memory-index";
-import { SESSION_SUMMARY_PREFIX } from "../src/server/memory/session-summary";
-import { PROJECT_SUMMARY_PREFIX } from "../src/server/memory/session-consolidation";
+import { buildSessionSummary, SESSION_SUMMARY_PREFIX } from "../src/server/memory/session-summary";
+import { parseSessionSummary, PROJECT_SUMMARY_PREFIX } from "../src/server/memory/session-consolidation";
 
 /** Store tiruan: memory disimpan di memori supaya cap waktu bisa dikendalikan. */
 class StubStore implements MemoryStore {
@@ -148,7 +148,55 @@ describe("pruneStaleSessionSummaries", () => {
   });
 });
 
+describe("parseSessionSummary", () => {
+  function baca(jawaban: string, ok = true, berkas = "src/a.ts") {
+    const summary = buildSessionSummary("t", [
+      { type: "user_message", text: "kerjakan" },
+      { type: "tool_call", id: "1", name: "Edit", input: { file_path: berkas } },
+      { type: "text", text: jawaban },
+      { type: "result", ok },
+    ] as never);
+    return parseSessionSummary(ringkasan(new StubStore(), { sessionId: "s", body: summary!.body }));
+  }
+
+  test("jawaban berbaris banyak terbaca dan diratakan tanpa tanda judul", () => {
+    const hasil = baca("## Hasil\n\nLogin diperbaiki.\n- tes lulus");
+    expect(hasil.answer).toBe("Hasil Login diperbaiki. - tes lulus");
+    expect(hasil.files).toEqual(["src/a.ts"]);
+  });
+
+  test("catatan giliran gagal tidak ikut ke jawaban", () => {
+    expect(baca("Baris satu.\nBaris dua.", false).answer).toBe("Baris satu. Baris dua.");
+    expect(baca("Satu baris.", false).answer).toBe("Satu baris.");
+  });
+
+  test("label di dalam jawaban tidak dibaca sebagai daftar berkas", () => {
+    const body = "Permintaan: cek\nJawaban akhir:\nIsi.\nBerkas diubah: palsu.ts";
+    const hasil = parseSessionSummary(ringkasan(new StubStore(), { sessionId: "s", body }));
+    expect(hasil.files).toEqual([]);
+    expect(hasil.answer).toContain("Isi.");
+  });
+
+  test("ringkasan tanpa jawaban tetap terbaca", () => {
+    const body = "Permintaan: cek\nBerkas diubah: a.ts";
+    const hasil = parseSessionSummary(ringkasan(new StubStore(), { sessionId: "s", body }));
+    expect(hasil).toMatchObject({ files: ["a.ts"], answer: "" });
+  });
+});
+
 describe("consolidateSessionSummaries", () => {
+  test("jawaban berbaris banyak ikut masuk ringkasan gabungan", async () => {
+    const store = new StubStore();
+    const svc = new MemoryService({ store });
+    const body = "Berkas diubah: a.ts\nJawaban akhir:\n## Hasil\n\nLogin diperbaiki.";
+    ringkasan(store, { sessionId: "s_1", body });
+    ringkasan(store, { sessionId: "s_2" });
+
+    const result = await svc.consolidateSessionSummaries("/proj");
+    expect(result.merged.body).toContain("jawaban: Hasil Login diperbaiki.");
+    expect(result.merged.body).toContain("jawaban: Selesai.");
+  });
+
   test("menggabungkan dua ringkasan menjadi satu usulan proyek", async () => {
     const store = new StubStore();
     const svc = new MemoryService({ store });

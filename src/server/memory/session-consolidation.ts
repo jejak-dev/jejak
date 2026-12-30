@@ -1,5 +1,9 @@
 import { MEMORY_TITLE_MAX, type Memory } from "./memory-files";
-import { SESSION_SUMMARY_PREFIX } from "./session-summary";
+import {
+  SESSION_ANSWER_LABEL,
+  SESSION_FAILED_NOTE,
+  SESSION_SUMMARY_PREFIX,
+} from "./session-summary";
 
 /** Awalan judul memory gabungan ringkasan sesi sebuah proyek. */
 export const PROJECT_SUMMARY_PREFIX = "Ringkasan proyek: ";
@@ -48,6 +52,23 @@ function lineValue(body: string, label: string): string | undefined {
 }
 
 /**
+ * Pisahkan isi ringkasan sesi menjadi bagian berlabel dan jawaban akhir.
+ * Jawaban bisa berbaris banyak dan selalu berada setelah semua label lain.
+ */
+function splitAnswer(body: string): { head: string; answer: string } {
+  const lines = body.split("\n");
+  const start = lines.findIndex((line) => line.startsWith(SESSION_ANSWER_LABEL));
+  if (start === -1) return { head: body, answer: "" };
+  const rest = [lines[start]!.slice(SESSION_ANSWER_LABEL.length), ...lines.slice(start + 1)];
+  let answer = rest.join("\n").trim();
+  if (answer.endsWith(SESSION_FAILED_NOTE)) {
+    answer = answer.slice(0, -SESSION_FAILED_NOTE.length).trimEnd();
+  }
+  // Jawaban diratakan menjadi satu baris, jadi tanda judul markdown tak berguna.
+  return { head: lines.slice(0, start).join("\n"), answer: answer.replace(/^#{1,6}\s+/gm, "") };
+}
+
+/**
  * Membaca satu ringkasan sesi menjadi data ringkas: judul tanpa awalan,
  * tanggal, berkas yang diubah, dan jawaban akhir.
  */
@@ -55,14 +76,14 @@ export function parseSessionSummary(memory: Memory): ConsolidatedSession {
   const rawTitle = memory.title.startsWith(SESSION_SUMMARY_PREFIX)
     ? memory.title.slice(SESSION_SUMMARY_PREFIX.length).trim()
     : memory.title.trim();
-  const rawFiles = lineValue(memory.body, "Berkas diubah") ?? "";
+  const { head, answer } = splitAnswer(memory.body);
+  const rawFiles = lineValue(head, "Berkas diubah") ?? "";
   const files: string[] = [];
   for (const part of rawFiles.replace(/\s*\(\+\d+ lainnya\)$/, "").split(",")) {
     const value = part.trim();
     if (value === "" || files.includes(value)) continue;
     files.push(value);
   }
-  const answer = lineValue(memory.body, "Jawaban akhir") ?? "";
   return {
     title: rawTitle === "" ? "Sesi tanpa judul" : rawTitle,
     date: dateOf(memory.updatedAt),
