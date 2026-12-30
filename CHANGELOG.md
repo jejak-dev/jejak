@@ -11,9 +11,14 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/), dan n
 - Browser: agent bisa membaca pesan console (`browser_console`) dan permintaan jaringan (`browser_network`) halaman yang diuji, dan diberi tahu bila klik, ketikan, atau navigasi memunculkan galat baru. Header, cookie, dan isi kiriman tidak disimpan; rahasia disamarkan.
 - Browser: agent bisa menunggu teks, elemen, alamat, atau jaringan tenang (`browser_wait`) dan mengarahkan kursor untuk membuka menu atau tooltip (`browser_hover`, lewat izin).
 - Browser: agent bisa mengunggah berkas ke halaman (`browser_upload`, lewat izin yang menampilkan daftar berkasnya). Hanya berkas di folder kerja sesi; berkas rahasia dan data Jejak ditolak.
+- Berkas `.env`: agent kini bisa membuat, menambah, dan mengubah `.env` lewat Bash, juga di server lewat `ssh`. Nilai rahasianya tetap tidak ditampilkan, dan `.env` lokal yang sudah ada tidak bisa ditimpa utuh. Lewat `ssh`, Jejak tidak bisa memeriksa apakah berkasnya sudah ada.
 
 ### Diperbaiki
 
+- Memory: ringkasan sesi tidak lagi terpotong di 2000 karakter; batas isi memory kini 8000. Jejak beta.13 dan yang lebih lama tidak bisa membaca memory yang lebih panjang dari 2000 karakter.
+- Memory: jawaban yang lebih dari satu baris kini ikut masuk saat ringkasan sesi disatukan menjadi ringkasan proyek.
+- Memory: satu memory panjang tidak lagi menyingkirkan hasil lain saat agent mencari.
+- Perintah pembuat nilai acak seperti `$(openssl rand -hex 32)` tidak lagi ikut disamarkan di jawaban, sehingga bisa disalin utuh.
 - Browser: tombol "Layar penuh" di aplikasi macOS kini benar-benar memenuhi jendela Jejak. Sebelumnya hanya ikonnya yang berubah. Escape atau tombol yang sama mengembalikannya.
 - Panel: tombol "Perbesar jendela" hanya tampil bila ada lebih dari satu jendela; pada jendela tunggal tombol itu tidak berpengaruh.
 
