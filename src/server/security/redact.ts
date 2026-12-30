@@ -59,6 +59,26 @@ function isPlaceholderValue(value: string): boolean {
 }
 
 /**
+ * Nilai berupa substitusi perintah seperti `$(openssl rand -hex 16)`: teksnya
+ * cara membuat rahasia, bukan rahasianya. `echo`/`printf` dan teks setelah
+ * kurung tutup bisa memuat nilai asli, jadi tetap disamarkan. Nilai tanpa tanda
+ * petik terpotong di spasi, sehingga kurung tutupnya boleh tak terlihat.
+ */
+function isCommandSubstitution(value: string): boolean {
+  if (!value.startsWith("$(") || /\b(?:echo|printf)\b|<<</.test(value)) return false;
+  const close = value.lastIndexOf(")");
+  return close < 0 || /^[|/#,;]*$/.test(value.slice(close + 1));
+}
+
+/**
+ * Sisi pola `sed`, mis. `TOKEN=.*|TOKEN=baru`: `.*` bukan nilai. Penugasan
+ * berikutnya di dalam teks yang sama diperiksa sendiri oleh pemindai.
+ */
+function isSedPattern(value: string): boolean {
+  return /^\.\*\$?[|/#,]/.test(value) && /(?:password|passwd|secret|token|api[_-]?key)[\w.-]*[=:]/i.test(value);
+}
+
+/**
  * Menerapkan satu pola global. `replace` mengembalikan teks pengganti, atau
  * `null` bila kemunculan itu tidak boleh diubah (tidak dihitung sebagai hit).
  */
@@ -215,7 +235,7 @@ function redactCredentialAssignments(
 
     const value = text.slice(valueStart, valueEnd);
     if (value.length < 8) continue;
-    if (isPlaceholderValue(value)) continue;
+    if (isPlaceholderValue(value) || isCommandSubstitution(value) || isSedPattern(value)) continue;
     if (valueStart < lastEnd) continue;
 
     replacements.push({ start: valueStart, end: valueEnd, text: placeholder("kredensial") });

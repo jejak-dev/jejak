@@ -126,6 +126,32 @@ describe("redactSecrets: kredensial bernama", () => {
 });
 
 describe("redactSecrets: false positive aman", () => {
+  test("perintah pembuat nilai acak tetap bisa disalin", () => {
+    for (const text of [
+      `sed -i '' "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 16)|" .env`,
+      "sed -i 's/^API_TOKEN=.*$/API_TOKEN=$(uuidgen)/' .env",
+      "AUTH_SECRET=$(openssl rand -hex 32) && cat > .env",
+      'DB_PASSWORD="$(openssl rand -base64 24)"',
+      "API_KEY=$(uuidgen)",
+    ]) {
+      expect(redactSecrets(text)).toEqual({ text, hits: [] });
+    }
+  });
+
+  test("nilai asli di sekitar substitusi dan pola sed tetap disamarkan", () => {
+    for (const text of [
+      "sed -i 's|^DB_PASSWORD=.*|DB_PASSWORD=sintetis99|' .env",
+      "DB_PASSWORD=$(uuidgen)sintetis99",
+      'DB_PASSWORD="$(echo sintetis99)"',
+      'DB_PASSWORD="$(base64 -d <<< sintetis99)"',
+      "s|DB_PASSWORD=.*|sintetis99|",
+    ]) {
+      const result = redactSecrets(text);
+      expect(result.text).not.toContain("sintetis99");
+      expect(result.hits).toEqual([{ kind: "kredensial", count: 1 }]);
+    }
+  });
+
   test("hash git, path panjang, base64, UUID, dan kata prosa tidak disamarkan", () => {
     const text = [
       "commit a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0",
