@@ -4038,7 +4038,7 @@ export class SessionManager {
         if (envText !== undefined) {
           return {
             reason:
-              "Berkas .env dibaca dengan nilai rahasia disamarkan (nilai disembunyikan oleh kebijakan rahasia, jangan minta pengguna menempelkannya kecuali benar-benar perlu). Isi:\n" +
+              "Berkas .env dibaca dengan nilai rahasia disamarkan (nilai disembunyikan oleh kebijakan rahasia, jangan minta pengguna menempelkannya kecuali benar-benar perlu). Untuk mengubahnya pakai Bash: `>>` menambah baris, `sed -i` mengganti baris. Isi:\n" +
               redactEnvFileText(envText),
             rule: verdict.rule,
           };

@@ -3,6 +3,7 @@ import { mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
+  ENV_BLOCK_REASON,
   SECRET_BLOCK_REASON,
   checkSecretAccess,
   type SecretAccessCheck,
@@ -36,7 +37,8 @@ function tool(
 
 function expectBlocked(verdict: SecretAccessVerdict, rule?: string): void {
   expect(verdict.blocked).toBe(true);
-  expect(verdict.reason).toBe(SECRET_BLOCK_REASON);
+  const env = verdict.rule === ".env" || verdict.rule === ".env.*";
+  expect(verdict.reason).toBe(env ? ENV_BLOCK_REASON : SECRET_BLOCK_REASON);
   if (rule !== undefined) expect(verdict.rule).toBe(rule);
 }
 
@@ -137,7 +139,6 @@ test("tool per-tool", async () => {
 test("Bash upaya terbaik", () => {
   expectBlocked(tool("Bash", { command: "cat .env" }), ".env");
   expectBlocked(tool("Bash", { command: 'cat "./.env"' }), ".env");
-  expectBlocked(tool("Bash", { command: "echo hi > .env" }), ".env");
   expectBlocked(tool("Bash", { command: "grep X .env.local" }), ".env.*");
   expectBlocked(tool("Bash", { command: "source .env" }), ".env");
   expectBlocked(tool("Bash", { command: "cat ~/.ssh/id_ed25519" }), "id_ed25519*");
@@ -187,7 +188,7 @@ test("Bash cp berkas contoh ke .env baru boleh", async () => {
   expectBlocked(tool("Bash", { command: "cp .env.sample .env.local" }, opts), ".env.*");
   expectBlocked(tool("Bash", { command: "mv .env.sample .env.kedua" }, opts), ".env.*");
   expectBlocked(tool("Bash", { command: "ln .env.sample .env.ketiga" }, opts), ".env.*");
-  expectBlocked(tool("Bash", { command: "cp .env.sample .env.keempat > .env" }, opts), ".env.*");
+  expectBlocked(tool("Bash", { command: "cp .env.sample .env.keempat > .env" }, opts), ".env");
 });
 
 test("masukan aneh tidak melempar dan tidak memblokir", () => {

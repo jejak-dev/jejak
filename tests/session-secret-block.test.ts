@@ -88,7 +88,7 @@ describe("SessionManager penolakan berkas rahasia", () => {
     await mgr.done(info.id);
 
     expect(results[0]?.rule).toBe(".env");
-    expect(results[0]?.reason).toContain("diblokir kebijakan rahasia");
+    expect(results[0]?.reason).toContain(".env boleh dibuat dan diubah");
 
     const entries = entriesOf(audit, info.id);
     expect(entries).toHaveLength(1);

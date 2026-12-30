@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { isWindows, pathApi, toSlash } from "../platform";
+import { coverEnvWrites } from "./env-write";
 
 export interface SecretAccessCheck {
   toolName: string;
@@ -27,6 +28,18 @@ export interface SecretAccessVerdict {
 
 export const SECRET_BLOCK_REASON =
   "Berkas ini diblokir kebijakan rahasia; minta pengguna menempelkan nilai yang perlu.";
+
+/** Alasan untuk `.env`: menyebut jalan yang boleh supaya agent tidak berhenti. */
+export const ENV_BLOCK_REASON =
+  "Nilai di .env tidak boleh ditampilkan, tetapi .env boleh dibuat dan diubah. " +
+  "Buat berkas baru dengan alat Write, `cp .env.example .env`, atau `cat > .env <<'EOF'`; " +
+  "tambah baris dengan `>>`; ubah baris dengan `sed -i`; nilai acak bisa dari `openssl rand -hex 32`. " +
+  "`chmod`, `ls`, dan `test -f` juga boleh. Lihat isinya dengan alat Read (nilai rahasia disamarkan). " +
+  "Berkas .env yang sudah ada tidak boleh ditimpa utuh. Jangan minta pengguna membuatnya bila cara di atas cukup.";
+
+function blockReason(rule: string): string {
+  return rule === ".env" || rule === ".env.*" ? ENV_BLOCK_REASON : SECRET_BLOCK_REASON;
+}
 
 /** Akhiran `.env.*` yang dianggap contoh/templat, bukan rahasia. */
 const ENV_PUBLIC_SUFFIXES = [".example", ".sample", ".template", ".dist"];
@@ -460,7 +473,7 @@ export function checkSecretAccess(
           // Daftar izin rusak tidak boleh melonggarkan kebijakan.
         }
       }
-      return { blocked: true, rule, reason: SECRET_BLOCK_REASON };
+      return { blocked: true, rule, reason: blockReason(rule) };
     };
 
     const blockedByPattern = (pattern: string | undefined): SecretAccessVerdict => {
@@ -468,7 +481,7 @@ export function checkSecretAccess(
       const rule = ruleForPattern(pattern, platform);
       return rule === undefined
         ? { blocked: false }
-        : { blocked: true, rule, reason: SECRET_BLOCK_REASON };
+        : { blocked: true, rule, reason: blockReason(rule) };
     };
 
     switch (toolName) {
@@ -509,21 +522,30 @@ export function checkSecretAccess(
           const envVerdict = commandEnvVerdict(command, commandEnv.keys);
           if (envVerdict.blocked) return envVerdict;
         }
-        const tokensWithIndex: Array<{ token: string; exempt: boolean }> = [];
-        for (const segment of commandSegments(command)) {
-          const segmentTokens = tokenizeCommand(segment);
-          const exemptIndices = cpAllowedDestinationIndices(
-            segmentTokens,
-            cwd,
-            home,
-            platform,
-            commandEnvFile,
-          );
-          segmentTokens.forEach((token, index) => {
-            tokensWithIndex.push({ token, exempt: exemptIndices.has(index) });
-          });
-        }
-        for (const { token, exempt } of tokensWithIndex) {
+        const covered = coverEnvWrites(command, cwd, {
+          isEnv: (path, context) => {
+            const p = pathApi(platform);
+            const isEnvRule = (abs: string): boolean => {
+              const rule = ruleForPath(abs, platform);
+              return rule === ".env" || rule === ".env.*";
+            };
+            if (context.remote || context.cwd === undefined) return isEnvRule(p.resolve("/", path));
+            const logical = logicalPath(path, context.cwd, home, platform);
+            // Symlink ke rahasia lain dan berkas env perintah tetap tertutup.
+            const real = normalizePath(path, context.cwd, home, platform);
+            return (
+              isEnvRule(logical) &&
+              isEnvRule(real) &&
+              !(commandEnvFile !== undefined && sameName(real, commandEnvFile, platform))
+            );
+          },
+          exists: (path, base) => pathEntryExists(logicalPath(path, base, home, platform)),
+          isAbsolute: (path) => pathApi(platform).isAbsolute(expandHome(path, home, platform)),
+          resolve: (base, path) => logicalPath(path, base, home, platform),
+          cpTargets: (tokens, base) =>
+            cpAllowedDestinationIndices(tokens, base, home, platform, commandEnvFile),
+        });
+        for (const token of commandSegments(covered).flatMap(tokenizeCommand)) {
           // Agent tidak boleh mengubah daftar izinnya sendiri lewat API.
           // `/secret-allow` mencakup rute nyata `/api/sessions/:id/secret-allow`.
           if (token.includes("/api/secret-allow") || token.includes("/secret-allow")) {
@@ -558,7 +580,6 @@ export function checkSecretAccess(
           ) {
             continue;
           }
-          if (exempt) continue;
           const verdict = blockedByPath(token);
           if (verdict.blocked) return verdict;
         }
